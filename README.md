@@ -33,17 +33,29 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 
 - **Streaming** token output with tok/s + duration stats
 - **Thinking mode** — collapsible "thought process" blocks for reasoning models (qwen3.8, gemma4)
-- **Vision** — attach images (drag files into the upload button) for vision-capable models
-- **Documents & PDFs** — attach text/code files, and scanned PDFs (auto-OCR'd with a local model)
-- **Tools** — the model can call a calculator and a clock. A Python tool exists but is off by default because it is not sandboxed (`ASTHRA_ENABLE_PYTHON_TOOL=1`)
+- **Vision** — attach images for vision-capable models (the attach button, or drop them on the message box)
+- **Documents** — attach text and code files, CSV, PDF (scanned pages too), Word and Excel: see [Attachments](#-attachments)
+- **Tools** — models that support tools can use a calculator and a clock. A Python tool exists but is off by default because it is not sandboxed (`ASTHRA_ENABLE_PYTHON_TOOL=1`)
 - **Skills** — reusable instruction bundles: pin them to a chat, or invoke any time with `/name`
-- **Artifacts** — generated HTML/SVG pages render in a live, interactive side pane
+- **Artifacts** — a generated HTML or SVG page opens in an interactive side pane when you click it; the preview is sandboxed
 - **Search & export** — find any message across all chats; download a conversation as Markdown or HTML
 - **Multiple models** — switch between any Ollama model on the fly
 - **Conversations** — sidebar history, auto-titled, persisted in SQLite, rename/delete
 - **Projects** — group related chats under a workspace, each with its own system prompt, default skills, and shared documents the model draws on; move any existing chat in or out from its ⋯ menu
-- **Stop / Regenerate** — abort a running generation, or redo the last answer
+- **Stop, regenerate, edit** — stop a running reply, redo the last answer, or edit your last question
 - **Light & dark themes**, keyboard-first (Enter to send, Shift+Enter for newline, **Ctrl/⌘+K** or **N** for a new chat)
+
+## 📎 Attachments
+
+| Files | What the model gets |
+|---|---|
+| Images | The picture, for models with vision, with the message you attach it to |
+| Text and code files, CSV | Their text |
+| PDF | Its text. Scanned pages are read by the OCR model; if that fails and the PDF has next to no text, a vision model gets the pages as pictures |
+| Word (`.docx`), Excel (`.xlsx`) | Their text and tables |
+| `.doc`, `.xls`, `.ppt`, `.pptx`, `.odt`, `.ods`, `.parquet` | Refused: save them as PDF, `.docx`, `.xlsx` or `.csv` |
+
+Uploads over 100 MB are refused. Only the first 20,000 characters of a file and its first 6 scanned pages are read, and the app says when something was left out. All three limits are settings, listed under Configuration.
 
 ## 🚀 Getting started
 
@@ -61,7 +73,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 
 That's it. On first run, `start.sh` walks you through setup step by step:
 
-1. Installs the **Python** dependencies into `.venv` in the project folder (again whenever they change) and the **Node** dependencies (if missing)
+1. Installs the **Python** dependencies into `.venv` in the project folder and, when the UI has to be built, the **Node** dependencies (both again whenever they change)
 2. Checks **Ollama** — starts it if it's installed but stopped, or offers to install it, showing the command first
 3. Checks for a **model** — if you don't have one, offers to download one (or pick a custom one)
 4. Builds the web UI (again whenever its sources change), then launches it
@@ -122,20 +134,30 @@ CI runs these, and checks for known vulnerabilities, on every pull request.
 | `OLLAMA_URL` | `http://localhost:11434` | Where the backend finds Ollama |
 | `ASTHRA_PORT` | `8787` | Port for the FastAPI server |
 | `ASTHRA_HOST` | `127.0.0.1` | Bind address. Loopback only: there is no authentication |
-| `ASTHRA_OCR_MODEL` | local OCR model | Dedicated local model used for scanned-PDF OCR |
+| `ASTHRA_DATA_DIR` | `backend/` | Where the database and uploaded files are kept |
+| `ASTHRA_SKILLS_DIR` | `skills/` | Where skills are kept |
+| `ASTHRA_OCR_MODEL` | `hf.co/sahilchachra/Unlimited-OCR-GGUF:Q4_K_M` | Model that reads scanned PDF pages |
+| `ASTHRA_MAX_OCR_PAGES` | `6` | Scanned pages read per PDF |
+| `ASTHRA_MAX_EXTRACT_CHARS` | `20000` | Characters read from each file |
+| `ASTHRA_PROJECT_DOCS_LIMIT` | `120000` | Characters of project documents sent with a message |
+| `ASTHRA_MAX_UPLOAD_MB` | `100` | Largest file that can be attached |
+| `ASTHRA_ENABLE_PYTHON_TOOL` | off | `1` lets models run Python code on your computer, with your permissions |
+| `ASTHRA_ALLOW_CLOUD_MODELS` | off | `1` shows Ollama cloud models. Chats and files sent to them leave your computer |
 
 ## 🔌 API (if you want to script against it)
 
 - `GET /api/models` — list Ollama models + capabilities
-- `POST /api/chat` — SSE stream: `{model, messages, system, temperature, max_tokens, think, tools, conversation_id}`
+- `POST /api/chat` — SSE stream: `{model, messages, system, temperature, max_tokens, think, tools, conversation_id}`. Events carry `progress`, `warning`, `content`, `thinking` or `tool`, and the last one `done` or `error`
 - `POST /api/chat/persist` — save the assistant turn after streaming
 - `GET /api/search?q=` — full-text search across all conversations
-- `POST /api/upload` — multipart file upload (images / documents / PDFs)
+- `POST /api/upload` — multipart file upload (images / documents / PDFs) · `GET /api/uploads/{name}`
 - `GET /api/conversations/{id}/export?format=md|html` — download a conversation
 - `GET|POST|PATCH|DELETE /api/conversations[/{id}]` — conversation CRUD
+- `POST /api/conversations/{id}/messages` · `DELETE …/messages/{message_id}` — add a message, or remove one and all after it
 - `GET|POST|PATCH|DELETE /api/projects[/{id}]` — projects (workspaces that group chats)
 - `POST /api/projects/{id}/files` · `GET /api/projects/{id}/files` · `DELETE …/files/{fid}` — shared project documents
 - `GET|POST|PUT|DELETE /api/skills[/{name}]` — skill management
+- `GET /api/health` — is the server up
 
 ## 📁 Project layout
 
@@ -144,7 +166,7 @@ assets/logo.svg        # Asthra mark (used in the UI + this README)
 skills/                # bundled instruction skills (code-review, summarize, …)
 backend/
   main.py              # FastAPI entrypoint
-  asthra.db            # SQLite (created at first run)
+  asthra.db            # SQLite (created at first run; a copy, asthra.db.bak-vN, is made before an upgrade)
   uploads/             # uploaded files (created at first run)
   app/
     models/            # data access + migrations (conversations, projects, skills, …)
@@ -163,7 +185,7 @@ start.sh               # interactive first-run setup + one-command launcher
 
 ## 🔒 Privacy
 
-- **Chat data never leaves your machine** — it lives in a local SQLite file.
-- Inference is 100% local through Ollama; there are no API keys or telemetry.
-- The only network use is the one-time `npm ci` / `pip install` for open-source libraries.
+- **Chats and files stay on your computer**, in a local SQLite file and folder, as long as `OLLAMA_URL` points to this computer and cloud models stay off (both are the defaults).
+- There are no API keys and no telemetry: the server talks only to Ollama.
+- Installing downloads open-source libraries (`pip`, `npm`) and, only if you agree, Ollama and models.
 - The server only listens on `127.0.0.1` and rejects requests from other websites.
