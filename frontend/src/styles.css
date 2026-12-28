@@ -202,17 +202,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .convmenu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
 
 .sidebar-footer { border-top: 1px solid var(--border); padding: 10px 12px; }
-.model-select-wrap { position: relative; }
-.model-select {
-  width: 100%; appearance: none;
-  padding: 8px 32px 8px 11px; border-radius: 9px;
-  background: var(--surface); border: 1px solid var(--border);
-  font-size: 13px; font-weight: 520; color: var(--text);
-  cursor: pointer; transition: border-color 0.15s;
-}
-.model-select:hover { border-color: var(--border-strong); }
-.model-select-wrap .chev { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--text-faint); pointer-events: none; }
-.foot-actions { display: flex; gap: 4px; margin-top: 9px; }
+.foot-actions { display: flex; gap: 4px; }
 .foot-btn {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px;
   padding: 7px; border-radius: 8px; font-size: 13px; color: var(--text-muted);
@@ -232,13 +222,18 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .topbar .hamburger { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: var(--text-muted); }
 .topbar .hamburger:hover { background: var(--surface-2); }
 .topbar .conv-title { font-size: 15px; font-weight: 550; letter-spacing: -0.01em; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.topbar .badge {
-  font-size: 11.5px; font-weight: 550; color: var(--text-muted);
-  padding: 3px 9px; border-radius: 20px; background: var(--surface-2); border: 1px solid var(--border);
-  display: flex; align-items: center; gap: 6px;
+.model-select-wrap { position: relative; display: flex; align-items: center; }
+.model-select {
+  appearance: none; min-width: 112px; max-width: min(260px, 36vw); text-overflow: ellipsis;
+  padding: 6px 28px 6px 26px; border-radius: 9px;
+  background: var(--surface); border: 1px solid var(--border);
+  font-size: 13px; font-weight: 520; color: var(--text);
+  cursor: pointer; transition: border-color 0.15s;
 }
-.badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-.badge .dot.off { background: var(--danger); }
+.model-select:hover { border-color: var(--border-strong); }
+.model-select-wrap .chev { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--text-faint); pointer-events: none; }
+.model-select-wrap .dot { position: absolute; left: 11px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); pointer-events: none; }
+.model-select-wrap .dot.off { background: var(--danger); }
 .runtime-banner {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 9px 18px; font-size: 13px; background: var(--surface-2); border-bottom: 1px solid var(--danger);
