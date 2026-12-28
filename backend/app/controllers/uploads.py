@@ -12,6 +12,14 @@ from ..views.serializers import to_attachment
 
 router = APIRouter()
 
+# Only these may be displayed by the browser. Everything else is downloaded.
+# (SVG is deliberately missing: it can carry script.)
+_INLINE_TYPES = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp",
+}
+_SAFE_HEADERS = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"}
+
 
 @router.post("/api/upload")
 async def upload(file: UploadFile = File(...)) -> dict:
@@ -51,6 +59,11 @@ async def upload(file: UploadFile = File(...)) -> dict:
 def get_upload(filename: str) -> FileResponse:
     safe = os.path.basename(filename)
     path = os.path.join(config.UPLOAD_DIR, safe)
-    if not os.path.exists(path):
+    if not os.path.isfile(path):
         raise HTTPException(404, "Not found")
-    return FileResponse(path)
+    inline_type = _INLINE_TYPES.get(os.path.splitext(safe)[1].lower())
+    if inline_type:
+        return FileResponse(path, media_type=inline_type, headers=_SAFE_HEADERS)
+    # `filename=` makes this a download (Content-Disposition: attachment).
+    return FileResponse(path, media_type="application/octet-stream", filename=safe,
+                        headers=_SAFE_HEADERS)
