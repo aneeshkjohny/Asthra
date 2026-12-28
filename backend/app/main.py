@@ -3,7 +3,7 @@ serves the built frontend, and runs the server."""
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -32,6 +32,10 @@ def create_app() -> FastAPI:
     app.include_router(uploads.router)
     app.include_router(skills.router)
 
+    @app.get("/api/health")
+    def health() -> dict:
+        return {"status": "ok", "frontend_built": os.path.isdir(config.DIST_DIR)}
+
     # Frontend (production build), if present
     if os.path.isdir(config.DIST_DIR):
         app.mount("/assets", StaticFiles(directory=os.path.join(config.DIST_DIR, "assets")),
@@ -42,16 +46,14 @@ def create_app() -> FastAPI:
 
         @app.get("/{path:path}")
         async def spa_fallback(path: str):
+            if path == "api" or path.startswith("api/"):
+                raise HTTPException(404, "Not found")  # never answer an API call with the UI
             if path and "\x00" not in path:
                 # realpath resolves "..", symlinks and absolute paths before the check.
                 full = os.path.realpath(os.path.join(dist_root, path))
                 if os.path.commonpath([dist_root, full]) == dist_root and os.path.isfile(full):
                     return FileResponse(full)
             return FileResponse(index_html)
-    else:
-        @app.get("/api/health")
-        def health() -> dict:
-            return {"status": "ok", "frontend": "not built — run `npm run build` in frontend/"}
 
     return app
 
