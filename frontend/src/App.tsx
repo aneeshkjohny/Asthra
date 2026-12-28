@@ -23,7 +23,7 @@ function ExportMenu({ convId, title }: { convId: string; title: string }) {
   }
   return (
     <div className="export-wrap">
-      <button className="hamburger export-btn" onClick={() => setOpen(o => !o)} title="Export conversation">
+      <button className="hamburger export-btn" onClick={() => setOpen(o => !o)} title="Export conversation" aria-label="Export conversation">
         ⤓
       </button>
       {open && (
@@ -532,7 +532,7 @@ export default function App() {
 
       <div className="main">
         <div className="topbar">
-          <button className="hamburger" onClick={() => setSidebarCollapsed(c => !c)} title="Toggle sidebar">
+          <button className="hamburger" onClick={() => setSidebarCollapsed(c => !c)} title="Toggle sidebar" aria-label="Toggle sidebar">
             ☰
           </button>
           {activeProject && (

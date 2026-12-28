@@ -76,6 +76,7 @@ function ConvMenu({
       <button
         className="more"
         title="More"
+        aria-label="More"
         onClick={e => {
           e.stopPropagation()
           if (pos) { close(); return }
@@ -180,13 +181,14 @@ export function Sidebar(p: Props) {
       <div className="search-wrap">
         <span className="search-ico">⌕</span>
         <input
+          aria-label="Search chats"
           className="search-input"
           placeholder="Search chats…"
           value={p.searchQuery}
           onChange={e => p.onSearch(e.target.value)}
         />
         {p.searchQuery && (
-          <button className="search-clear" title="Clear search" onClick={() => p.onSearch('')}>✕</button>
+          <button className="search-clear" title="Clear search" aria-label="Clear search" onClick={() => p.onSearch('')}>✕</button>
         )}
       </div>
 
@@ -217,7 +219,7 @@ export function Sidebar(p: Props) {
           <div className="proj-section">
             <div className="conv-group-label proj-head">
               <span>Projects</span>
-              <button className="proj-add" title="New project" onClick={p.onNewProject}>＋</button>
+              <button className="proj-add" title="New project" aria-label="New project" onClick={p.onNewProject}>＋</button>
             </div>
             {projectGroups.length === 0 && (
               <div className="proj-none">None yet — hit ＋ to group related chats</div>
@@ -232,6 +234,7 @@ export function Sidebar(p: Props) {
                   <button
                     className="proj-caret"
                     title={isOpen(pr.id) ? 'Collapse' : 'Expand'}
+                    aria-label={isOpen(pr.id) ? 'Collapse' : 'Expand'}
                     onClick={e => { e.stopPropagation(); setOpen(o => ({ ...o, [pr.id]: !isOpen(pr.id) })) }}
                   >
                     {isOpen(pr.id) ? '▾' : '▸'}
@@ -241,6 +244,7 @@ export function Sidebar(p: Props) {
                   <button
                     className="proj-new"
                     title="New chat in this project"
+                    aria-label="New chat in this project"
                     onClick={e => { e.stopPropagation(); p.onNewInProject(pr.id) }}
                   >
                     ＋
@@ -297,6 +301,7 @@ export function Sidebar(p: Props) {
       <div className="sidebar-footer">
         <div className="model-select-wrap">
           <select
+            aria-label="Model"
             className="model-select"
             value={p.currentModel}
             onChange={e => p.onModel(e.target.value)}

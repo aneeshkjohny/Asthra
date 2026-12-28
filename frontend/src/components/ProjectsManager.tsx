@@ -309,7 +309,7 @@ export function ProjectsManager(p: Props) {
                     <button className="btn btn-ghost" onClick={() => setConfirmDel(null)} disabled={busy}>Cancel</button>
                   </span>
                 ) : (
-                  <button className="skills-row-del" title="Delete project (chats are kept)" onClick={() => setConfirmDel(pr.id)}>🗑</button>
+                  <button className="skills-row-del" title="Delete project (chats are kept)" aria-label="Delete project (chats are kept)" onClick={() => setConfirmDel(pr.id)}>🗑</button>
                 )}
               </div>
             ))}
