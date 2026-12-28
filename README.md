@@ -152,6 +152,8 @@ python3 backend/backup.py backup  ~/asthra-backup    # safe while Asthra is runn
 python3 backend/backup.py restore ~/asthra-backup    # stop Asthra first
 ```
 
+Files that were attached but never sent stay in `uploads/`. `python3 backend/cleanup.py` lists the ones no chat refers to, and `--delete` removes them.
+
 A backup holds the database, uploaded files and skills, with a checksum of each. **It contains your chats and files**: keep it as carefully as the originals, outside the project folder. Restoring checks every file first and deletes nothing: what it replaces is moved to `backend/replaced-<date>`.
 
 If something goes wrong:
@@ -186,6 +188,7 @@ skills/                # bundled instruction skills (code-review, summarize, …
 backend/
   main.py              # FastAPI entrypoint
   backup.py            # back up and restore your data
+  cleanup.py           # remove uploads no chat refers to
   asthra.db            # SQLite (created at first run; a copy, asthra.db.bak-vN, is made before an upgrade)
   uploads/             # uploaded files (created at first run)
   app/
