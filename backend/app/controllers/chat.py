@@ -154,7 +154,7 @@ def _project_documents(proj: Dict[str, Any]) -> str:
         if f.get("kind") == "image":
             continue  # images need the vision path, not plain-text context
         text = ingest.extract_text(f["path"], f["name"], f.get("kind", ""))
-        if text and text.strip() and "could not extract" not in text:
+        if text and text.strip() and not text.startswith("[could not extract"):
             blocks.append(f"[Project file: {f['name']}]\n{text}")
     if not blocks:
         return ""
