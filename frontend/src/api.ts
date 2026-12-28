@@ -153,6 +153,16 @@ async function ok(res: Response): Promise<void> {
 }
 
 export const api = {
+  exportAllUrl: `${BASE}/api/export`,
+
+  deleteEverything(): Promise<void> {
+    return fetch(`${BASE}/api/data`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: 'DELETE' }),
+    }).then(ok)
+  },
+
   health(): Promise<Health> {
     return fetch(`${BASE}/api/health`).then(r => json<Health>(r))
   },

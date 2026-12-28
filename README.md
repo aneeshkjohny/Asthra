@@ -145,6 +145,7 @@ CI runs these, and checks for known vulnerabilities, on every pull request.
 | `ASTHRA_MAX_EXTRACT_CHARS` | `20000` | Characters read from each file |
 | `ASTHRA_PROJECT_DOCS_LIMIT` | `120000` | Characters of project documents sent with a message |
 | `ASTHRA_MAX_UPLOAD_MB` | `100` | Largest file that can be attached |
+| `ASTHRA_RETENTION_DAYS` | off | Chats not updated for this many days are removed when the app starts |
 | `ASTHRA_LOG_LEVEL` | `INFO` | How much the server logs. Logs never hold what was said, or file names |
 | `ASTHRA_ENABLE_PYTHON_TOOL` | off | `1` lets models run Python code on your computer, with your permissions |
 | `ASTHRA_ALLOW_CLOUD_MODELS` | off | `1` shows Ollama cloud models. Chats and files sent to them leave your computer |
@@ -168,6 +169,12 @@ If something goes wrong:
 - **A model download was interrupted:** run `ollama pull <model>` again; it carries on where it stopped.
 - **Moving to a new computer:** install Asthra there, copy the backup over and restore it before you start chatting. Models are not in the backup: pull them again.
 
+## 🧹 Export, delete and retention
+
+**Settings → Data** downloads a zip of every chat (readable and JSON), project and attached file, or deletes all of them. Deleting also removes the copies kept from upgrades and restores; your skills, and backups you saved elsewhere, stay.
+
+With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at startup, and the log says how many. Backups and the copies kept from upgrades and restores still hold them.
+
 ## 🔌 API (if you want to script against it)
 
 - `GET /api/models` — list Ollama models + capabilities
@@ -181,6 +188,7 @@ If something goes wrong:
 - `GET|POST|PATCH|DELETE /api/projects[/{id}]` — projects (workspaces that group chats)
 - `POST /api/projects/{id}/files` · `GET /api/projects/{id}/files` · `DELETE …/files/{fid}` — shared project documents
 - `GET|POST|PUT|DELETE /api/skills[/{name}]` — skill management
+- `GET /api/export` — a zip of everything · `DELETE /api/data` with `{"confirm": "DELETE"}` — delete everything
 - `GET /api/health` — is the server up, and is Ollama recent enough
 - `GET /api/ready` — can it answer a chat: database, Ollama, a model, a writable data folder (503 if not)
 

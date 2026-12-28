@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import threading
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -93,9 +94,9 @@ def dirs(tmp_path, monkeypatch, ollama):
     return {"root": tmp_path, "data": data, "dist": dist, "skills": skills}
 
 
-@pytest.fixture()
-def client(dirs):
-    """A TestClient on a freshly imported app."""
+@contextmanager
+def running_app():
+    """The app, freshly imported and started on the test folders, and stopped at the end."""
     for name in [m for m in sys.modules if m == "app" or m.startswith("app.")]:
         del sys.modules[name]
     from fastapi.testclient import TestClient
@@ -103,6 +104,13 @@ def client(dirs):
     from app.main import app
 
     with TestClient(app, base_url="http://localhost:8787") as test_client:
+        yield test_client
+
+
+@pytest.fixture()
+def client(dirs):
+    """A TestClient on a freshly imported app."""
+    with running_app() as test_client:
         yield test_client
 
 

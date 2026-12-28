@@ -45,6 +45,9 @@ PROJECT_DOCS_LIMIT = _number("ASTHRA_PROJECT_DOCS_LIMIT", 120_000, 0, 10_000_000
 OCR_MODEL = os.environ.get("ASTHRA_OCR_MODEL", "hf.co/sahilchachra/Unlimited-OCR-GGUF:Q4_K_M")
 MAX_OCR_PAGES = _number("ASTHRA_MAX_OCR_PAGES", 6, 0, 1000)
 
+# Chats not updated for this many days are removed at startup. 0 keeps them until you delete them.
+RETENTION_DAYS = _number("ASTHRA_RETENTION_DAYS", 0, 0, 36_500)
+
 # The `python` tool runs model-written code with your user account. Off unless you opt in.
 ENABLE_PYTHON_TOOL = os.environ.get("ASTHRA_ENABLE_PYTHON_TOOL") == "1"
 

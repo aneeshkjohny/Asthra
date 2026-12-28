@@ -55,6 +55,11 @@ class MessageIn(BaseModel):
     thinking: str | None = None
 
 
+class DeleteEverything(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirm: Literal["DELETE"]
+
+
 class PersistIn(BaseModel):
     conversation_id: str = Field(min_length=1)
     content: str = ""

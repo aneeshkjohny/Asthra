@@ -521,7 +521,8 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .btn-ghost { color: var(--text-muted); border: 1px solid var(--border); }
 .btn-ghost:hover { background: var(--surface-2); color: var(--text); }
 .btn-danger { color: var(--danger); border: 1px solid var(--border); }
-.btn-danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-danger:hover:not(:disabled) { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-link { display: inline-block; text-decoration: none; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 
 /* Tabs */

@@ -5,10 +5,9 @@ import socket
 import sqlite3
 import subprocess
 import sys
-from contextlib import contextmanager
 
 import pytest
-from conftest import new_chat
+from conftest import new_chat, running_app
 
 SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backup.py")
 
@@ -24,19 +23,6 @@ def run(command, folder, **env):
     environment = {**os.environ, "ASTHRA_PORT": str(free_port()), **env}
     return subprocess.run([sys.executable, SCRIPT, command, str(folder)],  # noqa: S603 - our own script
                           capture_output=True, text=True, env=environment, timeout=60)
-
-
-@contextmanager
-def running_app():
-    """The app, started on the test folders and stopped again."""
-    for name in [m for m in sys.modules if m == "app" or m.startswith("app.")]:
-        del sys.modules[name]
-    from fastapi.testclient import TestClient
-
-    from app.main import app
-
-    with TestClient(app, base_url="http://localhost:8787") as client:
-        yield client
 
 
 def make_data():

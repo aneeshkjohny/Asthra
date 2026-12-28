@@ -140,6 +140,17 @@ def _backup(version: int) -> None:
         target.close()
 
 
+def compact() -> None:
+    """Rewrite the database without its deleted rows, and empty the write-ahead log."""
+    with _lock:
+        c = sqlite3.connect(config.DB_PATH, timeout=10, isolation_level=None)  # VACUUM: no transaction
+        try:
+            c.execute("VACUUM")
+            c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        finally:
+            c.close()
+
+
 def init_db() -> None:
     """Create missing tables, then run pending migrations, each in its own transaction."""
     with _lock:
