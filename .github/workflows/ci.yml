@@ -34,7 +34,7 @@ jobs:
       - name: Lint
         run: ruff check backend
       - name: Types
-        run: mypy backend/app
+        run: mypy backend/app backend/*.py
       - name: Known vulnerabilities
         # CVE-2026-137940 (Pillow, ImageMath division): there is no fixed release yet, and nothing
         # here uses ImageMath. Remove the exception when Pillow publishes a fix.

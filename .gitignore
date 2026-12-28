@@ -2,6 +2,9 @@ node_modules/
 frontend/dist/
 backend/asthra.db*
 backend/uploads/
+backend/asthra.lock
+backend/replaced-*/
+backend/restoring-*/
 __pycache__/
 *.pyc
 .DS_Store
