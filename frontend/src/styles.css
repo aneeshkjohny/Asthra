@@ -107,9 +107,10 @@ input, textarea, select { font-family: inherit; color: inherit; }
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  transition: margin-left 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: margin-left 0.28s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.28s;
 }
-.sidebar.collapsed { margin-left: -268px; }
+/* Hidden once it has slid away, so Tab does not walk through controls nobody can see. */
+.sidebar.collapsed { margin-left: -268px; visibility: hidden; }
 
 .sidebar-header {
   display: flex; align-items: center; gap: 10px;
@@ -750,6 +751,13 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .convmenu-confirm span { flex: 1; }
 .convmenu-confirm input { flex: 1; min-width: 0; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); }
 .convmenu-confirm .btn { padding: 4px 8px; font-size: 12px; }
+
+/* Real buttons inside clickable rows, so they can be reached with the keyboard. */
+.conv-item button.title, .proj-row button.proj-name { background: none; border: none; padding: 0; text-align: left; color: inherit; cursor: pointer; }
+.conv-item button.title { font: inherit; }
+.proj-row button.proj-name { line-height: inherit; } /* .proj-name sets its own size and weight */
+button.search-result { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: none; }
+.conv-item:focus-within .more { opacity: 1; }
 
 /* Projects manager (modal) */
 .pm-row { display: flex; align-items: center; gap: 8px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }

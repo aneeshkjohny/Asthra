@@ -197,7 +197,7 @@ export function Sidebar(p: Props) {
             <div className="conv-empty">No matches</div>
           ) : (
             p.searchResults.map(r => (
-              <div
+              <button
                 key={r.message_id}
                 className="search-result"
                 onClick={() => p.onPickResult(r)}
@@ -208,7 +208,7 @@ export function Sidebar(p: Props) {
                   <span className="sr-role">{r.role === 'user' ? 'you' : 'asthra'}</span>
                 </div>
                 <div className="sr-snippet">{r.snippet}</div>
-              </div>
+              </button>
             ))
           )}
         </div>
@@ -236,7 +236,7 @@ export function Sidebar(p: Props) {
                   >
                     {isOpen(pr.id) ? '▾' : '▸'}
                   </button>
-                  <span className="proj-name">▣ {pr.name}</span>
+                  <button className="proj-name">▣ {pr.name}</button>
                   <span className="proj-count">{convs.length}</span>
                   <button
                     className="proj-new"
@@ -256,7 +256,7 @@ export function Sidebar(p: Props) {
                     onClick={() => p.onSelect(c.id)}
                     title={c.title}
                   >
-                    <span className="title">{c.title}</span>
+                    <button className="title" aria-current={c.id === p.activeId ? 'page' : undefined}>{c.title}</button>
                     <ConvMenu
                       conv={c}
                       projects={p.projects}
@@ -281,7 +281,7 @@ export function Sidebar(p: Props) {
               onClick={() => p.onSelect(c.id)}
               title={c.title}
             >
-              <span className="title">{c.title}</span>
+              <button className="title" aria-current={c.id === p.activeId ? 'page' : undefined}>{c.title}</button>
               <ConvMenu
                 conv={c}
                 projects={p.projects}
