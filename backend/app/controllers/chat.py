@@ -19,11 +19,6 @@ from ..schemas import ChatRequest, PersistIn
 
 router = APIRouter()
 
-# Dedicated OCR model (fully local, via Ollama). Override with ASTHRA_OCR_MODEL.
-OCR_MODEL = os.environ.get(
-    "ASTHRA_OCR_MODEL", "hf.co/sahilchachra/Unlimited-OCR-GGUF:Q4_K_M")
-
-
 def _is_cloud_model(name: str, info: dict[str, Any]) -> bool:
     tag = name.rsplit(":", 1)[-1]
     return bool(info.get("remote_host") or info.get("remote_model")
@@ -74,7 +69,7 @@ def _clean_ocr(text: str) -> str:
 async def _ocr_page(client: httpx.AsyncClient, b64: str) -> str:
     """OCR one page image with the dedicated local OCR model -> cleaned text."""
     payload = {
-        "model": OCR_MODEL,
+        "model": config.OCR_MODEL,
         "stream": False,
         "options": {"temperature": 0},
         "system": "You are an OCR engine. Read the image and output only the "
@@ -87,7 +82,7 @@ async def _ocr_page(client: httpx.AsyncClient, b64: str) -> str:
 
 
 def _over_limit(name: str) -> str:
-    return f"{name}: only the first {ingest.MAX_CHARS:,} characters were read."
+    return f"{name}: only the first {config.MAX_EXTRACT_CHARS:,} characters were read."
 
 
 async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
@@ -100,7 +95,7 @@ async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
     warnings = [] if warnings is None else warnings
     texts = await run_in_threadpool(ingest.pdf_page_texts, path)
     thin = [i for i, t in enumerate(texts) if ingest.is_thin(t)]
-    scanned = thin[:ingest.MAX_PDF_PAGES]
+    scanned = thin[:config.MAX_OCR_PAGES]
     if len(thin) > len(scanned):
         warnings.append(f"{name}: only the first {len(scanned)} scanned pages were read "
                         f"({len(thin)} pages are scans).")
@@ -124,9 +119,9 @@ async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
         # not come to depend on them. Only one with next to no text does.
         warnings.append(f"{name}: {len(images)} scanned page(s) could not be read.")
         note, images = f"\n\n[{len(images)} page(s) could not be read]", []
-    if len(text) > ingest.MAX_CHARS:
+    if len(text) > config.MAX_EXTRACT_CHARS:
         warnings.append(_over_limit(name))
-        text = text[:ingest.MAX_CHARS] + "\n\n" + ingest.truncation_mark()
+        text = text[:config.MAX_EXTRACT_CHARS] + "\n\n" + ingest.truncation_mark()
     return text + note, images
 
 
@@ -195,10 +190,6 @@ async def _build_entry(m: dict[str, Any], client: httpx.AsyncClient,
     return entry
 
 
-# Cap on the combined text of a project's files used as shared context (chars).
-PROJECT_DOCS_LIMIT = int(os.environ.get("ASTHRA_PROJECT_DOCS_LIMIT", "120000"))
-
-
 def _project_documents(proj: dict[str, Any], warnings: list[str] | None = None) -> str:
     """Text extracted from a project's files, to share as context across its chats."""
     from ..models import project as projects_model
@@ -221,17 +212,17 @@ def _project_documents(proj: dict[str, Any], warnings: list[str] | None = None) 
     if not blocks:
         return ""
     joined = "\n\n".join(block for _, block in blocks)
-    if len(joined) > PROJECT_DOCS_LIMIT:
+    if len(joined) > config.PROJECT_DOCS_LIMIT:
         lost, end = [], -2  # -2: no blank line before the first block
         for name, block in blocks:
             start, end = end + 2, end + 2 + len(block)
-            if start + block.index("\n") + 1 >= PROJECT_DOCS_LIMIT:
+            if start + block.index("\n") + 1 >= config.PROJECT_DOCS_LIMIT:
                 lost.append(f"{name} was left out")
-            elif end > PROJECT_DOCS_LIMIT:
+            elif end > config.PROJECT_DOCS_LIMIT:
                 lost.append(f"{name} was cut short")
-        warnings.append(f"Project documents are over the {PROJECT_DOCS_LIMIT:,} character limit: "
+        warnings.append(f"Project documents are over the {config.PROJECT_DOCS_LIMIT:,} character limit: "
                         f"{', '.join(lost)}.")
-        joined = joined[:PROJECT_DOCS_LIMIT] + "\n\n[... project documents truncated ...]"
+        joined = joined[:config.PROJECT_DOCS_LIMIT] + "\n\n[... project documents truncated ...]"
     return "Project documents (shared context for this project):\n\n" + joined
 
 
