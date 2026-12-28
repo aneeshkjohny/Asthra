@@ -11,11 +11,10 @@
 # Prompts only appear on an interactive terminal; piped / CI runs use defaults.
 
 set -u
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 
 # --------------------------------------------------------------- settings --
 PORT="${ASTHRA_PORT:-8787}"
-HOST="${ASTHRA_HOST:-127.0.0.1}"
 OLLAMA_URL="${OLLAMA_URL:-http://localhost:11434}"
 OLLAMA_LOG="/tmp/asthra-ollama.log"
 
@@ -54,9 +53,9 @@ INTERACTIVE=0
 # --------------------------------------------------------------------- ui --
 if [ -t 1 ]; then
   B="$(printf '\033[1m')"; G="$(printf '\033[32m')"; R="$(printf '\033[31m')"
-  Y="$(printf '\033[33m')"; D="$(printf '\033[2m')"; Z="$(printf '\033[0m')"
+  Y="$(printf '\033[33m')"; Z="$(printf '\033[0m')"
 else
-  B=""; G=""; R=""; Y=""; D=""; Z=""
+  B=""; G=""; R=""; Y=""; Z=""
 fi
 step() { printf '\n%s==>%s %s\n' "$B" "$Z" "$1"; }
 ok()   { printf '   %s[ok]%s  %s\n' "$G" "$Z" "$1"; }
