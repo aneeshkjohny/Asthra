@@ -1,6 +1,7 @@
 """Model layer (infrastructure): SQLite connection, schema, and migrations."""
 import sqlite3
 import threading
+from contextlib import contextmanager
 from typing import Any, Iterator
 
 from . import config
@@ -13,30 +14,37 @@ def lock() -> threading.Lock:
     return _lock
 
 
-def conn() -> sqlite3.Connection:
-    c = sqlite3.connect(config.DB_PATH)
-    c.row_factory = sqlite3.Row
-    return c
+@contextmanager
+def connect():
+    """One connection: commits on success, rolls back on error, always closes."""
+    c = sqlite3.connect(config.DB_PATH, timeout=10)
+    try:
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA foreign_keys = ON")
+        with c:
+            yield c
+    finally:
+        c.close()
 
 
 def get_all(sql: str, params: tuple = ()) -> Any:
-    with _lock, conn() as c:
+    with _lock, connect() as c:
         return c.execute(sql, params).fetchall()
 
 
 def get_one(sql: str, params: tuple = ()):
-    with _lock, conn() as c:
+    with _lock, connect() as c:
         return c.execute(sql, params).fetchone()
 
 
 def execute(sql: str, params: tuple = ()) -> int:
-    with _lock, conn() as c:
+    with _lock, connect() as c:
         cur = c.execute(sql, params)
         return cur.rowcount
 
 
 def execute_many(sql: str, rows: Iterator[tuple]) -> None:
-    with _lock, conn() as c:
+    with _lock, connect() as c:
         c.executemany(sql, rows)
 
 
@@ -100,6 +108,7 @@ def _migrate(c: sqlite3.Connection) -> None:
 
 
 def init_db() -> None:
-    with _lock, conn() as c:
+    with _lock, connect() as c:
+        c.execute("PRAGMA journal_mode = WAL")  # readers no longer block the writer
         c.executescript(SCHEMA)
         _migrate(c)
