@@ -107,6 +107,8 @@ export interface ChatChunk {
   tool?: ToolCall
   /** What the server is doing before the reply starts. Not part of the reply. */
   progress?: string
+  /** Something the model will not get to read for this reply. */
+  warning?: string
   done?: boolean
   stats?: {
     duration_s: number

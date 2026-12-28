@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import re
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from fastapi import APIRouter, HTTPException
@@ -84,13 +84,23 @@ async def _ocr_page(client: httpx.AsyncClient, b64: str) -> str:
     return _clean_ocr(r.json().get("message", {}).get("content", ""))
 
 
-async def _read_pdf(path: str, client: httpx.AsyncClient) -> Tuple[str, List[str]]:
+def _over_limit(name: str) -> str:
+    return f"{name}: only the first {ingest.MAX_CHARS:,} characters were read."
+
+
+async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
+                    warnings: Optional[List[str]] = None) -> Tuple[str, List[str]]:
     """Text of a PDF, OCR'ing just the pages that have no selectable text.
 
     Returns (text, images of pages that could not be OCR'd, for the vision model).
+    Whatever is left out is described in `warnings`.
     """
+    warnings = [] if warnings is None else warnings
     texts = await run_in_threadpool(ingest.pdf_page_texts, path)
-    scanned = [i for i, t in enumerate(texts) if ingest.is_thin(t)][:ingest.MAX_PDF_PAGES]
+    thin = [i for i, t in enumerate(texts) if ingest.is_thin(t)]
+    scanned = thin[:ingest.MAX_PDF_PAGES]
+    if len(thin) > len(scanned):
+        warnings.append(f"{name}: only the first {len(scanned)} scanned pages were read ({len(thin)} pages are scans).")
     images: List[str] = []
     if scanned:
         rendered = await run_in_threadpool(ingest.render_pdf_pages_b64, path, scanned)
@@ -108,13 +118,16 @@ async def _read_pdf(path: str, client: httpx.AsyncClient) -> Tuple[str, List[str
     if images and not ingest.is_thin(text):
         # A model without vision rejects images, so a document that has text must
         # not come to depend on them. Only one with next to no text does.
+        warnings.append(f"{name}: {len(images)} scanned page(s) could not be read.")
         note, images = f"\n\n[{len(images)} page(s) could not be read]", []
     if len(text) > ingest.MAX_CHARS:
-        text = text[:ingest.MAX_CHARS] + f"\n\n[... truncated at {ingest.MAX_CHARS} chars ...]"
+        warnings.append(_over_limit(name))
+        text = text[:ingest.MAX_CHARS] + "\n\n" + ingest.truncation_mark()
     return text + note, images
 
 
-async def _build_entry(m: Dict[str, Any], client: httpx.AsyncClient) -> Dict[str, Any]:
+async def _build_entry(m: Dict[str, Any], client: httpx.AsyncClient,
+                       warnings: Optional[List[str]] = None) -> Dict[str, Any]:
     """Build one Ollama message, expanding attachments into prompt text and/or vision images.
 
     - image attachments         -> vision `images` (base64)
@@ -122,6 +135,7 @@ async def _build_entry(m: Dict[str, Any], client: httpx.AsyncClient) -> Dict[str
     - scanned PDF (no text layer) -> pages OCR'd by the local OCR model into text;
                                       falls back to page images for the vision model
     """
+    warnings = [] if warnings is None else warnings
     atts = m.get("attachments") or []
     entry: Dict[str, Any] = {"role": m.get("role", "user"), "content": m.get("content", "")}
     blocks: List[str] = []
@@ -134,27 +148,36 @@ async def _build_entry(m: Dict[str, Any], client: httpx.AsyncClient) -> Dict[str
         fid = a.get("id") or os.path.basename(a.get("url") or name)
         path = os.path.join(config.UPLOAD_DIR, os.path.basename(fid))
         if not os.path.isfile(path):
+            warnings.append(f"{name}: the stored file is missing, so it was not read.")
             continue
 
         is_pdf = a.get("kind") == "pdf" or os.path.splitext(name)[1].lower() == ".pdf"
         if is_pdf:
             try:
-                text, page_images = await _read_pdf(path, client)
+                text, page_images = await _read_pdf(path, client, name, warnings)
             except Exception as e:  # corrupt or password-protected: never fail the whole chat
                 blocks.append(f"[File: {name}] (could not read this PDF: {type(e).__name__})")
+                warnings.append(f"{name} could not be read. It may be damaged or password-protected.")
                 continue
             images.extend(page_images)
             if page_images:
                 note = f"({len(page_images)} scanned page image(s) attached for the model to read)"
                 text = f"{note}\n{text}" if text else note
+            if not text:
+                warnings.append(f"{name}: no readable text was found.")
             blocks.append(f"[File: {name}]\n{text or '(no readable text found)'}")
             continue
 
         text = await run_in_threadpool(ingest.extract_text, path, name, a.get("kind", ""))
         if text and text.strip():
             blocks.append(f"[File: {name}]\n{text}")
+            if text.startswith("[could not extract"):
+                warnings.append(f"{name} could not be read.")
+            elif text.endswith(ingest.truncation_mark()):
+                warnings.append(_over_limit(name))
         else:
             blocks.append(f"[File: {name}] (no readable text found)")
+            warnings.append(f"{name}: no readable text was found.")
 
     if blocks:
         base = (m.get("content") or "").strip()
@@ -170,25 +193,43 @@ async def _build_entry(m: Dict[str, Any], client: httpx.AsyncClient) -> Dict[str
 PROJECT_DOCS_LIMIT = int(os.environ.get("ASTHRA_PROJECT_DOCS_LIMIT", "120000"))
 
 
-def _project_documents(proj: Dict[str, Any]) -> str:
+def _project_documents(proj: Dict[str, Any], warnings: Optional[List[str]] = None) -> str:
     """Text extracted from a project's files, to share as context across its chats."""
     from ..models import project as projects_model
-    blocks: List[str] = []
+    warnings = [] if warnings is None else warnings
+    blocks: List[Tuple[str, str]] = []  # (file name, what the model is given)
     for f in projects_model.file_paths(proj["id"]):
-        if f.get("kind") == "image":
-            continue  # images need the vision path, not plain-text context
-        text = ingest.extract_text(f["path"], f["name"], f.get("kind", ""))
-        if text and text.strip() and not text.startswith("[could not extract"):
-            blocks.append(f"[Project file: {f['name']}]\n{text}")
+        name = f["name"]
+        if f.get("kind") == "image":  # images need the vision path, not plain-text context
+            warnings.append(f"Project file {name} is an image, which is not sent to the model.")
+            continue
+        text = ingest.extract_text(f["path"], name, f.get("kind", ""))
+        if text.startswith("[could not extract"):
+            warnings.append(f"Project file {name} could not be read.")
+        elif not text.strip():
+            warnings.append(f"Project file {name}: no readable text was found.")
+        else:
+            if text.endswith(ingest.truncation_mark()):
+                warnings.append(f"Project file {_over_limit(name)}")
+            blocks.append((name, f"[Project file: {name}]\n{text}"))
     if not blocks:
         return ""
-    joined = "\n\n".join(blocks)
+    joined = "\n\n".join(block for _, block in blocks)
     if len(joined) > PROJECT_DOCS_LIMIT:
+        lost, end = [], -2  # -2: no blank line before the first block
+        for name, block in blocks:
+            start, end = end + 2, end + 2 + len(block)
+            if start + block.index("\n") + 1 >= PROJECT_DOCS_LIMIT:
+                lost.append(f"{name} was left out")
+            elif end > PROJECT_DOCS_LIMIT:
+                lost.append(f"{name} was cut short")
+        warnings.append(f"Project documents are over the {PROJECT_DOCS_LIMIT:,} character limit: {', '.join(lost)}.")
         joined = joined[:PROJECT_DOCS_LIMIT] + "\n\n[... project documents truncated ...]"
     return "Project documents (shared context for this project):\n\n" + joined
 
 
-def _apply_context(req: ChatRequest) -> Tuple[str, List[Dict[str, Any]]]:
+def _apply_context(req: ChatRequest,
+                   warnings: Optional[List[str]] = None) -> Tuple[str, List[Dict[str, Any]]]:
     """Build the effective system prompt for a turn.
 
     Layers, in order:
@@ -242,20 +283,20 @@ def _apply_context(req: ChatRequest) -> Tuple[str, List[Dict[str, Any]]]:
     if blocks:
         parts.append("Active skills (follow these instructions for this reply):\n\n" + "\n\n".join(blocks))
 
-    docs = _project_documents(proj) if proj else ""
+    docs = _project_documents(proj, warnings) if proj else ""
     if docs:
         parts.append(docs)
 
     return "\n\n".join(parts), msgs
 
 
-async def _ollama_body(req: ChatRequest, system: str,
-                       msgs_in: List[Dict[str, Any]]) -> Dict[str, Any]:
+async def _ollama_body(req: ChatRequest, system: str, msgs_in: List[Dict[str, Any]],
+                       warnings: Optional[List[str]] = None) -> Dict[str, Any]:
     """Translate our request into Ollama's /api/chat body (M -> C translation)."""
     msgs: List[Dict[str, Any]] = []
     async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15)) as client:
         for m in msgs_in:
-            msgs.append(await _build_entry(m, client))
+            msgs.append(await _build_entry(m, client, warnings))
 
     body: Dict[str, Any] = {"model": req.model, "messages": msgs, "stream": True}
     if system:
@@ -402,22 +443,25 @@ async def chat(req: ChatRequest) -> Any:
         raise HTTPException(400, "Cloud models are disabled on this server")
     if req.conversation_id and not conversations.get(req.conversation_id):
         raise HTTPException(404, "Conversation not found")
-    system, msgs = await run_in_threadpool(_apply_context, req)
+    warnings: List[str] = []  # what the model will not get to see
+    system, msgs = await run_in_threadpool(_apply_context, req, warnings)
 
     async def stream() -> Any:
         """SSE events. Every stream ends with exactly one `done` or one `error` event.
 
-        `progress` events come first and are not part of the reply.
+        `progress` and `warning` events come first and are not part of the reply.
         """
         try:
             # Reading attachments (and OCR) can take minutes, so it happens here, after
             # the response has started and the reader can be told about it.
             if any(m.get("attachments") for m in msgs):
                 yield f"data: {json.dumps({'progress': 'Reading attachments…'})}\n\n"
-            base_body = await _ollama_body(req, system, msgs)
+            base_body = await _ollama_body(req, system, msgs, warnings)
             if req.tools:
                 from .. import tools as tools_module
                 base_body["tools"] = tools_module.enabled_tools()
+            for warning in dict.fromkeys(warnings):  # history is read again, so a file can repeat
+                yield f"data: {json.dumps({'warning': warning})}\n\n"
             yield f"data: {json.dumps({'progress': 'Waiting for the model…'})}\n\n"
             async for event in _generate(req, base_body):
                 yield f"data: {json.dumps(event)}\n\n"
