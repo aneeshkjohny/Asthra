@@ -7,6 +7,7 @@
 import ast
 import datetime
 import json
+import math
 import operator
 import subprocess
 import sys
@@ -60,7 +61,10 @@ _UNARY_OPS = {ast.USub: operator.neg, ast.UAdd: operator.pos}
 
 def safe_eval(expression: str):
     """Evaluate a numeric expression without exec/eval. Only numbers and +-*/%**//% are allowed."""
-    node = ast.parse(str(expression).strip(), mode="eval")
+    source = str(expression).strip()
+    if len(source) > 500:
+        raise ValueError("Expression too long")
+    node = ast.parse(source, mode="eval")
 
     def ev(n: ast.AST):
         if isinstance(n, ast.Expression):
@@ -70,7 +74,14 @@ def safe_eval(expression: str):
         if hasattr(ast, "Num") and isinstance(n, ast.Num):  # very old Pythons
             return n.n
         if isinstance(n, ast.BinOp) and type(n.op) in _BIN_OPS:
-            return _BIN_OPS[type(n.op)](ev(n.left), ev(n.right))
+            left, right = ev(n.left), ev(n.right)
+            # ** can produce numbers with millions of digits and freeze the server.
+            if isinstance(n.op, ast.Pow) and abs(right) * max(math.log2(abs(left) or 1), 1) > 10_000:
+                raise ValueError("Result would be too large")
+            value = _BIN_OPS[type(n.op)](left, right)
+            if isinstance(value, int) and value.bit_length() > 10_000:
+                raise ValueError("Result would be too large")
+            return value
         if isinstance(n, ast.UnaryOp) and type(n.op) in _UNARY_OPS:
             return _UNARY_OPS[type(n.op)](ev(n.operand))
         raise ValueError("Unsupported expression (only numbers and + - * / // % ** allowed)")
