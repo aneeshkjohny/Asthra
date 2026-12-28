@@ -50,7 +50,7 @@ def render_html(conv: dict[str, Any], messages: list[dict[str, Any]]) -> str:
     model = conv.get("model")
     parts = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
-        f"<meta name='viewport' content='width=device-width, initial-scale=1'>",
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>",
         f"<title>{title}</title>",
         "<style>",
         "body{font:15px/1.65 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;",

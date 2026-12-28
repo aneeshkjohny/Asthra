@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from .. import config, ingest
+from .. import ingest
 from ..limits import save_upload
 from ..models import project
 from ..models.attachment import detect_kind
