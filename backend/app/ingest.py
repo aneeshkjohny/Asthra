@@ -12,13 +12,9 @@ and the returned text is capped so one huge file can't blow the model's context.
 import os
 import threading
 
+from . import config
 from .logging_setup import log
 
-# Cap extracted text per file (chars). Override with ASTHRA_MAX_EXTRACT_CHARS.
-MAX_CHARS = int(os.environ.get("ASTHRA_MAX_EXTRACT_CHARS", "20000"))
-
-# Max pages to render for a scanned PDF (override with ASTHRA_MAX_OCR_PAGES).
-MAX_PDF_PAGES = int(os.environ.get("ASTHRA_MAX_OCR_PAGES", "6"))
 _THIN_TEXT_CHARS = 40
 _PDFIUM_LOCK = threading.Lock()  # PDFium is not thread-safe
 
@@ -44,11 +40,11 @@ _TEXT_EXTS = {
 
 
 def truncation_mark() -> str:
-    return f"[... truncated at {MAX_CHARS} chars ...]"
+    return f"[... truncated at {config.MAX_EXTRACT_CHARS} chars ...]"
 
 
 def extract_text(path: str, name: str = "", kind: str = "") -> str:
-    """Return best-effort extracted text for a file at `path`, capped to MAX_CHARS."""
+    """Return best-effort extracted text for a file at `path`, capped to the extraction limit."""
     ext = os.path.splitext(name or path)[1].lower()
     text = ""
     try:
@@ -66,8 +62,8 @@ def extract_text(path: str, name: str = "", kind: str = "") -> str:
         return f"[could not extract text from {name or os.path.basename(path)}: {type(e).__name__}: {e}]"
 
     text = (text or "").strip()
-    if len(text) > MAX_CHARS:
-        text = text[:MAX_CHARS] + "\n\n" + truncation_mark()
+    if len(text) > config.MAX_EXTRACT_CHARS:
+        text = text[:config.MAX_EXTRACT_CHARS] + "\n\n" + truncation_mark()
     return text
 
 

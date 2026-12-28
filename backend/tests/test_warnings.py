@@ -52,23 +52,26 @@ def test_small_files_give_no_warnings(client, pages):
 
 
 def test_text_over_the_limit(client, monkeypatch):
-    from app import ingest
-    monkeypatch.setattr(ingest, "MAX_CHARS", 10)
+    from app import config
+
+    monkeypatch.setattr(config, "MAX_EXTRACT_CHARS", 10)
     [warning] = _warnings(client, new_chat(client), [_upload(client, "long.txt", b"x" * 50)])
     assert "long.txt" in warning and "first 10 characters" in warning
 
 
 def test_pdf_text_over_the_limit(client, monkeypatch, pages):
-    from app import ingest
-    monkeypatch.setattr(ingest, "MAX_CHARS", 10)
+    from app import config
+
+    monkeypatch.setattr(config, "MAX_EXTRACT_CHARS", 10)
     pages(PAGE)
     [warning] = _warnings(client, new_chat(client), [_upload(client, "long.pdf")])
     assert "long.pdf" in warning and "first 10 characters" in warning
 
 
 def test_more_scanned_pages_than_are_read(client, ollama, monkeypatch, pages):
-    from app import ingest
-    monkeypatch.setattr(ingest, "MAX_PDF_PAGES", 2)
+    from app import config
+
+    monkeypatch.setattr(config, "MAX_OCR_PAGES", 2)
     pages("", "", "", "", "")
     ollama.ocr_text = "Words read from a scanned page, enough of them to count as text."
     [warning] = _warnings(client, new_chat(client), [_upload(client, "scan.pdf")])
@@ -100,8 +103,9 @@ def test_a_file_that_is_no_longer_stored(client, dirs):
 
 
 def test_project_documents_over_the_limit_name_what_was_left_out(client, monkeypatch):
-    from app.controllers import chat as controller
-    monkeypatch.setattr(controller, "PROJECT_DOCS_LIMIT", 80)
+    from app import config
+
+    monkeypatch.setattr(config, "PROJECT_DOCS_LIMIT", 80)
     chat = _project_chat(client, ("one.txt", b"a" * 20), ("two.txt", b"b" * 40), ("six.txt", b"c" * 20))
     [warning] = _warnings(client, chat)
     assert "two.txt was cut short" in warning and "six.txt was left out" in warning
@@ -109,8 +113,9 @@ def test_project_documents_over_the_limit_name_what_was_left_out(client, monkeyp
 
 
 def test_a_project_file_over_the_limit(client, monkeypatch):
-    from app import ingest
-    monkeypatch.setattr(ingest, "MAX_CHARS", 10)
+    from app import config
+
+    monkeypatch.setattr(config, "MAX_EXTRACT_CHARS", 10)
     [warning] = _warnings(client, _project_chat(client, ("long.txt", b"x" * 50)))
     assert "long.txt" in warning and "first 10 characters" in warning
 

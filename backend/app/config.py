@@ -1,5 +1,20 @@
-"""Central configuration / settings for the Asthra backend."""
+"""Every setting of the backend, read from the environment here and nowhere else."""
 import os
+
+
+def _number(name: str, default: int, lowest: int, highest: int) -> int:
+    """A whole number from the environment, or stop and say what is wrong with it."""
+    text = os.environ.get(name, "").strip()
+    if not text:
+        return default
+    try:
+        value = int(text)
+    except ValueError:
+        raise SystemExit(f"{name} must be a number (got {text!r})") from None
+    if not lowest <= value <= highest:
+        raise SystemExit(f"{name} must be between {lowest} and {highest} (got {value})")
+    return value
+
 
 # Path layout (this file lives at backend/app/config.py)
 _APP_DIR = os.path.dirname(os.path.abspath(__file__))       # backend/app
@@ -16,13 +31,19 @@ DIST_DIR = os.environ.get("ASTHRA_DIST_DIR", os.path.join(PROJECT_ROOT, "fronten
 
 # Network / runtime (all overridable per-machine via env vars)
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-PORT = int(os.environ.get("ASTHRA_PORT", "8787"))
+PORT = _number("ASTHRA_PORT", 8787, 1, 65535)
 # Loopback only: there is no authentication, so other addresses are refused at startup.
 HOST = os.environ.get("ASTHRA_HOST", "127.0.0.1")
 
 # Limits (overridable per-machine via env var, in megabytes)
-MAX_UPLOAD_MB = int(os.environ.get("ASTHRA_MAX_UPLOAD_MB", "100"))
+MAX_UPLOAD_MB = _number("ASTHRA_MAX_UPLOAD_MB", 100, 1, 102_400)
 MAX_UPLOAD = MAX_UPLOAD_MB * 1024 * 1024
+MAX_EXTRACT_CHARS = _number("ASTHRA_MAX_EXTRACT_CHARS", 20_000, 1, 10_000_000)  # read from each file
+PROJECT_DOCS_LIMIT = _number("ASTHRA_PROJECT_DOCS_LIMIT", 120_000, 0, 10_000_000)  # characters
+
+# Scanned PDF pages: the local model that reads them, and how many are read per file.
+OCR_MODEL = os.environ.get("ASTHRA_OCR_MODEL", "hf.co/sahilchachra/Unlimited-OCR-GGUF:Q4_K_M")
+MAX_OCR_PAGES = _number("ASTHRA_MAX_OCR_PAGES", 6, 0, 1000)
 
 # The `python` tool runs model-written code with your user account. Off unless you opt in.
 ENABLE_PYTHON_TOOL = os.environ.get("ASTHRA_ENABLE_PYTHON_TOOL") == "1"
