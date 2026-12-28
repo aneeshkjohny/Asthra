@@ -178,7 +178,7 @@ printf '\n%sAsthra%s — a clean, private chat for local LLMs (Ollama)\n' "$B" "
 # -------------------------------------------------------- 1. python ========
 step "1/5  Python backend"
 if ! command -v python3 >/dev/null 2>&1; then
-  err "python3 not found. Install Python 3.8+ (e.g. 'sudo apt install python3 python3-pip'), then re-run."
+  err "python3 not found. Install Python 3.11+ (e.g. 'sudo apt install python3 python3-pip'), then re-run."
   exit 1
 fi
 if python3 -c "import fastapi, uvicorn, httpx" 2>/dev/null; then
