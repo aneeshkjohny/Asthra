@@ -75,6 +75,35 @@ async def _ocr_page(client: httpx.AsyncClient, b64: str) -> str:
     return _clean_ocr(r.json().get("message", {}).get("content", ""))
 
 
+async def _read_pdf(path: str, client: httpx.AsyncClient) -> Tuple[str, List[str]]:
+    """Text of a PDF, OCR'ing just the pages that have no selectable text.
+
+    Returns (text, images of pages that could not be OCR'd, for the vision model).
+    """
+    texts = ingest.pdf_page_texts(path)
+    scanned = [i for i, t in enumerate(texts) if ingest.is_thin(t)][:ingest.MAX_PDF_PAGES]
+    images: List[str] = []
+    if scanned:
+        for i, b64 in zip(scanned, ingest.render_pdf_pages_b64(path, scanned)):
+            try:
+                ocr = await _ocr_page(client, b64)
+            except Exception:
+                ocr = ""
+            if ocr.strip():
+                texts[i] = ocr
+            else:
+                images.append(b64)
+    text = "\n\n".join(t for t in texts if t.strip()).strip()
+    note = ""
+    if images and not ingest.is_thin(text):
+        # A model without vision rejects images, so a document that has text must
+        # not come to depend on them. Only one with next to no text does.
+        note, images = f"\n\n[{len(images)} page(s) could not be read]", []
+    if len(text) > ingest.MAX_CHARS:
+        text = text[:ingest.MAX_CHARS] + f"\n\n[... truncated at {ingest.MAX_CHARS} chars ...]"
+    return text + note, images
+
+
 async def _build_entry(m: Dict[str, Any], client: httpx.AsyncClient) -> Dict[str, Any]:
     """Build one Ollama message, expanding attachments into prompt text and/or vision images.
 
@@ -100,30 +129,15 @@ async def _build_entry(m: Dict[str, Any], client: httpx.AsyncClient) -> Dict[str
         is_pdf = a.get("kind") == "pdf" or os.path.splitext(name)[1].lower() == ".pdf"
         if is_pdf:
             try:
-                scanned = ingest.pdf_text_is_thin(path)
-                pages = ingest.render_pdf_pages_b64(path) if scanned else []
+                text, page_images = await _read_pdf(path, client)
             except Exception as e:  # corrupt or password-protected: never fail the whole chat
                 blocks.append(f"[File: {name}] (could not read this PDF: {type(e).__name__})")
                 continue
-        if is_pdf and scanned:
-            ocr_texts: List[str] = []
-            for b64 in pages:
-                try:
-                    t = await _ocr_page(client, b64)
-                    if t.strip():
-                        ocr_texts.append(t)
-                except Exception:
-                    pass  # keep going; fall back to vision images if nothing OCR'd
-            if any(t.strip() for t in ocr_texts):
-                blocks.append(f"[File: {name}]\n" + "\n\n".join(ocr_texts))
-            elif pages:
-                images.extend(pages)  # fallback: let the main vision model read the pages
-                blocks.append(
-                    f"[File: {name}] (scanned document — {len(pages)} page image(s) "
-                    f"attached for the model to read)"
-                )
-            else:
-                blocks.append(f"[File: {name}] (could not read this PDF)")
+            images.extend(page_images)
+            if page_images:
+                note = f"({len(page_images)} scanned page image(s) attached for the model to read)"
+                text = f"{note}\n{text}" if text else note
+            blocks.append(f"[File: {name}]\n{text or '(no readable text found)'}")
             continue
 
         text = ingest.extract_text(path, name, a.get("kind", ""))
