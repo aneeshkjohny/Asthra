@@ -121,6 +121,14 @@ const BASE = '' // same-origin; vite proxies /api in dev
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const text = await res.text().catch(() => '')
+    let detail: unknown
+    try {
+      detail = JSON.parse(text).detail
+    } catch {
+      // not JSON: show the body as it is
+    }
+    // The server's own sentence, such as why a file was refused.
+    if (typeof detail === 'string') throw new Error(detail)
     throw new Error(`API ${res.status}: ${text || res.statusText}`)
   }
   return res.json()

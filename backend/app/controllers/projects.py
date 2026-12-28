@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from .. import config
+from .. import config, ingest
 from ..limits import save_upload
 from ..models import project
 from ..models.attachment import detect_kind
@@ -69,6 +69,9 @@ def list_files(project_id: str) -> list:
 @router.post("/api/projects/{project_id}/files")
 async def add_file(project_id: str, file: UploadFile = File(...)) -> dict:
     _get_or_404(project_id)
+    reason = ingest.unsupported_reason(file.filename or "")
+    if reason:
+        raise HTTPException(415, reason)
     stored = uuid.uuid4().hex + os.path.splitext(file.filename or "")[1]
     size = await save_upload(file, os.path.join(project.file_dir(project_id), stored))
     mime = file.content_type or "application/octet-stream"

@@ -117,11 +117,15 @@ export function ProjectsManager(p: Props) {
     setBusy(true)
     try {
       const added: ProjectFile[] = []
-      for (const f of arr) added.push(await api.uploadProjectFile(editingId, f))
+      for (const f of arr) {
+        try {
+          added.push(await api.uploadProjectFile(editingId, f))
+        } catch (e: any) {
+          p.onError?.(e.message) // one refused file must not stop the others
+        }
+      }
       setFiles(prev => [...added, ...prev])
       p.onChanged()
-    } catch (e: any) {
-      p.onError?.(e.message)
     } finally {
       setBusy(false)
     }

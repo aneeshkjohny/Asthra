@@ -24,7 +24,7 @@ interface Props {
 const ACCEPT =
   'image/*,.txt,.md,.markdown,.log,.text,.rst,.py,.js,.jsx,.ts,.tsx,.mjs,.cjs,.json,.html,.htm,.css,.scss,' +
   '.sh,.bash,.yml,.yaml,.toml,.ini,.cfg,.conf,.env,.c,.h,.cpp,.hpp,.cc,.java,.go,.rs,.rb,.php,.swift,' +
-  '.kt,.sql,.xml,.vue,.svelte,.r,.lua,.dart,.cs,.csv,.tsv,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods'
+  '.kt,.sql,.xml,.vue,.svelte,.r,.lua,.dart,.cs,.csv,.tsv,.pdf,.docx,.xlsx'
 
 export function Composer(p: Props) {
   const [text, setText] = useState('')

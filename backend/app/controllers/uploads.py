@@ -6,7 +6,7 @@ import uuid
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from .. import config
+from .. import config, ingest
 from ..limits import save_upload
 from ..models.attachment import detect_kind
 from ..views.serializers import to_attachment
@@ -24,6 +24,9 @@ _SAFE_HEADERS = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy":
 
 @router.post("/api/upload")
 async def upload(file: UploadFile = File(...)) -> dict:
+    reason = ingest.unsupported_reason(file.filename or "")
+    if reason:
+        raise HTTPException(415, reason)
     stored = uuid.uuid4().hex + os.path.splitext(file.filename or "")[1]
     path = os.path.join(config.UPLOAD_DIR, stored)
     size = await save_upload(file, path)
