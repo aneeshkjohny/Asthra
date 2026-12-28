@@ -41,7 +41,7 @@ for a in "$@"; do
         "" \
         "Environment:" \
         "  ASTHRA_PORT   backend port            (default 8787)" \
-        "  ASTHRA_HOST   bind address            (default 127.0.0.1; 0.0.0.0 for LAN)" \
+        "  ASTHRA_HOST   bind address            (loopback only: 127.0.0.1 or localhost)" \
         "  OLLAMA_URL    where Ollama is running (default http://localhost:11434)"
       exit 0 ;;
     *) printf 'Unknown option: %s   (try --help)\n' "$a" >&2; exit 2 ;;

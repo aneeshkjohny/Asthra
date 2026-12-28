@@ -89,7 +89,7 @@ Then open **http://localhost:8787** in your browser.
 |---|---|---|
 | `OLLAMA_URL` | `http://localhost:11434` | Where the backend finds Ollama |
 | `ASTHRA_PORT` | `8787` | Port for the FastAPI server |
-| `ASTHRA_HOST` | `127.0.0.1` | Bind address — local-only by default (set `0.0.0.0` for LAN access) |
+| `ASTHRA_HOST` | `127.0.0.1` | Bind address. Loopback only: there is no authentication |
 | `ASTHRA_OCR_MODEL` | local OCR model | Dedicated local model used for scanned-PDF OCR |
 
 ## 🔌 API (if you want to script against it)
@@ -134,4 +134,4 @@ start.sh               # interactive first-run setup + one-command launcher
 - **Chat data never leaves your machine** — it lives in a local SQLite file.
 - Inference is 100% local through Ollama; there are no API keys or telemetry.
 - The only network use is the one-time `npm install` / `pip install` for open-source libraries.
-- The server binds to `127.0.0.1` by default — nothing is exposed to your network unless you opt in.
+- The server only listens on `127.0.0.1` and rejects requests from other websites.
