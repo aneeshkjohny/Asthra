@@ -11,6 +11,16 @@ export interface Artifact {
   type: ArtifactType
 }
 
+// Policy for the preview frame: inline script and style only, and no network at all.
+const PREVIEW_CSP =
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+  "img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'"
+
+/** Prefix a model-written page with the preview policy. It must come before any of its markup. */
+export function withPreviewPolicy(html: string): string {
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">${html}`
+}
+
 const RENDER_LANGS = new Set(['html', 'htm', 'svg', 'xml'])
 const CODE_LANGS = new Set(['jsx', 'tsx', 'react'])
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Artifact } from '../artifact'
+import { withPreviewPolicy, type Artifact } from '../artifact'
 
 interface Props {
   artifact: Artifact
@@ -33,13 +33,6 @@ export function ArtifactPane({ artifact, onClose }: Props) {
     setTimeout(() => URL.revokeObjectURL(url), 5000)
   }
 
-  function fullscreen() {
-    const blob = new Blob([artifact.html || artifact.code], { type: 'text/html' })
-    const url = URL.createObjectURL(blob)
-    window.open(url, '_blank')
-    setTimeout(() => URL.revokeObjectURL(url), 15000)
-  }
-
   return (
     <div className="artifact-pane">
       <div className="artifact-head">
@@ -55,11 +48,6 @@ export function ArtifactPane({ artifact, onClose }: Props) {
           <button className="abtn" onClick={download} title="Download">
             ↓<span className="tip">Download</span>
           </button>
-          {renderable && (
-            <button className="abtn" onClick={fullscreen} title="Open full screen">
-              ⤢<span className="tip">Full screen</span>
-            </button>
-          )}
           <button className="abtn close" onClick={onClose} title="Close">
             ✕<span className="tip">Close</span>
           </button>
@@ -71,8 +59,8 @@ export function ArtifactPane({ artifact, onClose }: Props) {
           <iframe
             className="artifact-frame"
             title={artifact.title}
-            sandbox="allow-scripts allow-forms allow-modals"
-            srcDoc={artifact.html}
+            sandbox="allow-scripts allow-forms"
+            srcDoc={withPreviewPolicy(artifact.html)}
           />
         ) : (
           <div className="artifact-nopreview">

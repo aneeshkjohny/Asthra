@@ -395,13 +395,7 @@ export default function App() {
       if (acc || accThink || accTools.length) {
         await api.persistAssistant(convId!, acc, accThink || null, accTools.length ? accTools : null)
         const fresh = await api.conversation(convId!)
-        const freshMsgs = fresh.messages ?? []
-        setMessages(freshMsgs)
-        const last = freshMsgs[freshMsgs.length - 1]
-        if (last && last.role === 'assistant') {
-          const a = extractArtifact(last.content)
-          if (a) setArtifact({ msgId: last.id, a })
-        }
+        setMessages(fresh.messages ?? [])
       }
       void finalStats
       await refreshConversations()
