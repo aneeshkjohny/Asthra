@@ -58,6 +58,7 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [modelsError, setModelsError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
   const [projects, setProjects] = useState<Project[]>([])
@@ -83,7 +84,7 @@ export default function App() {
   // Toast auto-clear
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), 2600)
+    const t = setTimeout(() => setToast(null), /error/i.test(toast) ? 8000 : 2600)
     return () => clearTimeout(t)
   }, [toast])
 
@@ -92,16 +93,26 @@ export default function App() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages, streaming])
 
-  // Initial load
+  async function loadModels() {
+    try {
+      const ms = await api.models()
+      setModels(ms)
+      setModelsError(null)
+      setModel(prev => prev || ms[0]?.name || '')
+    } catch (e: any) {
+      setModelsError(e.message)
+    }
+  }
+
+  // Initial load. Saved chats must appear even when the model runtime is down,
+  // so models are loaded separately and last.
   useEffect(() => {
     (async () => {
       try {
-        const [ms, convs] = await Promise.all([api.models(), api.conversations()])
-        setModels(ms)
+        const convs = await api.conversations()
         setConversations(convs)
         try { setProjects(await api.projects()) } catch { setProjects([]) } // optional (older backend)
         try { setSkills(await api.skills()) } catch { /* skills are optional */ }
-        if (ms.length && !model) setModel(ms[0].name)
         if (convs.length) {
           const first = convs[0]
           setActiveId(first.id)
@@ -116,6 +127,7 @@ export default function App() {
       } finally {
         setLoading(false)
       }
+      await loadModels()
     })()
   }, [])
 
@@ -289,6 +301,11 @@ export default function App() {
   async function handleSend(text: string, files: PendingFile[], regenerate = false) {
     const textToSend = text.trim()
     if (!regenerate && !textToSend && files.length === 0) return
+
+    if (!model || modelsError) {
+      setToast('Error: no model is available. Check that Ollama is running.')
+      return false
+    }
 
     let convId = activeId
     let conv = convId
@@ -500,7 +517,7 @@ export default function App() {
               />
             )}
             <div className="badge">
-              <span className="dot" />
+              <span className={`dot ${modelsError || !model ? 'off' : ''}`} />
               {model || 'no model'}
             </div>
           </div>
@@ -508,6 +525,12 @@ export default function App() {
 
         <div className="panes">
         <div className="chat-col">
+        {modelsError && (
+          <div className="runtime-banner" role="alert">
+            <span>Can't reach Ollama, so messages can't be sent. Your chats are safe.</span>
+            <button className="btn btn-ghost" onClick={loadModels}>Retry</button>
+          </div>
+        )}
         <div className="messages-wrap">
           {messages.length === 0 ? (
             <div className="empty">
