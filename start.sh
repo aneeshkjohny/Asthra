@@ -176,15 +176,45 @@ printf '\n%sAsthra%s — a clean, private chat for local LLMs (Ollama)\n' "$B" "
 
 # -------------------------------------------------------- 1. python ========
 step "1/5  Python backend"
+NEED_PYTHON="Install Python 3.11 or newer (Debian or Ubuntu: sudo apt install python3 python3-venv), then re-run."
 if ! command -v python3 >/dev/null 2>&1; then
-  err "python3 not found. Install Python 3.11+ (e.g. 'sudo apt install python3 python3-pip'), then re-run."
+  err "python3 not found. $NEED_PYTHON"
   exit 1
 fi
-if python3 -c "import fastapi, uvicorn, httpx" 2>/dev/null; then
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+  err "$(python3 --version 2>&1) is too old. $NEED_PYTHON"
+  exit 1
+fi
+
+# The backend runs from its own environment, so nothing is installed into the system's Python.
+VENV=".venv"
+VENV_PY="$VENV/bin/python"
+venv_runs() { "$VENV_PY" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; }
+venv_has_pip() { "$VENV_PY" -m pip --version >/dev/null 2>&1; }
+
+if ! venv_runs || ! venv_has_pip; then
+  info "Setting up the Python environment in $VENV…"
+  # One that runs but has no pip (made by another tool) only needs pip added. Else rebuild it.
+  venv_runs && "$VENV_PY" -m ensurepip >/dev/null 2>&1
+  venv_has_pip || python3 -m venv --clear "$VENV"
+  if ! venv_has_pip; then
+    err "Could not create the Python environment in $VENV."
+    info "On Debian or Ubuntu: sudo apt install python3-venv, then re-run."
+    exit 1
+  fi
+fi
+
+# Install again when the lock file or the Python version changes.
+STAMP="$VENV/.requirements.sha256"
+wanted="$("$VENV_PY" -c 'import hashlib, sys
+print("%d.%d" % sys.version_info[:2], hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' \
+  backend/requirements.lock)"
+if [ "$(cat "$STAMP" 2>/dev/null)" = "$wanted" ]; then
   ok "backend dependencies present"
 else
   info "Installing backend dependencies…"
-  if python3 -m pip install --require-hashes -r backend/requirements.lock; then
+  if "$VENV_PY" -m pip install --require-hashes -r backend/requirements.lock; then
+    printf '%s\n' "$wanted" > "$STAMP"
     ok "backend dependencies installed"
   else
     err "Could not install backend dependencies (see backend/requirements.lock)."
@@ -302,7 +332,7 @@ if [ "$DEV" = 1 ]; then
   info "Backend  →  http://localhost:$PORT"
   info "Frontend →  http://localhost:5173   (Vite hot reload)"
   info "Open the frontend URL above.  Ctrl-C to stop both."
-  python3 backend/main.py &
+  "$VENV_PY" backend/main.py &
   BACKEND_PID=$!
   (cd frontend && npm run dev) &
   FRONT_PID=$!
@@ -310,5 +340,5 @@ if [ "$DEV" = 1 ]; then
 else
   step "Launching"
   info "Open http://localhost:$PORT in your browser.  Ctrl-C to stop."
-  exec python3 backend/main.py
+  exec "$VENV_PY" backend/main.py
 fi

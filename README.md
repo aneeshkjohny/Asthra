@@ -49,7 +49,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 
 **Prerequisites**
 
-- Python 3.11+ with `pip`
+- Python 3.11+ (on Debian or Ubuntu also the `python3-venv` package)
 - Node.js 18+ (only needed to build the frontend)
 - Ollama — not required yet; `./start.sh` can install it and pull a model for you.
 
@@ -61,7 +61,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 
 That's it. On first run, `start.sh` walks you through setup step by step:
 
-1. Installs the **Python** and **Node** dependencies (if missing)
+1. Installs the **Python** dependencies into `.venv` in the project folder (again whenever they change) and the **Node** dependencies (if missing)
 2. Checks **Ollama** — starts it if it's installed but stopped, or offers to install it
 3. Checks for a **model** — if you don't have one, offers to download one (or pick a custom one)
 4. Builds the web UI, then launches it
@@ -100,6 +100,7 @@ Both halves install exact, checksummed versions.
 ### Checks
 
 ```bash
+python3 -m venv .venv && . .venv/bin/activate
 pip install -r backend/requirements-dev.txt
 cd backend
 python -m pytest -q   # tests
