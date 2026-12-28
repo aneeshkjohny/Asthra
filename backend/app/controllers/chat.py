@@ -37,7 +37,7 @@ async def list_models() -> Any:
             r = await client.get(f"{config.OLLAMA_URL}/api/tags")
             r.raise_for_status()
         except httpx.HTTPError as e:
-            raise HTTPException(502, f"Ollama unreachable at {config.OLLAMA_URL}: {e}")
+            raise HTTPException(502, f"Ollama unreachable at {config.OLLAMA_URL}: {e}") from e
     data = r.json()
     models = []
     for m in data.get("models", []):
@@ -103,7 +103,7 @@ async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
     images: list[str] = []
     if scanned:
         rendered = await run_in_threadpool(ingest.render_pdf_pages_b64, path, scanned)
-        for i, b64 in zip(scanned, rendered):
+        for i, b64 in zip(scanned, rendered, strict=False):
             try:
                 ocr = await _ocr_page(client, b64)
             except Exception:

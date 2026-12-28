@@ -8,7 +8,7 @@ ALL = ["one", "two", "three", "four"]
 def _chat_of_four(client):
     chat = new_chat(client)
     ids = []
-    for role, content in zip(["user", "assistant"] * 2, ALL):
+    for role, content in zip(["user", "assistant"] * 2, ALL, strict=True):
         reply = client.post(f"/api/conversations/{chat}/messages", json={"role": role, "content": content})
         ids.append(reply.json()["id"])
     return chat, ids

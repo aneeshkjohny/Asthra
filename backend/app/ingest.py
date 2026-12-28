@@ -119,11 +119,11 @@ def _xlsx(path: str) -> str:
     formulas = openpyxl.load_workbook(path, data_only=False, read_only=True)
     lines = []
     try:
-        for ws, wf in zip(values.worksheets, formulas.worksheets):
+        for ws, wf in zip(values.worksheets, formulas.worksheets, strict=False):
             lines.append(f"# sheet: {ws.title}")
-            for row, frow in zip(ws.iter_rows(values_only=True), wf.iter_rows(values_only=True)):
+            for row, frow in zip(ws.iter_rows(values_only=True), wf.iter_rows(values_only=True), strict=False):
                 vals = []
-                for v, f in zip(row, frow):
+                for v, f in zip(row, frow, strict=False):
                     if v is None and isinstance(f, str) and f.startswith("="):
                         v = f"{f} (not calculated)"
                     vals.append("" if v is None else str(v))

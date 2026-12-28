@@ -31,7 +31,7 @@ def create_skill(body: SkillIn) -> Any:
             content=body.content,
         )
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from e
 
 
 @router.put("/api/skills/{name}")
@@ -43,7 +43,7 @@ def update_skill(name: str, body: SkillIn) -> Any:
             content=body.content,
         )
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from e
 
 
 @router.delete("/api/skills/{name}")
@@ -51,5 +51,5 @@ def delete_skill(name: str) -> Any:
     try:
         skills.delete_skill(name)
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from e
     return {"deleted": name}
