@@ -1,9 +1,8 @@
 import io
 
 import pytest
-from pypdf import PdfWriter
-
 from conftest import new_chat, sse_events
+from pypdf import PdfWriter
 
 
 def _pdf(password=None):

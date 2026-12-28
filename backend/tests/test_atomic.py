@@ -1,7 +1,6 @@
 import sqlite3
 
 import pytest
-
 from conftest import new_chat
 
 

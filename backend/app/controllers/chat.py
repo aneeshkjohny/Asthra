@@ -11,8 +11,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
-from .. import config
-from .. import ingest
+from .. import config, ingest
 from ..models import conversation as conversations
 from ..models import message as messages
 from ..schemas import ChatRequest, PersistIn
@@ -242,8 +241,8 @@ def _apply_context(req: ChatRequest,
     invoked in the latest user message via /<name>.
     Returns (effective_system_prompt, cleaned_messages).
     """
-    from ..models import skills as skills_model
     from ..models import project as projects_model
+    from ..models import skills as skills_model
 
     conv = conversations.get(req.conversation_id) if req.conversation_id else None
     proj = None

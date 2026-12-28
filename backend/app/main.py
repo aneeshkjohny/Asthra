@@ -7,9 +7,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config
+from . import __version__, config
 from . import database as db
-from . import __version__
 from .controllers import chat, conversations, projects, skills, uploads
 from .security import LOOPBACK_HOSTS, LocalOnlyGuard
 

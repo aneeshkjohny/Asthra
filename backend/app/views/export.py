@@ -3,7 +3,6 @@ import html
 import json
 from typing import Any, Dict, List
 
-
 _ROLE_LABEL = {"user": "You", "assistant": "Asthra", "system": "System"}
 
 
