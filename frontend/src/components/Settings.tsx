@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Settings as S, Skill } from '../api'
 import { SkillsManager } from './SkillsManager'
+import { useDialog } from '../useDialog'
 
 type Tab = 'prefs' | 'skills'
 
@@ -22,6 +23,7 @@ export function SettingsModal(p: Props) {
   const [maxTokens, setMaxTokens] = useState(p.initial.max_tokens ?? 2048)
   const [think, setThink] = useState(p.initial.think ?? false)
   const supportsThink = p.modelCapabilities.includes('thinking')
+  const dialogRef = useDialog<HTMLDivElement>()
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -43,10 +45,11 @@ export function SettingsModal(p: Props) {
 
   return (
     <div className="overlay" onClick={e => e.target === e.currentTarget && p.onClose()}>
-      <div className={`modal ${tab === 'skills' ? 'wide' : ''}`}>
+      <div className={`modal ${tab === 'skills' ? 'wide' : ''}`} ref={dialogRef} tabIndex={-1}
+        role="dialog" aria-modal="true" aria-label={tab === 'skills' ? 'Skills' : 'Chat settings'}>
         <div className="modal-head">
           <h2>{tab === 'skills' ? 'Skills' : 'Chat settings'}</h2>
-          <button className="icon-btn" onClick={p.onClose}>✕</button>
+          <button className="icon-btn" onClick={p.onClose} aria-label="Close">✕</button>
         </div>
         <div className="modal-tabs">
           <button className={`tab ${tab === 'prefs' ? 'on' : ''}`} onClick={() => setTab('prefs')}>Preferences</button>

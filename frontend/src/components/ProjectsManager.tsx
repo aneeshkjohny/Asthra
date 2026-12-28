@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Project, type ProjectFile, type Skill } from '../api'
 import { KIND_ICON, fmtBytes } from '../util'
+import { useDialog } from '../useDialog'
 
 interface Props {
   projects: Project[]
@@ -21,6 +22,7 @@ export function ProjectsManager(p: Props) {
   const [defaultSkills, setDefaultSkills] = useState<string[]>([])
   const [files, setFiles] = useState<ProjectFile[]>([])
   const [busy, setBusy] = useState(false)
+  const dialogRef = useDialog<HTMLDivElement>()
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
   const [confirmFile, setConfirmFile] = useState<string | null>(null)
 
@@ -150,10 +152,10 @@ export function ProjectsManager(p: Props) {
   if (view === 'edit') {
     return (
       <div className="overlay" onClick={e => e.target === e.currentTarget && p.onClose()}>
-        <div className="modal wide">
+        <div className="modal wide" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Projects">
           <div className="modal-head">
             <h2>{editingId ? 'Manage project' : 'New project'}</h2>
-            <button className="icon-btn" onClick={p.onClose}>✕</button>
+            <button className="icon-btn" onClick={p.onClose} aria-label="Close">✕</button>
           </div>
           <div className="modal-body">
             <div className="field">
@@ -273,10 +275,10 @@ export function ProjectsManager(p: Props) {
   // --- list ---
   return (
     <div className="overlay" onClick={e => e.target === e.currentTarget && p.onClose()}>
-      <div className="modal wide">
+      <div className="modal wide" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Projects">
         <div className="modal-head">
           <h2>Projects</h2>
-          <button className="icon-btn" onClick={p.onClose}>✕</button>
+          <button className="icon-btn" onClick={p.onClose} aria-label="Close">✕</button>
         </div>
         <div className="modal-body">
           <div className="skills-list-head">
