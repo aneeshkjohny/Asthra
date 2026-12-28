@@ -9,6 +9,7 @@ from .. import config, ingest
 from ..limits import save_upload
 from ..models import project
 from ..models.attachment import detect_kind
+from ..schemas import ProjectCreate, ProjectPatch
 
 router = APIRouter()
 
@@ -26,13 +27,8 @@ def list_projects() -> list:
 
 
 @router.post("/api/projects")
-def create_project(body: dict) -> dict:
-    return project.create(
-        name=body.get("name", ""),
-        description=body.get("description", ""),
-        system_prompt=body.get("system_prompt", ""),
-        default_skills=body.get("default_skills", []),
-    )
+def create_project(body: ProjectCreate) -> dict:
+    return project.create(**body.model_dump())
 
 
 @router.get("/api/projects/{project_id}")
@@ -43,9 +39,9 @@ def get_project(project_id: str) -> dict:
 
 
 @router.patch("/api/projects/{project_id}")
-def update_project(project_id: str, body: dict) -> dict:
+def update_project(project_id: str, body: ProjectPatch) -> dict:
     _get_or_404(project_id)
-    updated = project.update(project_id, body)
+    updated = project.update(project_id, body.model_dump(exclude_unset=True, exclude_none=True))
     if not updated:
         raise HTTPException(404, "Project not found")
     return updated

@@ -4,7 +4,8 @@ from fastapi.responses import Response
 
 from ..models import conversation as conversations
 from ..models import message as messages
-from ..schemas import MessageIn
+from ..models import project as projects
+from ..schemas import ConversationCreate, ConversationPatch, MessageIn
 from ..views import export as views_export
 
 router = APIRouter()
@@ -15,6 +16,11 @@ def _get_or_404(conv_id: str) -> dict:
     if not conv:
         raise HTTPException(404, "Conversation not found")
     return conv
+
+
+def _check_project(project_id) -> None:
+    if project_id and not projects.get(project_id):
+        raise HTTPException(404, "Project not found")
 
 
 @router.get("/api/search")
@@ -40,13 +46,14 @@ def export_conv(conv_id: str, format: str = "md") -> Response:
 
 
 @router.post("/api/conversations")
-def create_conv(body: dict) -> dict:
+def create_conv(body: ConversationCreate) -> dict:
+    _check_project(body.project_id)
     return conversations.create(
-        title=body.get("title", "New chat"),
-        model=body.get("model", "qwen3.8:latest"),
-        settings=body.get("settings", {}),
-        skills=body.get("skills", []),
-        project_id=body.get("project_id"),
+        title=body.title,
+        model=body.model,
+        settings=body.settings.model_dump(exclude_none=True),
+        skills=body.skills,
+        project_id=body.project_id,
     )
 
 
@@ -63,9 +70,15 @@ def get_conv(conv_id: str) -> dict:
 
 
 @router.patch("/api/conversations/{conv_id}")
-def update_conv(conv_id: str, body: dict) -> dict:
+def update_conv(conv_id: str, body: ConversationPatch) -> dict:
     _get_or_404(conv_id)
-    updated = conversations.update(conv_id, body)
+    # Only the fields the client sent. null is meaningful for project_id and nothing else.
+    changes = {k: v for k, v in body.model_dump(exclude_unset=True).items()
+               if v is not None or k == "project_id"}
+    if "settings" in changes:
+        changes["settings"] = {k: v for k, v in changes["settings"].items() if v is not None}
+    _check_project(changes.get("project_id"))
+    updated = conversations.update(conv_id, changes)
     if not updated:
         raise HTTPException(404, "Conversation not found")
     return updated
