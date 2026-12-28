@@ -117,7 +117,7 @@ pip install -r backend/requirements-dev.txt
 cd backend
 python -m pytest -q   # tests
 ruff check .          # lint
-mypy app              # types (settings: ../mypy.ini)
+mypy app *.py         # types (settings: ../mypy.ini)
 
 cd ../frontend
 npm ci
@@ -145,6 +145,23 @@ CI runs these, and checks for known vulnerabilities, on every pull request.
 | `ASTHRA_ENABLE_PYTHON_TOOL` | off | `1` lets models run Python code on your computer, with your permissions |
 | `ASTHRA_ALLOW_CLOUD_MODELS` | off | `1` shows Ollama cloud models. Chats and files sent to them leave your computer |
 
+## 💾 Backup and recovery
+
+```bash
+python3 backend/backup.py backup  ~/asthra-backup    # safe while Asthra is running
+python3 backend/backup.py restore ~/asthra-backup    # stop Asthra first
+```
+
+A backup holds the database, uploaded files and skills, with a checksum of each. **It contains your chats and files**: keep it as carefully as the originals, outside the project folder. Restoring checks every file first and deletes nothing: what it replaces is moved to `backend/replaced-<date>`.
+
+If something goes wrong:
+
+- **The database is damaged** (`database disk image is malformed`): stop Asthra and restore your latest backup.
+- **An upgrade failed:** before upgrading the database, the app copies it to `backend/asthra.db.bak-vN`. Stop Asthra, move `asthra.db`, `asthra.db-wal` and `asthra.db-shm` out of `backend/`, copy `asthra.db.bak-vN` to `asthra.db`, and run the version you had before.
+- **The disk is full:** free some space and restart Asthra. A change that was being saved is undone as a whole, so the last message may be missing.
+- **A model download was interrupted:** run `ollama pull <model>` again; it carries on where it stopped.
+- **Moving to a new computer:** install Asthra there, copy the backup over and restore it before you start chatting. Models are not in the backup: pull them again.
+
 ## 🔌 API (if you want to script against it)
 
 - `GET /api/models` — list Ollama models + capabilities
@@ -167,6 +184,7 @@ assets/logo.svg        # Asthra mark (used in the UI + this README)
 skills/                # bundled instruction skills (code-review, summarize, …)
 backend/
   main.py              # FastAPI entrypoint
+  backup.py            # back up and restore your data
   asthra.db            # SQLite (created at first run; a copy, asthra.db.bak-vN, is made before an upgrade)
   uploads/             # uploaded files (created at first run)
   app/
