@@ -179,6 +179,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
   position: fixed; z-index: 61; min-width: 188px; max-width: 262px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 11px;
   box-shadow: 0 12px 34px rgba(0,0,0,0.20); padding: 6px; display: flex; flex-direction: column; gap: 2px;
+  max-height: calc(100vh - 16px); overflow-y: auto;
   animation: fadeIn 0.12s ease;
 }
 .convmenu-label {
@@ -747,6 +748,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
 
 .convmenu-confirm { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: 12.5px; }
 .convmenu-confirm span { flex: 1; }
+.convmenu-confirm input { flex: 1; min-width: 0; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); }
 .convmenu-confirm .btn { padding: 4px 8px; font-size: 12px; }
 
 /* Projects manager (modal) */
