@@ -63,7 +63,7 @@ Uploads over 100 MB are refused. Only the first 20,000 characters of a file and 
 
 - Python 3.11+ (on Debian or Ubuntu also the `python3-venv` package)
 - Node.js 18+ (only needed to build the frontend)
-- Ollama — not required yet; `./start.sh` can install it (it asks first) and pull a model for you.
+- Ollama 0.35.0 or newer (the app warns about older ones, which have known security flaws) — not required yet; `./start.sh` can install it (it asks first) and pull a model for you.
 
 **One command**
 
@@ -158,7 +158,7 @@ CI runs these, and checks for known vulnerabilities, on every pull request.
 - `GET|POST|PATCH|DELETE /api/projects[/{id}]` — projects (workspaces that group chats)
 - `POST /api/projects/{id}/files` · `GET /api/projects/{id}/files` · `DELETE …/files/{fid}` — shared project documents
 - `GET|POST|PUT|DELETE /api/skills[/{name}]` — skill management
-- `GET /api/health` — is the server up
+- `GET /api/health` — is the server up, and is Ollama recent enough
 
 ## 📁 Project layout
 

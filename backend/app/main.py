@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, config, logging_setup
+from . import __version__, config, logging_setup, ollama_version
 from . import database as db
 from .controllers import chat, conversations, projects, skills, uploads
 from .security import LOOPBACK_HOSTS, LocalOnlyGuard
@@ -16,6 +16,7 @@ from .security import LOOPBACK_HOSTS, LocalOnlyGuard
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init_db()
+    await ollama_version.status()  # logs a warning if Ollama is out of date
     yield
 
 
@@ -34,8 +35,9 @@ def create_app() -> FastAPI:
     app.include_router(skills.router)
 
     @app.get("/api/health")
-    def health() -> dict:
-        return {"status": "ok", "frontend_built": os.path.isdir(config.DIST_DIR)}
+    async def health() -> dict:
+        return {"status": "ok", "frontend_built": os.path.isdir(config.DIST_DIR),
+                "ollama": await ollama_version.status()}
 
     # Frontend (production build), if present
     if os.path.isdir(config.DIST_DIR):

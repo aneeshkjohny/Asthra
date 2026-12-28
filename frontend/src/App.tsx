@@ -78,6 +78,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [modelsError, setModelsError] = useState<string | null>(null)
+  const [ollamaWarning, setOllamaWarning] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
   const [projects, setProjects] = useState<Project[]>([])
@@ -117,6 +118,10 @@ export default function App() {
   }, [messages, streaming, progress])
 
   async function loadModels() {
+    // An Ollama with known flaws is pointed out; it does not stop the chat.
+    void api.health().then(({ ollama }) => setOllamaWarning(ollama?.outdated
+      ? `Ollama ${ollama.version} has known security flaws. Update it to ${ollama.minimum} or newer.`
+      : null)).catch(() => {})
     try {
       const ms = await api.models()
       setModels(ms)
@@ -658,6 +663,12 @@ export default function App() {
           <div className="runtime-banner" role="alert">
             <span>Can't reach Ollama, so messages can't be sent. Your chats are safe.</span>
             <button className="btn btn-ghost" onClick={loadModels}>Retry</button>
+          </div>
+        )}
+        {ollamaWarning && (
+          <div className="runtime-banner caution" role="status">
+            <span>{ollamaWarning}</span>
+            <button className="btn btn-ghost" onClick={() => setOllamaWarning(null)}>Dismiss</button>
           </div>
         )}
         <div
