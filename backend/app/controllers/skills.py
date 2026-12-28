@@ -47,5 +47,8 @@ def update_skill(name: str, body: dict) -> Any:
 
 @router.delete("/api/skills/{name}")
 def delete_skill(name: str) -> Any:
-    skills.delete_skill(name)
+    try:
+        skills.delete_skill(name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     return {"deleted": name}
