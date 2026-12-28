@@ -49,8 +49,9 @@ def update(conv_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def delete(conv_id: str) -> None:
-    db.execute("DELETE FROM messages WHERE conversation_id=?", (conv_id,))
-    db.execute("DELETE FROM conversations WHERE id=?", (conv_id,))
+    with db.transaction() as t:
+        t.execute("DELETE FROM messages WHERE conversation_id=?", (conv_id,))
+        t.execute("DELETE FROM conversations WHERE id=?", (conv_id,))
 
 
 def set_title_if_default(conv_id: str, title: str) -> None:

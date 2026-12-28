@@ -27,22 +27,27 @@ def _slim(a: Dict[str, Any]) -> Dict[str, Any]:
 def add(conv_id: str, role: str, content: str,
         attachments: Optional[List[Dict[str, Any]]] = None,
         thinking: Optional[str] = None,
-        tools: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+        tools: Optional[List[Dict[str, Any]]] = None,
+        replace_last: bool = False) -> Dict[str, Any]:
+    """Save a message. With `replace_last`, it takes the place of the previous reply."""
     attachments = [_slim(a) for a in (attachments or [])]
     image_names = [a.get("name") for a in attachments if a.get("kind") == "image"]
     tools = tools or []
     msg_id = uuid.uuid4().hex
     now = datetime.utcnow().isoformat()
-    db.execute(
-        "INSERT INTO messages (id, conversation_id, role, content, thinking, images, attachments, tools, created_at)"
-        " VALUES (?,?,?,?,?,?,?,?,?)",
-        (msg_id, conv_id, role, content, thinking,
-         _json(image_names), _json(attachments), _json(tools), now),
-    )
-    db.execute(
-        "UPDATE conversations SET updated_at=? WHERE id=?",
-        (datetime.utcnow().isoformat(), conv_id),
-    )
+    with db.transaction() as t:
+        if replace_last:
+            _delete_last_assistant(t, conv_id)
+        t.execute(
+            "INSERT INTO messages (id, conversation_id, role, content, thinking, images, attachments, tools, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
+            (msg_id, conv_id, role, content, thinking,
+             _json(image_names), _json(attachments), _json(tools), now),
+        )
+        t.execute(
+            "UPDATE conversations SET updated_at=? WHERE id=?",
+            (datetime.utcnow().isoformat(), conv_id),
+        )
     return {
         "id": msg_id, "conversation_id": conv_id, "role": role, "content": content,
         "thinking": thinking, "attachments": attachments, "images": image_names,
@@ -55,11 +60,14 @@ def _json(obj: Any) -> str:
     return json.dumps(obj)
 
 
-def delete_last_assistant(conv_id: str) -> None:
+def _delete_last_assistant(t, conv_id: str) -> None:
     """Remove the newest message of a conversation, if the assistant wrote it."""
-    rows = list_for(conv_id)
-    if rows and rows[-1]["role"] == "assistant":
-        db.execute("DELETE FROM messages WHERE id=?", (rows[-1]["id"],))
+    row = t.execute(
+        "SELECT id, role FROM messages WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        (conv_id,),
+    ).fetchone()
+    if row and row["role"] == "assistant":
+        t.execute("DELETE FROM messages WHERE id=?", (row["id"],))
 
 
 def auto_title(conv_id: str, user_text: str) -> None:

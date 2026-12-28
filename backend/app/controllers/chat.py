@@ -435,11 +435,10 @@ def persist_assistant(req: PersistIn) -> Any:
     """Save the assistant reply after the stream finished (client-side accumulation)."""
     if not conversations.get(req.conversation_id):
         raise HTTPException(404, "Conversation not found")
-    if req.replace_last:
-        # Only now that the new reply exists is the old one removed.
-        messages.delete_last_assistant(req.conversation_id)
+    # Only now that the new reply exists is the old one removed, in the same transaction.
     return messages.add(
         req.conversation_id, "assistant", req.content,
         thinking=req.thinking or None,
         tools=req.tools or None,
+        replace_last=req.replace_last,
     )
