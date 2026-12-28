@@ -27,6 +27,12 @@ def _root() -> str:
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 
+def _is_plain_name(name: str) -> bool:
+    """True if `name` is a single file name, so it cannot point outside skills/."""
+    return (name not in ("", ".", "..") and name == os.path.basename(name)
+            and "\\" not in name and "\x00" not in name)
+
+
 def _skill_paths(name: str):
     return (os.path.join(config.SKILLS_DIR, name, "instruction.md"),
             os.path.join(config.SKILLS_DIR, name + ".md"))
@@ -82,6 +88,8 @@ def list_skills() -> List[Dict[str, Any]]:
 
 
 def get_skill(name: str) -> Optional[Dict[str, str]]:
+    if not _is_plain_name(name):
+        return None
     root = _root()
     for candidate in (
         os.path.join(root, name, "instruction.md"),
@@ -95,7 +103,7 @@ def get_skill(name: str) -> Optional[Dict[str, str]]:
 def save_skill(name: str, description: str, content: str) -> Optional[Dict[str, str]]:
     """Create or overwrite a skill on disk (keeps the existing folder/file form)."""
     name = (name or "").strip()
-    if not _NAME_RE.match(name):
+    if not _NAME_RE.fullmatch(name):
         raise ValueError("Skill name must be lowercase letters/numbers with dashes (e.g. my-skill)")
     if not (content or "").strip():
         raise ValueError("Skill content is required")
@@ -108,7 +116,7 @@ def save_skill(name: str, description: str, content: str) -> Optional[Dict[str, 
     else:
         path = file_form
 
-    desc = (description or "").strip()
+    desc = " ".join((description or "").split())  # keep it on one line
     body = (content or "").strip()
     text = (f"---\ndescription: {desc}\n---\n\n{body}\n" if desc else body + "\n")
 
@@ -124,6 +132,8 @@ def save_skill(name: str, description: str, content: str) -> Optional[Dict[str, 
 
 def delete_skill(name: str) -> None:
     """Remove a skill's folder or file, if present."""
+    if not _is_plain_name(name):
+        raise ValueError("Invalid skill name")
     folder_form, file_form = _skill_paths(name)
     folder_dir = os.path.dirname(folder_form)
     if os.path.isfile(folder_form):
