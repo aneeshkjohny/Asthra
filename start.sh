@@ -4,7 +4,7 @@
 #   ./start.sh            set up (Ollama + a model), build, and serve on :8787
 #   ./start.sh --dev      dev mode: Vite on :5173 (HMR) + backend on :8787
 #   ./start.sh --setup    run the setup steps only, then stop (don't launch)
-#   ./start.sh --yes      non-interactive: accept defaults, never prompt / sudo
+#   ./start.sh --yes      no prompts, and no software installed
 #   ./start.sh --help     show this help
 #
 # POSIX-sh compatible: works under dash, bash, or `./start.sh`.
@@ -16,7 +16,6 @@ cd "$(dirname "$0")" || exit 1
 # --------------------------------------------------------------- settings --
 PORT="${ASTHRA_PORT:-8787}"
 OLLAMA_URL="${OLLAMA_URL:-http://localhost:11434}"
-OLLAMA_LOG="/tmp/asthra-ollama.log"
 
 # ------------------------------------------------------------------ flags --
 DEV=0
@@ -35,7 +34,7 @@ for a in "$@"; do
         "  (no options)   set up Ollama + a model, build the UI, serve on :$PORT" \
         "  --dev          dev mode: Vite :5173 (hot reload) + backend :$PORT" \
         "  --setup        run the setup steps only, then stop (don't launch)" \
-        "  --yes, -y      non-interactive: accept defaults, never prompt / sudo" \
+        "  --yes, -y      no prompts or software installs (gets a small model if you have none)" \
         "  --help, -h     show this help" \
         "" \
         "Environment:" \
@@ -63,22 +62,14 @@ warn() { printf '   %s[!!]%s  %s\n' "$Y" "$Z" "$1"; }
 err()  { printf '   %s[xx]%s  %s\n' "$R" "$Z" "$1"; }
 info() { printf '      %s\n' "$1"; }
 
-# ask_yesno "question" -> exit 0 for yes, 1 for no (empty answer = yes)
-ask_yesno() {
-  q="$1"
-  if [ "$ASSUME_YES" = 1 ]; then
-    info "$q — yes (assumed)"
-    return 0
-  fi
-  if [ "$INTERACTIVE" = 0 ]; then
-    info "$q — skipped (not an interactive terminal)"
-    return 1
-  fi
-  printf '   %s%s%s [Y/n]: ' "$B" "$q" "$Z"
+# confirm "question" -> exit 0 only when a person at the keyboard answers yes
+confirm() {
+  [ "$INTERACTIVE" = 1 ] && [ "$ASSUME_YES" = 0 ] || return 1
+  printf '   %s%s%s [y/N]: ' "$B" "$1" "$Z"
   read -r ans || ans=""
   case "$ans" in
-    [Nn]*) return 1 ;;
-    *) return 0 ;;
+    [Yy] | [Yy][Ee][Ss]) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -119,26 +110,48 @@ wait_for_ollama() {
 }
 
 start_ollama() {
+  OLLAMA_LOG_DIR="${XDG_STATE_HOME:-${HOME:?is not set}/.local/state}/asthra"
+  OLLAMA_LOG="$OLLAMA_LOG_DIR/ollama.log"
+  (umask 077 && mkdir -p "$OLLAMA_LOG_DIR") && chmod 700 "$OLLAMA_LOG_DIR" || return 1
   info "Starting 'ollama serve'  (logs: $OLLAMA_LOG)"
-  nohup ollama serve >"$OLLAMA_LOG" 2>&1 &
+  # Ollama's cloud features stay off, unless cloud models are switched on for Asthra.
+  if [ "${ASTHRA_ALLOW_CLOUD_MODELS:-}" = 1 ]; then
+    nohup ollama serve >"$OLLAMA_LOG" 2>&1 &
+  else
+    OLLAMA_NO_CLOUD=1 nohup ollama serve >"$OLLAMA_LOG" 2>&1 &
+  fi
   wait_for_ollama 30
 }
 
+# Every command is shown before it runs, and runs only after a yes.
 install_ollama() {
-  if command -v brew >/dev/null 2>&1; then
-    info "Trying Homebrew (brew install ollama)…"
-    if brew install ollama; then
-      return 0
+  if [ "$INTERACTIVE" = 1 ] && [ "$ASSUME_YES" = 0 ]; then
+    if command -v brew >/dev/null 2>&1; then
+      info "Homebrew can install it:  brew install ollama"
+      if confirm "Run that now?" && brew install ollama; then
+        return 0
+      fi
     fi
-    warn "Homebrew install failed; trying the official installer."
+    if command -v curl >/dev/null 2>&1; then
+      info "Ollama's installer, from ollama.com (it may ask for your password):"
+      info "    curl -fsSL https://ollama.com/install.sh | sh"
+      if confirm "Run that now?"; then
+        curl -fsSL https://ollama.com/install.sh | sh
+        return
+      fi
+    fi
   fi
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL https://ollama.com/install.sh | sh
-    return 0
-  fi
-  err "Neither brew nor curl is available to install Ollama."
-  info "Install it from https://ollama.com/download, then re-run ./start.sh"
+  info "To install Ollama yourself, see https://ollama.com/download, then re-run ./start.sh"
   return 1
+}
+
+pull_model() {
+  info "Pulling '$1' — this can take a few minutes…"
+  if ollama pull "$1"; then
+    ok "Installed '$1'."
+  else
+    warn "Pull failed. Retry later with:  ollama pull $1"
+  fi
 }
 
 choose_and_pull() {
@@ -148,7 +161,10 @@ choose_and_pull() {
   printf '   %s 3)%s  qwen3.8       Asthra all-rounder, tools + vision   (~17 GB)\n' "$B" "$Z"
   printf '   %s 4)%s  custom…       e.g. mistral, phi3, llama3.1\n' "$B" "$Z"
   printf '   Choose [1-4, default 1]: '
-  read -r choice || choice="1"
+  if ! read -r choice; then
+    warn "Nothing chosen — nothing downloaded."
+    return 1
+  fi
   case "$choice" in
     "" | 1) target="llama3.2:3b" ;;
     2) target="gemma4:12b" ;;
@@ -163,12 +179,7 @@ choose_and_pull() {
       ;;
     *) target="$choice" ;;
   esac
-  info "Pulling '$target' — this can take a few minutes…"
-  if ollama pull "$target"; then
-    ok "Installed '$target'."
-  else
-    warn "Pull failed. Retry later with:  ollama pull $target"
-  fi
+  pull_model "$target"
 }
 
 # =============================================================== banner ====
@@ -293,14 +304,12 @@ elif ollama_installed; then
   fi
 else
   warn "Ollama was not found on this system."
-  if ask_yesno "Install Ollama now? (this may ask for your password)"; then
-    if install_ollama; then
-      hash -r 2>/dev/null || true
-      if start_ollama; then
-        ok "Ollama is up"
-      else
-        warn "Ollama is still starting — check $OLLAMA_LOG"
-      fi
+  if install_ollama; then
+    hash -r 2>/dev/null || true
+    if start_ollama; then
+      ok "Ollama is up"
+    else
+      warn "Ollama is still starting — check $OLLAMA_LOG"
     fi
   fi
 fi
@@ -322,14 +331,12 @@ if [ "${count:-0}" -ge 1 ] 2>/dev/null; then
     fi
   done
   info "You can switch models anytime in the app (top-right corner)."
-  if [ "$INTERACTIVE" = 1 ] && [ "$ASSUME_YES" = 0 ]; then
-    if ask_yesno "Download another model now?"; then
-      choose_and_pull
-    fi
-  fi
 else
   warn "No models are installed yet — you'll need at least one to chat."
-  if [ "$INTERACTIVE" = 1 ] || [ "$ASSUME_YES" = 1 ]; then
+  if [ "$ASSUME_YES" = 1 ]; then
+    info "Downloading llama3.2:3b, the smallest suggested model (about 2 GB)."
+    pull_model llama3.2:3b
+  elif [ "$INTERACTIVE" = 1 ]; then
     choose_and_pull
   else
     info "Non-interactive: skipped. Grab one later with:  ollama pull <name>"
@@ -364,11 +371,14 @@ fi
 BACKEND_PID=""
 FRONT_PID=""
 cleanup() {
+  trap - EXIT
   [ -n "$BACKEND_PID" ] && kill "$BACKEND_PID" 2>/dev/null
   [ -n "$FRONT_PID" ] && kill "$FRONT_PID" 2>/dev/null
-  return 0
+  wait 2>/dev/null
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if [ "$DEV" = 1 ]; then
   step "Launching (dev mode)"
@@ -377,7 +387,8 @@ if [ "$DEV" = 1 ]; then
   info "Open the frontend URL above.  Ctrl-C to stop both."
   "$VENV_PY" backend/main.py &
   BACKEND_PID=$!
-  (cd frontend && npm run dev) &
+  # Vite itself rather than through npm, so that stopping this process stops it.
+  (cd frontend && exec node_modules/.bin/vite) &
   FRONT_PID=$!
   wait
 else
