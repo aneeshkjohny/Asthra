@@ -33,17 +33,17 @@ function fencedBlocks(text: string): { lang: string; code: string }[] {
   const out: { lang: string; code: string }[] = []
   let i = 0
   while (i < lines.length) {
-    const open = lines[i].match(/^\s*(`{3,}|~{3,})\s*([\w+-]+)?\s*.*$/)
+    const open = (lines[i] ?? '').match(/^\s*(`{3,}|~{3,})\s*([\w+-]+)?\s*.*$/)
     if (open) {
-      const fenceChar = open[1][0]
-      const fenceLen = open[1].length
+      const fence = open[1] ?? ''
       const lang = (open[2] || '').toLowerCase()
       const buf: string[] = []
       i++
       while (i < lines.length) {
-        const cl = lines[i].match(/^\s*(`{3,}|~{3,})\s*$/)
-        if (cl && cl[1][0] === fenceChar && cl[1].length >= fenceLen) break
-        buf.push(lines[i])
+        const line = lines[i] ?? ''
+        const close = line.match(/^\s*(`{3,}|~{3,})\s*$/)?.[1]
+        if (close && close[0] === fence[0] && close.length >= fence.length) break
+        buf.push(line)
         i++
       }
       out.push({ lang, code: buf.join('\n') })
@@ -64,11 +64,9 @@ function escapeHtml(s: string): string {
 }
 
 function artifactTitle(html: string): string {
-  const t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
-  if (t && stripTags(t[1])) return stripTags(t[1]).slice(0, 80)
-  const h = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)
-  if (h && stripTags(h[1])) return stripTags(h[1]).slice(0, 80)
-  return ''
+  const title = stripTags(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '')
+  if (title) return title.slice(0, 80)
+  return stripTags(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? '').slice(0, 80)
 }
 
 function isFullHtml(code: string): boolean {

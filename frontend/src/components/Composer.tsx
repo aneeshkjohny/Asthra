@@ -102,7 +102,7 @@ export function Composer(p: Props) {
   // Slash-command picker: only while the very first token is a bare `/name`
   const slash = text.match(/^\/([A-Za-z0-9_-]*)$/)
   const matches = slash
-    ? skills.filter(s => s.name.toLowerCase().startsWith(slash[1].toLowerCase()))
+    ? skills.filter(s => s.name.toLowerCase().startsWith((slash[1] ?? '').toLowerCase()))
     : []
   const showPicker = matches.length > 0 && !p.streaming
 
@@ -252,7 +252,12 @@ export function Composer(p: Props) {
           if (showPicker) {
             if (e.key === 'ArrowDown') { e.preventDefault(); setSkillIdx(i => (i + 1) % matches.length); return }
             if (e.key === 'ArrowUp') { e.preventDefault(); setSkillIdx(i => (i - 1 + matches.length) % matches.length); return }
-            if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickSkill(matches[skillIdx].name); return }
+            if (e.key === 'Enter' || e.key === 'Tab') {
+              e.preventDefault()
+              const chosen = matches[skillIdx]
+              if (chosen) pickSkill(chosen.name)
+              return
+            }
             if (e.key === 'Escape') { e.preventDefault(); setText(''); return }
           }
           if (e.key === 'Enter' && !e.shiftKey) {
