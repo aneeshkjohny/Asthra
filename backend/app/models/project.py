@@ -84,12 +84,14 @@ def update(project_id: str, body: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 def delete(project_id: str) -> None:
     # Keep the chats (they become general); remove the project's files and row.
-    db.execute("UPDATE conversations SET project_id=NULL WHERE project_id=?", (project_id,))
+    with db.transaction() as t:
+        t.execute("UPDATE conversations SET project_id=NULL WHERE project_id=?", (project_id,))
+        t.execute("DELETE FROM project_files WHERE project_id=?", (project_id,))
+        t.execute("DELETE FROM projects WHERE id=?", (project_id,))
+    # Files go only after the database change has been committed.
     d = os.path.join(config.PROJECT_UPLOAD_DIR, os.path.basename(project_id))
     if os.path.isdir(d):
         shutil.rmtree(d, ignore_errors=True)
-    db.execute("DELETE FROM project_files WHERE project_id=?", (project_id,))
-    db.execute("DELETE FROM projects WHERE id=?", (project_id,))
 
 
 # --- files ----------------------------------------------------------------

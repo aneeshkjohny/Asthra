@@ -27,6 +27,13 @@ def connect():
         c.close()
 
 
+@contextmanager
+def transaction():
+    """Several statements that must all succeed or all be undone."""
+    with _lock, connect() as c:
+        yield c
+
+
 def get_all(sql: str, params: tuple = ()) -> Any:
     with _lock, connect() as c:
         return c.execute(sql, params).fetchall()
