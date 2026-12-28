@@ -2,6 +2,7 @@
 persistence of the assistant's turn."""
 import json
 import os
+import re
 from typing import Any, Dict, List, Tuple
 
 import httpx
@@ -52,12 +53,17 @@ async def list_models() -> Any:
     return models
 
 
+# A layout marker at the start of a line: a known region label followed by 4 numbers.
+_OCR_REGION = re.compile(
+    r"^[ \t]*(?:text|title|sub_title|table|table_caption|image|image_caption|figure|"
+    r"figure_caption|formula|header|footer|page_number)[ \t]*"
+    r"\[+\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\]+[ \t]*", re.M)
+
+
 def _clean_ocr(text: str) -> str:
-    """Strip DeepSeek-OCR's per-region markers (e.g. `text [x1, y1, x2, y2]`) to plain text."""
-    import re
-    text = re.sub(r'\btext\s*\[\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\]', '\n', text)
-    text = re.sub(r'\[\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\]', '', text)
-    return re.sub(r'\n{3,}', '\n\n', text).strip()
+    """Strip the OCR model's layout markers. Numbers inside the document are kept."""
+    text = _OCR_REGION.sub("", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
 async def _ocr_page(client: httpx.AsyncClient, b64: str) -> str:
