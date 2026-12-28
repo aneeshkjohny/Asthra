@@ -17,7 +17,7 @@ DIST_DIR = os.environ.get("ASTHRA_DIST_DIR", os.path.join(PROJECT_ROOT, "fronten
 # Network / runtime (all overridable per-machine via env vars)
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 PORT = int(os.environ.get("ASTHRA_PORT", "8787"))
-# Local-only by default. Set ASTHRA_HOST=0.0.0.0 to allow LAN access.
+# Loopback only: there is no authentication, so other addresses are refused at startup.
 HOST = os.environ.get("ASTHRA_HOST", "127.0.0.1")
 
 # Limits (overridable per-machine via env var, in megabytes)
