@@ -1,7 +1,11 @@
-"""View layer: render a whole conversation as a downloadable Markdown or HTML file."""
+"""View layer: conversations as downloadable Markdown or HTML, and everything as one zip."""
 import html
 import json
-from typing import Any
+import os
+import re
+import zipfile
+from collections.abc import Iterable
+from typing import IO, Any
 
 _ROLE_LABEL = {"user": "You", "assistant": "Asthra", "system": "System"}
 
@@ -95,3 +99,34 @@ def render_html(conv: dict[str, Any], messages: list[dict[str, Any]]) -> str:
         parts.append("</div>")
     parts.append("</body></html>")
     return "".join(parts)
+
+
+def _file_part(text: str) -> str:
+    """A title or name as part of a file name: no separators or dots, and not too long."""
+    cleaned = re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*.]+', "", text).strip()
+    return cleaned.replace(" ", "-")[:50] or "untitled"
+
+
+def _as_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, indent=2)
+
+
+def write_zip(target: IO[bytes], chats: Iterable[tuple[dict[str, Any], list[dict[str, Any]]]],
+              projects: Iterable[tuple[dict[str, Any], list[dict[str, str]]]],
+              uploads: Iterable[str]) -> None:
+    """Chats as JSON and Markdown, projects with their files, and the files attached to chats."""
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        for conv, messages in chats:
+            name = f"chats/{_file_part(conv['title'])}-{conv['id']}"
+            archive.writestr(f"{name}.json", _as_json({**conv, "messages": messages}))
+            archive.writestr(f"{name}.md", render_md(conv, messages))
+        for project, files in projects:
+            folder = f"projects/{_file_part(project['name'])}-{project['id']}"
+            listed = []
+            for f in files:
+                path = f"{folder}/files/{os.path.basename(f['path'])}"
+                archive.write(f["path"], path)
+                listed.append({"name": f["name"], "kind": f["kind"], "path": path})
+            archive.writestr(f"{folder}/project.json", _as_json({**project, "files": listed}))
+        for upload in uploads:
+            archive.write(upload, f"files/{os.path.basename(upload)}")  # the id in each attachment

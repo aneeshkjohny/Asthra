@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { Settings as S, Skill } from '../api'
+import { DataSettings } from './DataSettings'
 import { SkillsManager } from './SkillsManager'
 import { useDialog } from '../useDialog'
 
-type Tab = 'prefs' | 'skills'
+type Tab = 'prefs' | 'skills' | 'data'
+
+const TITLES: Record<Tab, string> = { prefs: 'Chat settings', skills: 'Skills', data: 'Your data' }
 
 interface Props {
   initial: S
@@ -46,14 +49,15 @@ export function SettingsModal(p: Props) {
   return (
     <div className="overlay" onClick={e => e.target === e.currentTarget && p.onClose()}>
       <div className={`modal ${tab === 'skills' ? 'wide' : ''}`} ref={dialogRef} tabIndex={-1}
-        role="dialog" aria-modal="true" aria-label={tab === 'skills' ? 'Skills' : 'Chat settings'}>
+        role="dialog" aria-modal="true" aria-label={TITLES[tab]}>
         <div className="modal-head">
-          <h2>{tab === 'skills' ? 'Skills' : 'Chat settings'}</h2>
+          <h2>{TITLES[tab]}</h2>
           <button className="icon-btn" onClick={p.onClose} aria-label="Close">✕</button>
         </div>
         <div className="modal-tabs">
           <button className={`tab ${tab === 'prefs' ? 'on' : ''}`} onClick={() => setTab('prefs')}>Preferences</button>
           <button className={`tab ${tab === 'skills' ? 'on' : ''}`} onClick={() => setTab('skills')}>Skills</button>
+          <button className={`tab ${tab === 'data' ? 'on' : ''}`} onClick={() => setTab('data')}>Data</button>
         </div>
         <div className="modal-body">
           {tab === 'prefs' ? (
@@ -114,6 +118,8 @@ export function SettingsModal(p: Props) {
             <button className="btn btn-primary" onClick={save}>Save</button>
           </div>
           </>
+          ) : tab === 'data' ? (
+            <DataSettings onError={p.onError} />
           ) : (
             <SkillsManager
               skills={p.skills ?? []}

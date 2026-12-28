@@ -114,6 +114,25 @@ def test_a_chat_can_be_opened_with_the_keyboard_alone(open_app):
     expect(page.locator(".msg.user")).to_contain_text("first chat")
 
 
+def test_everything_can_be_exported_and_then_deleted(open_app):
+    page = open_app()
+    send(page, "remember me")
+    page.get_by_role("button", name="Settings").click()
+    page.get_by_role("button", name="Data", exact=True).click()
+    with page.expect_download() as download:
+        page.get_by_role("link", name="Export everything").click()
+    assert download.value.suggested_filename.startswith("asthra-export-")
+
+    delete = page.get_by_role("button", name="Delete everything")
+    confirm = page.get_by_label("Delete everything: type DELETE to confirm")
+    confirm.fill("delete")
+    expect(delete).to_be_disabled()
+    confirm.fill("DELETE")
+    delete.click()
+    expect(page.get_by_role("dialog")).to_be_hidden()  # the page starts again, empty
+    expect(page.get_by_text("remember me")).to_have_count(0)
+
+
 # True once every animation that ends has ended: colours are not measured mid-fade.
 SETTLED = """() => document.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity)
     .every(a => a.playState === 'finished')"""
@@ -146,3 +165,5 @@ def test_no_serious_accessibility_findings(open_app):
     page.get_by_role("button", name="Settings").click()
     expect(page.get_by_role("dialog")).to_be_visible()
     assert serious_findings(page) == [], "settings"
+    page.get_by_role("button", name="Data", exact=True).click()
+    assert serious_findings(page) == [], "your data"
