@@ -172,10 +172,16 @@ def extract_invocations(text: str) -> Tuple[str, List[str]]:
     if not known:
         return text, []
     names: List[str] = []
-    parts: List[str] = []
-    for tok in text.split():
-        if tok.startswith("/") and len(tok) > 1 and tok[1:] in known and tok[1:] not in names:
-            names.append(tok[1:])
-        else:
-            parts.append(tok)
-    return " ".join(parts).strip(), names
+
+    def take(match):
+        name = match.group(1)
+        if name not in known or name in names:
+            return match.group(0)  # not a skill, or a later mention: leave it as typed
+        names.append(name)
+        return ""
+
+    # A whole word "/name", plus one following space. Nothing else is touched.
+    cleaned = re.sub(r"(?<!\S)/(\S+)[ \t]?", take, text)
+    if not names:
+        return text, []
+    return cleaned.strip("\n").rstrip(), names
