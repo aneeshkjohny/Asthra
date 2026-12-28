@@ -123,6 +123,10 @@ cd ../frontend
 npm ci
 npm test              # type check of the tests, then the tests (needs Node 20 or newer)
 npm run build         # type check and build
+
+cd ../backend         # browser tests: the built UI in a real browser, with a stand-in Ollama
+pip install -r requirements-e2e.txt && python -m playwright install chromium   # once
+python -m pytest e2e -q
 ```
 
 CI runs these, and checks for known vulnerabilities, on every pull request.
