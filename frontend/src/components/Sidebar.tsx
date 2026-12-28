@@ -1,12 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { type Model, type Conversation, type SearchResult, type Project } from '../api'
+import { type Conversation, type SearchResult, type Project } from '../api'
 
 interface Props {
   collapsed: boolean
   conversations: Conversation[]
   activeId: string | null
-  models: Model[]
-  currentModel: string
   theme: 'light' | 'dark'
   projects: Project[]
   onNew: (projectId?: string | null) => void
@@ -14,7 +12,6 @@ interface Props {
   onDelete: (id: string) => void
   onRename: (id: string, title: string) => void
   onMoveProject: (convId: string, projectId: string | null) => void
-  onModel: (name: string) => void
   onTheme: () => void
   onOpenSettings: () => void
   onNewProject: () => void
@@ -299,22 +296,6 @@ export function Sidebar(p: Props) {
       )}
 
       <div className="sidebar-footer">
-        <div className="model-select-wrap">
-          <select
-            aria-label="Model"
-            className="model-select"
-            value={p.currentModel}
-            onChange={e => p.onModel(e.target.value)}
-          >
-            {p.models.map(m => (
-              <option key={m.name} value={m.name}>
-                {m.name}
-                {m.parameter_size ? ` · ${m.parameter_size}` : ''}
-              </option>
-            ))}
-          </select>
-          <span className="chev">▾</span>
-        </div>
         <div className="foot-actions">
           <button className="foot-btn" onClick={p.onOpenSettings} title="Chat settings">
             ⚙ Settings

@@ -512,8 +512,6 @@ export default function App() {
         collapsed={sidebarCollapsed}
         conversations={conversations}
         activeId={activeId}
-        models={models}
-        currentModel={model}
         theme={theme}
         projects={projects}
         onNew={newChat}
@@ -521,7 +519,6 @@ export default function App() {
         onDelete={deleteConversation}
         onRename={renameConversation}
         onMoveProject={moveConversation}
-        onModel={setModelForAll}
         onTheme={() => setTheme(t => (t === 'light' ? 'dark' : 'light'))}
         onOpenSettings={() => openSettings('prefs')}
         onNewProject={() => openProjects(null)}
@@ -555,9 +552,24 @@ export default function App() {
                 title={conversations.find(c => c.id === activeId)?.title || 'Conversation'}
               />
             )}
-            <div className="badge">
+            <div className="model-select-wrap">
               <span className={`dot ${modelsError || !model ? 'off' : ''}`} />
-              {model || 'no model'}
+              <select
+                aria-label="Model"
+                className="model-select"
+                value={model}
+                onChange={e => setModelForAll(e.target.value)}
+              >
+                {/* A chat's model may no longer be installed; still show which one it is. */}
+                {!currentModel && <option value={model}>{model || 'no model'}</option>}
+                {models.map(m => (
+                  <option key={m.name} value={m.name}>
+                    {m.name}
+                    {m.parameter_size ? ` · ${m.parameter_size}` : ''}
+                  </option>
+                ))}
+              </select>
+              <span className="chev">▾</span>
             </div>
           </div>
         </div>

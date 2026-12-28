@@ -251,7 +251,7 @@ if [ "${count:-0}" -ge 1 ] 2>/dev/null; then
       info "  • $n"
     fi
   done
-  info "You can switch models anytime in the app (bottom-left corner)."
+  info "You can switch models anytime in the app (top-right corner)."
   if [ "$INTERACTIVE" = 1 ] && [ "$ASSUME_YES" = 0 ]; then
     if ask_yesno "Download another model now?"; then
       choose_and_pull
