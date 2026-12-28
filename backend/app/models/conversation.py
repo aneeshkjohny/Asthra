@@ -52,18 +52,18 @@ def update(conv_id: str, body: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def delete(conv_id: str) -> None:
-    used = _attachment_ids("WHERE conversation_id=?", (conv_id,))
+    used = referenced_files("WHERE conversation_id=?", (conv_id,))
     with db.transaction() as t:
         t.execute("DELETE FROM messages WHERE conversation_id=?", (conv_id,))
         t.execute("DELETE FROM conversations WHERE id=?", (conv_id,))
     # Remove files that no other message still refers to.
-    for file_id in used - _attachment_ids():
+    for file_id in used - referenced_files():
         path = os.path.join(config.UPLOAD_DIR, os.path.basename(file_id))
         if os.path.isfile(path):
             os.remove(path)
 
 
-def _attachment_ids(where: str = "", params: tuple = ()) -> set:
+def referenced_files(where: str = "", params: tuple = ()) -> set:
     """Stored file names referred to by the matching messages."""
     ids: set[str] = set()
     query = f"SELECT attachments, images FROM messages {where}"  # noqa: S608 - callers pass fixed text
