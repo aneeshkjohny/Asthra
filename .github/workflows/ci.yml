@@ -68,3 +68,22 @@ jobs:
         with:
           persist-credentials: false
       - run: shellcheck start.sh
+
+  setup:
+    name: First-run setup on a clean runner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The launcher wants a running Ollama with a model: two static answers are enough.
+      - name: Set up with a stand-in for Ollama, then again
+        run: |
+          mkdir -p "$RUNNER_TEMP/ollama/api"
+          echo '{"version": "0.40.0"}' > "$RUNNER_TEMP/ollama/api/version"
+          echo '{"models": [{"name": "llama3.2:3b"}]}' > "$RUNNER_TEMP/ollama/api/tags"
+          python3 -m http.server 11434 --bind 127.0.0.1 --directory "$RUNNER_TEMP/ollama" &
+          sleep 1
+          ./start.sh --setup
+          ./start.sh --setup
