@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Tuple
 
 import httpx
 from fastapi import APIRouter, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
 from .. import config
@@ -86,11 +87,12 @@ async def _read_pdf(path: str, client: httpx.AsyncClient) -> Tuple[str, List[str
 
     Returns (text, images of pages that could not be OCR'd, for the vision model).
     """
-    texts = ingest.pdf_page_texts(path)
+    texts = await run_in_threadpool(ingest.pdf_page_texts, path)
     scanned = [i for i, t in enumerate(texts) if ingest.is_thin(t)][:ingest.MAX_PDF_PAGES]
     images: List[str] = []
     if scanned:
-        for i, b64 in zip(scanned, ingest.render_pdf_pages_b64(path, scanned)):
+        rendered = await run_in_threadpool(ingest.render_pdf_pages_b64, path, scanned)
+        for i, b64 in zip(scanned, rendered):
             try:
                 ocr = await _ocr_page(client, b64)
             except Exception:
@@ -146,7 +148,7 @@ async def _build_entry(m: Dict[str, Any], client: httpx.AsyncClient) -> Dict[str
             blocks.append(f"[File: {name}]\n{text or '(no readable text found)'}")
             continue
 
-        text = ingest.extract_text(path, name, a.get("kind", ""))
+        text = await run_in_threadpool(ingest.extract_text, path, name, a.get("kind", ""))
         if text and text.strip():
             blocks.append(f"[File: {name}]\n{text}")
         else:
@@ -377,7 +379,7 @@ async def _generate(req: ChatRequest, base_body: Dict[str, Any]):
             fn = tc.get("function", {})
             name = fn.get("name", "")
             args = fn.get("arguments", {})
-            result = tools_module.execute(name, args)
+            result = await run_in_threadpool(tools_module.execute, name, args)
             work_msgs.append({"role": "tool", "name": name, "content": result})
             yield {"tool": {"name": name, "args": args, "result": result}}
     else:
@@ -398,7 +400,7 @@ async def chat(req: ChatRequest) -> Any:
         raise HTTPException(400, "Cloud models are disabled on this server")
     if req.conversation_id and not conversations.get(req.conversation_id):
         raise HTTPException(404, "Conversation not found")
-    system, msgs = _apply_context(req)
+    system, msgs = await run_in_threadpool(_apply_context, req)
     base_body = await _ollama_body(req, system, msgs)
     if req.tools:
         from .. import tools as tools_module

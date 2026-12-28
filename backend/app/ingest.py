@@ -10,6 +10,7 @@ Everything is best-effort and bounded: extraction never throws out of this modul
 and the returned text is capped so one huge file can't blow the model's context.
 """
 import os
+import threading
 from typing import List
 
 # Cap extracted text per file (chars). Override with ASTHRA_MAX_EXTRACT_CHARS.
@@ -18,6 +19,7 @@ MAX_CHARS = int(os.environ.get("ASTHRA_MAX_EXTRACT_CHARS", "20000"))
 # Max pages to render for a scanned PDF (override with ASTHRA_MAX_OCR_PAGES).
 MAX_PDF_PAGES = int(os.environ.get("ASTHRA_MAX_OCR_PAGES", "6"))
 _THIN_TEXT_CHARS = 40
+_PDFIUM_LOCK = threading.Lock()  # PDFium is not thread-safe
 
 # Binary formats we cannot read yet. Refused at upload so the model never gets noise.
 UNSUPPORTED_EXTS = {".doc", ".xls", ".ppt", ".pptx", ".odt", ".ods", ".parquet"}
@@ -160,17 +162,18 @@ def render_pdf_pages_b64(path: str, pages: List[int], jpg_quality: int = 82,
     import pypdfium2 as pdfium
 
     out: List[str] = []
-    doc = pdfium.PdfDocument(path)  # note: PDFium is not thread-safe
-    try:
-        for i in pages:
-            page = doc[i]
-            width, height = page.get_size()
-            scale = min(max(max_side / max(width, height, 1), 1.0), 2.6)
-            image = page.render(scale=scale).to_pil().convert("RGB")
-            buf = io.BytesIO()
-            image.save(buf, "JPEG", quality=jpg_quality)
-            out.append(base64.b64encode(buf.getvalue()).decode())
-            page.close()
-    finally:
-        doc.close()
+    with _PDFIUM_LOCK:
+        doc = pdfium.PdfDocument(path)
+        try:
+            for i in pages:
+                page = doc[i]
+                width, height = page.get_size()
+                scale = min(max(max_side / max(width, height, 1), 1.0), 2.6)
+                image = page.render(scale=scale).to_pil().convert("RGB")
+                buf = io.BytesIO()
+                image.save(buf, "JPEG", quality=jpg_quality)
+                out.append(base64.b64encode(buf.getvalue()).decode())
+                page.close()
+        finally:
+            doc.close()
     return out
