@@ -292,7 +292,7 @@ async def chat(req: ChatRequest) -> Any:
     base_body = await _ollama_body(req, system, msgs)
     if req.tools:
         from .. import tools as tools_module
-        base_body["tools"] = tools_module.TOOLS
+        base_body["tools"] = tools_module.enabled_tools()
 
     async def stream() -> Any:
         from .. import tools as tools_module
@@ -336,7 +336,7 @@ async def chat(req: ChatRequest) -> Any:
                         if out:
                             yield f"data: {json.dumps(out)}\n\n"
 
-            if not tool_calls:
+            if not tool_calls or not req.tools:  # never run tools that were not offered
                 break  # model produced its final answer
 
             # Record the assistant's tool-call turn + each tool result, then loop.
