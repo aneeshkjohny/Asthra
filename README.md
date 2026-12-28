@@ -97,6 +97,16 @@ Both halves install exact, checksummed versions.
 
 - **Frontend:** `frontend/package-lock.json` is the lock, installed with `npm ci`. Change a version with `npm install <package>@<version>` in `frontend/` and commit both files.
 
+### Checks
+
+```bash
+pip install -r backend/requirements-dev.txt
+cd backend
+python -m pytest -q   # tests
+ruff check .          # lint
+mypy app              # types (settings: ../mypy.ini)
+```
+
 ## ⚙️ Configuration
 
 | Env var | Default | Purpose |
