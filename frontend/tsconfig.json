@@ -16,5 +16,7 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Tests need the test tools; the build must not. `npm test` checks them (tsconfig.test.json).
+  "exclude": ["src/**/*.test.ts"]
 }
