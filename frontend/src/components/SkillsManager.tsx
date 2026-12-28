@@ -156,7 +156,7 @@ export function SkillsManager({ skills, onChanged, onError }: Props) {
                 <button className="btn btn-ghost" onClick={() => setConfirmDel(null)} disabled={busy}>Cancel</button>
               </span>
             ) : (
-              <button className="skills-row-del" title="Delete skill" onClick={() => setConfirmDel(s.name)}>🗑</button>
+              <button className="skills-row-del" title="Delete skill" aria-label="Delete skill" onClick={() => setConfirmDel(s.name)}>🗑</button>
             )}
           </div>
         ))}

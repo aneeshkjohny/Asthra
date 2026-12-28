@@ -59,8 +59,9 @@ export function SettingsModal(p: Props) {
           {tab === 'prefs' ? (
           <>
           <div className="field">
-            <label>System prompt</label>
+            <label htmlFor="set-system">System prompt</label>
             <textarea
+              id="set-system"
               value={system}
               onChange={e => setSystem(e.target.value)}
               placeholder="You are a helpful, precise assistant. (optional)"
@@ -72,6 +73,7 @@ export function SettingsModal(p: Props) {
             <label>Temperature</label>
             <div className="slider-row">
               <input
+                aria-label="Temperature"
                 type="range" min={0} max={2} step={0.1}
                 value={temperature}
                 onChange={e => setTemperature(parseFloat(e.target.value))}
@@ -82,8 +84,9 @@ export function SettingsModal(p: Props) {
           </div>
 
           <div className="field">
-            <label>Reply length limit</label>
+            <label htmlFor="set-max">Reply length limit</label>
             <input
+              id="set-max"
               type="text"
               value={maxTokens}
               onChange={e => setMaxTokens(parseInt(e.target.value.replace(/\D/g, '')) || 0)}

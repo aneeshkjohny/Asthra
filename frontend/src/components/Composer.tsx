@@ -205,6 +205,7 @@ export function Composer(p: Props) {
       )}
 
       <textarea
+        aria-label="Message"
         ref={taRef}
         rows={1}
         value={text}
@@ -295,7 +296,7 @@ export function Composer(p: Props) {
             <span className="sq" />
           </button>
         ) : (
-          <button className="send-btn" onClick={submit} disabled={!canSend} title="Send">
+          <button className="send-btn" onClick={submit} disabled={!canSend} title="Send" aria-label="Send">
             ↑
           </button>
         )}
