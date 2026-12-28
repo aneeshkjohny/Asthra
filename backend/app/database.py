@@ -2,7 +2,7 @@
 import os
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
@@ -46,7 +46,7 @@ def get_one(sql: str, params: tuple = ()):
         return c.execute(sql, params).fetchone()
 
 
-def execute(sql: str, params: tuple = ()) -> int:
+def execute(sql: str, params: Sequence[Any] = ()) -> int:
     with _lock, connect() as c:
         cur = c.execute(sql, params)
         return cur.rowcount

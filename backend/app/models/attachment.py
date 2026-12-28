@@ -27,7 +27,7 @@ KIND_BY_EXT = {
 TEXT_KINDS = {"text", "code", "data"}
 
 
-def detect_kind(filename: str, mime: str | None = None) -> str:
+def detect_kind(filename: str | None, mime: str | None = None) -> str:
     ext = os.path.splitext(filename or "")[1].lower()
     if ext in KIND_BY_EXT:
         return KIND_BY_EXT[ext]
