@@ -1,0 +1,148 @@
+"""The main things a person does, in a real browser."""
+from conftest import FRONTEND, free_port
+from playwright.sync_api import expect
+
+# The orange accent is below the contrast guideline. It is a known, open design
+# decision, so findings about that colour alone are not failures here.
+ACCENT = {"#d97757"}
+
+
+def ask(page, text):
+    expect(page.get_by_label("Model")).to_have_value("m1")  # the models have loaded
+    page.get_by_label("Message").fill(text)
+    page.get_by_label("Message").press("Enter")
+
+
+def send(page, text):
+    """Ask something and wait until the reply has been saved."""
+    ask(page, text)
+    expect(page.get_by_role("button", name="Regenerate")).to_be_visible()
+
+
+def test_a_message_and_its_reply_are_still_there_after_a_reload(open_app):
+    page = open_app()
+    send(page, "hello there")
+    expect(page.locator(".msg.assistant")).to_contain_text("Echo: hello there")
+    page.reload()
+    expect(page.locator(".msg.user")).to_contain_text("hello there")
+    expect(page.locator(".msg.assistant")).to_contain_text("Echo: hello there")
+
+
+def test_a_page_in_a_reply_waits_to_be_opened_and_cannot_reach_the_network(open_app, outside):
+    page = open_app()
+    send(page, "make me a page")
+    expect(page.locator(".artifact-action")).to_be_visible()
+    expect(page.locator("iframe.artifact-frame")).to_have_count(0)
+
+    page.locator(".artifact-action").click()
+    preview = page.frame_locator("iframe.artifact-frame")
+    expect(preview.get_by_text("Made by the model")).to_be_visible()
+    expect(preview.locator("#done")).to_have_text("tried")  # its script ran and tried
+    preview.get_by_role("button", name="Go").click()  # tries to move to another website
+    expect(preview.get_by_text("Made by the model")).to_have_count(0)
+    assert outside == []
+
+
+def test_a_remote_picture_is_not_loaded(open_app, outside):
+    page = open_app()
+    send(page, "show me a picture")
+    link = page.get_by_role("link", name="External image (not loaded): https://tracker.example/cat.png")
+    expect(link).to_be_visible()
+    expect(page.locator(".msg.assistant img")).to_have_count(0)
+    assert outside == []
+
+
+def test_stop_keeps_what_was_already_written(open_app):
+    page = open_app()
+    ask(page, "tell it slowly")
+    expect(page.locator(".msg.assistant")).to_contain_text("The first words")
+    with page.expect_response("**/api/chat/persist"):
+        page.get_by_title("Stop generating").click()
+    page.reload()
+    expect(page.locator(".msg.assistant")).to_contain_text("The first words")
+    expect(page.locator(".msg.assistant")).to_contain_text("(Stopped.)")
+
+
+def test_deleting_a_chat_asks_first(open_app):
+    page = open_app()
+    send(page, "keep or delete")
+    page.get_by_role("button", name="More").click()
+    page.get_by_role("button", name="Delete chat").click()
+    page.get_by_role("button", name="Cancel").click()
+    expect(page.locator(".conv-item")).to_have_count(1)
+    page.get_by_role("button", name="Delete chat").click()
+    page.get_by_role("button", name="Delete", exact=True).click()
+    expect(page.locator(".conv-item")).to_have_count(0)
+
+
+def test_a_banner_says_when_ollama_is_down(open_app):
+    page = open_app(ollama_url=f"http://127.0.0.1:{free_port()}")
+    expect(page.get_by_role("alert")).to_contain_text("Can't reach Ollama")
+
+
+def test_a_banner_points_out_an_old_ollama(open_app, ollama):
+    ollama.version = "0.9.9"
+    page = open_app()
+    banner = page.locator(".runtime-banner")
+    expect(banner).to_contain_text("Ollama 0.9.9 has known security flaws. Update it to 0.35.0 or newer.")
+    banner.get_by_role("button", name="Dismiss").click()
+    expect(banner).to_have_count(0)
+
+
+def test_on_a_narrow_window_the_sidebar_opens_and_closes(open_app):
+    page = open_app(viewport={"width": 600, "height": 800})
+    sidebar = page.locator(".sidebar")
+    expect(sidebar).to_be_hidden()
+    page.get_by_role("button", name="Toggle sidebar").click()
+    expect(sidebar).to_be_visible()
+    page.locator(".sidebar-backdrop").click(position={"x": 560, "y": 400})
+    expect(sidebar).to_be_hidden()
+
+
+def test_a_chat_can_be_opened_with_the_keyboard_alone(open_app):
+    page = open_app()
+    send(page, "first chat")
+    page.keyboard.press("Control+k")
+    send(page, "second chat")
+    page.reload()
+    expect(page.locator(".msg.user")).to_contain_text("second chat")
+    for _ in range(60):
+        page.keyboard.press("Tab")
+        if page.evaluate("document.activeElement.textContent") == "first chat":
+            break
+    page.keyboard.press("Enter")
+    expect(page.locator(".msg.user")).to_contain_text("first chat")
+
+
+# True once every animation that ends has ended: colours are not measured mid-fade.
+SETTLED = """() => document.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity)
+    .every(a => a.playState === 'finished')"""
+
+
+def serious_findings(page):
+    """What axe-core calls serious or critical, leaving out the known accent contrast."""
+    page.wait_for_function(SETTLED)
+    page.evaluate((FRONTEND / "node_modules" / "axe-core" / "axe.min.js").read_text())
+    report = page.evaluate("() => axe.run(document, {resultTypes: ['violations']})")
+    found = []
+    for violation in report["violations"]:
+        if violation["impact"] not in ("serious", "critical"):
+            continue
+        for node in violation["nodes"]:
+            data = next((check.get("data") for check in node["any"]), None) or {}
+            colours = {data.get("fgColor"), data.get("bgColor")} if isinstance(data, dict) else set()
+            if not (violation["id"] == "color-contrast" and colours & ACCENT):
+                found.append(f"{violation['id']} at {node['target']}: {node['failureSummary']}")
+    return found
+
+
+def test_no_serious_accessibility_findings(open_app):
+    page = open_app()
+    assert serious_findings(page) == [], "empty start screen"
+    send(page, "make me a page")
+    assert serious_findings(page) == [], "a chat"
+    page.get_by_title("Toggle theme").click()
+    assert serious_findings(page) == [], "a chat, dark"
+    page.get_by_role("button", name="Settings").click()
+    expect(page.get_by_role("dialog")).to_be_visible()
+    assert serious_findings(page) == [], "settings"

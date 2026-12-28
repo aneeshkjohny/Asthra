@@ -1,5 +1,8 @@
 # Lint settings, for `ruff check backend`. The type-check settings are in ../mypy.ini.
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]  # the browser tests are run on their own: pytest e2e
+
 [tool.ruff]
 line-length = 110
 target-version = "py311"
@@ -9,6 +12,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]  # pytest is written with assert
+"e2e/**" = ["S101"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.File"]  # FastAPI declares parameters through defaults
