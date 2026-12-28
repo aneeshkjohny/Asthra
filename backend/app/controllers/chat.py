@@ -1,9 +1,9 @@
 """Controller: model listing, streaming chat (proxy to Ollama), and
 persistence of the assistant's turn."""
 import json
-import logging
 import os
 import re
+import time
 from typing import Any
 
 import httpx
@@ -12,12 +12,12 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
 from .. import config, ingest
+from ..logging_setup import log, request_id, where
 from ..models import conversation as conversations
 from ..models import message as messages
 from ..schemas import ChatRequest, PersistIn
 
 router = APIRouter()
-log = logging.getLogger("uvicorn.error")
 
 # Dedicated OCR model (fully local, via Ollama). Override with ASTHRA_OCR_MODEL.
 OCR_MODEL = os.environ.get(
@@ -107,7 +107,8 @@ async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
         for i, b64 in zip(scanned, rendered, strict=False):
             try:
                 ocr = await _ocr_page(client, b64)
-            except Exception:
+            except Exception as e:
+                log.warning("OCR failed on a page: %s", type(e).__name__)
                 ocr = ""
             if ocr.strip():
                 texts[i] = ocr
@@ -156,6 +157,7 @@ async def _build_entry(m: dict[str, Any], client: httpx.AsyncClient,
             try:
                 text, page_images = await _read_pdf(path, client, name, warnings)
             except Exception as e:  # corrupt or password-protected: never fail the whole chat
+                log.warning("Could not read a PDF: %s", type(e).__name__)
                 blocks.append(f"[File: {name}] (could not read this PDF: {type(e).__name__})")
                 warnings.append(f"{name} could not be read. It may be damaged or password-protected.")
                 continue
@@ -439,6 +441,23 @@ async def _generate(req: ChatRequest, base_body: dict[str, Any]):
     yield {"done": True, "finish_reason": finish_reason, "stats": stats}
 
 
+def _log_reply(req: ChatRequest, msgs: list[dict[str, Any]], last: dict[str, Any], started: float) -> None:
+    """One line about a finished chat request. `last` is its done or error event."""
+    attachments = [a for m in msgs for a in (m.get("attachments") or [])]
+    size = sum(a["size"] for a in attachments if isinstance(a.get("size"), int))
+    stats = last.get("stats", {})
+    if "done" in last:
+        outcome = f"finish={last['finish_reason']}"
+    else:  # no last event: the reply was stopped, or the browser went away
+        outcome = f"error={last.get('code', 'cancelled')}"
+        if "status" in last:
+            outcome += f" status={last['status']}"
+    log.info("chat model=%r messages=%d attachments=%d attachment_bytes=%d %s "
+             "prompt_tokens=%s reply_tokens=%s in %.2fs",
+             req.model, len(msgs), len(attachments), size, outcome,
+             stats.get("prompt_eval_count", "-"), stats.get("eval_count", "-"), time.perf_counter() - started)
+
+
 @router.post("/api/chat")
 async def chat(req: ChatRequest) -> Any:
     if not config.ALLOW_CLOUD_MODELS and _is_cloud_model(req.model, {}):
@@ -453,6 +472,8 @@ async def chat(req: ChatRequest) -> Any:
 
         `progress` and `warning` events come first and are not part of the reply.
         """
+        started = time.perf_counter()
+        last: dict[str, Any] = {}
         try:
             # Reading attachments (and OCR) can take minutes, so it happens here, after
             # the response has started and the reader can be told about it.
@@ -466,17 +487,24 @@ async def chat(req: ChatRequest) -> Any:
                 yield f"data: {json.dumps({'warning': warning})}\n\n"
             yield f"data: {json.dumps({'progress': 'Waiting for the model…'})}\n\n"
             async for event in _generate(req, base_body):
+                if "done" in event or "error" in event:
+                    last = event
                 yield f"data: {json.dumps(event)}\n\n"
         except httpx.TimeoutException:
-            message = "The model took too long to respond."
-            yield f"data: {json.dumps({'error': message, 'code': 'timeout'})}\n\n"
+            last = {"error": "The model took too long to respond.", "code": "timeout"}
+            yield f"data: {json.dumps(last)}\n\n"
         except httpx.HTTPError:
-            message = f"Lost the connection to Ollama at {config.OLLAMA_URL}. Is it running?"
-            yield f"data: {json.dumps({'error': message, 'code': 'runtime_unavailable'})}\n\n"
-        except Exception:
-            log.exception("Could not produce the reply")
-            message = "Something went wrong while preparing the reply. The server log has the details."
-            yield f"data: {json.dumps({'error': message, 'code': 'internal'})}\n\n"
+            last = {"error": f"Lost the connection to Ollama at {config.OLLAMA_URL}. Is it running?",
+                    "code": "runtime_unavailable"}
+            yield f"data: {json.dumps(last)}\n\n"
+        except Exception as e:
+            log.error("Could not produce the reply. %s", where(e))
+            message = (f"Something went wrong while preparing the reply (request ID {request_id.get()}). "
+                       "The server log has the details.")
+            last = {"error": message, "code": "internal"}
+            yield f"data: {json.dumps(last)}\n\n"
+        finally:
+            _log_reply(req, msgs, last, started)
 
     # Persist the user's turn immediately (cleaned of any /skill tokens).
     if req.conversation_id and not req.regenerate:
