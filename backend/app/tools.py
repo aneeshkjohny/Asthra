@@ -12,10 +12,12 @@ import math
 import operator
 import subprocess
 import sys
+from collections.abc import Callable
+from typing import Any
 
 from . import config
 
-TOOLS = [
+TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
@@ -55,12 +57,12 @@ TOOLS = [
 ]
 
 
-_BIN_OPS = {
+_BIN_OPS: dict[type, Callable[[Any, Any], Any]] = {
     ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
     ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv,
     ast.Mod: operator.mod, ast.Pow: operator.pow,
 }
-_UNARY_OPS = {ast.USub: operator.neg, ast.UAdd: operator.pos}
+_UNARY_OPS: dict[type, Callable[[Any], Any]] = {ast.USub: operator.neg, ast.UAdd: operator.pos}
 
 
 def safe_eval(expression: str):

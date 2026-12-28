@@ -38,7 +38,7 @@ def get(conv_id: str) -> dict[str, Any] | None:
     return row_to_conversation(row) if row else None
 
 
-def update(conv_id: str, body: dict[str, Any]) -> dict[str, Any]:
+def update(conv_id: str, body: dict[str, Any]) -> dict[str, Any] | None:
     fields, values = [], []
     for key in ("title", "model", "settings", "skills", "project_id"):
         if key in body:
@@ -65,7 +65,7 @@ def delete(conv_id: str) -> None:
 
 def _attachment_ids(where: str = "", params: tuple = ()) -> set:
     """Stored file names referred to by the matching messages."""
-    ids = set()
+    ids: set[str] = set()
     query = f"SELECT attachments, images FROM messages {where}"  # noqa: S608 - callers pass fixed text
     for row in db.get_all(query, params):
         ids.update(a["id"] for a in json.loads(row["attachments"] or "[]") if a.get("id"))

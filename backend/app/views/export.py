@@ -23,7 +23,8 @@ def render_md(conv: dict[str, Any], messages: list[dict[str, Any]]) -> str:
     if conv.get("model"):
         lines += [f"> Model: {conv['model']}", ""]
     for m in messages:
-        role = _ROLE_LABEL.get(m.get("role"), (m.get("role") or "message").title())
+        role = m.get("role") or "message"
+        role = _ROLE_LABEL.get(role, role.title())
         lines.append(f"## {role}")
         if m.get("thinking"):
             thought = m["thinking"].replace("\n", "\n> ")
@@ -73,7 +74,8 @@ def render_html(conv: dict[str, Any], messages: list[dict[str, Any]]) -> str:
         f"<div class='meta'>Exported from Asthra{(' &middot; ' + e(model)) if model else ''}</div>",
     ]
     for m in messages:
-        role = e(_ROLE_LABEL.get(m.get("role"), (m.get("role") or "message").title()))
+        role = m.get("role") or "message"
+        role = e(_ROLE_LABEL.get(role, role.title()))
         parts.append(f"<div class='msg'><div class='role'>{role}</div>")
         if m.get("thinking"):
             parts.append(f"<div class='thinking'><b>Thought:</b> {e(m['thinking'])}</div>")
