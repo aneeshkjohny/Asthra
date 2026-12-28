@@ -745,6 +745,10 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .proj-sub-empty { padding: 6px 12px 6px 26px; font-size: 12.5px; text-align: left; }
 .proj-none { padding: 4px 12px 8px 26px; font-size: 12.5px; color: var(--text-faint); text-align: left; }
 
+.convmenu-confirm { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: 12.5px; }
+.convmenu-confirm span { flex: 1; }
+.convmenu-confirm .btn { padding: 4px 8px; font-size: 12px; }
+
 /* Projects manager (modal) */
 .pm-row { display: flex; align-items: center; gap: 8px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
 .pm-row .skills-row-main { flex: 1; min-width: 0; }

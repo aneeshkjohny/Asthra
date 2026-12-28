@@ -22,6 +22,7 @@ export function ProjectsManager(p: Props) {
   const [files, setFiles] = useState<ProjectFile[]>([])
   const [busy, setBusy] = useState(false)
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
+  const [confirmFile, setConfirmFile] = useState<string | null>(null)
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) { if (e.key === 'Escape') p.onClose() }
@@ -219,7 +220,14 @@ export function ProjectsManager(p: Props) {
                           {f.name}
                         </a>
                         <span className="pm-file-size">{fmtBytes(f.size ?? 0)}</span>
-                        <button className="pm-file-del" title="Remove" onClick={() => removeFile(f.id)} disabled={busy}>✕</button>
+                        {confirmFile === f.id ? (
+                          <span className="skills-row-confirm">
+                            <button className="btn btn-danger" onClick={() => { setConfirmFile(null); removeFile(f.id) }} disabled={busy}>Remove</button>
+                            <button className="btn btn-ghost" onClick={() => setConfirmFile(null)} disabled={busy}>Cancel</button>
+                          </span>
+                        ) : (
+                          <button className="pm-file-del" title="Remove" aria-label={`Remove ${f.name}`} onClick={() => setConfirmFile(f.id)} disabled={busy}>✕</button>
+                        )}
                       </div>
                     ))}
                   </div>

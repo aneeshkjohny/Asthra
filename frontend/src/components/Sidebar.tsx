@@ -40,7 +40,8 @@ function ConvMenu({
   onDelete: () => void
 }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
-  const close = () => setPos(null)
+  const [confirming, setConfirming] = useState(false)
+  const close = () => { setPos(null); setConfirming(false) }
 
   useEffect(() => {
     if (!pos) return
@@ -100,10 +101,18 @@ function ConvMenu({
               <span className="convmenu-name">General</span>
             </button>
             <div className="convmenu-sep" />
-            <button className="convmenu-item danger" onClick={() => { onDelete(); close() }}>
-              <span className="convmenu-icon">🗑</span>
-              <span className="convmenu-name">Delete chat</span>
-            </button>
+            {confirming ? (
+              <div className="convmenu-confirm">
+                <span>Delete for good?</span>
+                <button className="btn btn-danger" onClick={() => { onDelete(); close() }}>Delete</button>
+                <button className="btn btn-ghost" onClick={() => setConfirming(false)}>Cancel</button>
+              </div>
+            ) : (
+              <button className="convmenu-item danger" onClick={() => setConfirming(true)}>
+                <span className="convmenu-icon">🗑</span>
+                <span className="convmenu-name">Delete chat</span>
+              </button>
+            )}
           </div>
         </>
       )}
