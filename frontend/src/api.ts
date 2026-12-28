@@ -136,6 +136,14 @@ async function json<T>(res: Response): Promise<T> {
   return res.json()
 }
 
+/** For calls with no response body we need: fail loudly on an HTTP error. */
+async function ok(res: Response): Promise<void> {
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    throw new Error(`API ${res.status}: ${text || res.statusText}`)
+  }
+}
+
 export const api = {
   models(): Promise<Model[]> {
     return fetch(`${BASE}/api/models`).then(r => json<Model[]>(r))
@@ -166,7 +174,7 @@ export const api = {
   },
 
   deleteConversation(id: string): Promise<void> {
-    return fetch(`${BASE}/api/conversations/${id}`, { method: 'DELETE' }).then(() => undefined)
+    return fetch(`${BASE}/api/conversations/${id}`, { method: 'DELETE' }).then(ok)
   },
 
   // Streams assistant tokens. Calls onChunk for each piece; resolves with final stats.
@@ -235,7 +243,7 @@ export const api = {
         conversation_id: conversationId, content, thinking,
         tools: tools && tools.length ? tools : null,
       }),
-    }).then(() => undefined)
+    }).then(ok)
   },
 
   search(q: string): Promise<SearchResult[]> {
@@ -278,7 +286,7 @@ export const api = {
   },
 
   deleteProject(id: string): Promise<void> {
-    return fetch(`${BASE}/api/projects/${id}`, { method: 'DELETE' }).then(() => undefined)
+    return fetch(`${BASE}/api/projects/${id}`, { method: 'DELETE' }).then(ok)
   },
 
   projectFiles(id: string): Promise<ProjectFile[]> {
@@ -292,7 +300,7 @@ export const api = {
   },
 
   deleteProjectFile(id: string, fid: string): Promise<void> {
-    return fetch(`${BASE}/api/projects/${id}/files/${fid}`, { method: 'DELETE' }).then(() => undefined)
+    return fetch(`${BASE}/api/projects/${id}/files/${fid}`, { method: 'DELETE' }).then(ok)
   },
 
   projectFileUrl(id: string, fid: string): string {
@@ -324,6 +332,6 @@ export const api = {
   },
 
   deleteSkill(name: string): Promise<void> {
-    return fetch(`${BASE}/api/skills/${name}`, { method: 'DELETE' }).then(() => undefined)
+    return fetch(`${BASE}/api/skills/${name}`, { method: 'DELETE' }).then(ok)
   },
 }
