@@ -52,6 +52,17 @@ export const Markdown = memo(function Markdown({ text, streaming }: Props) {
       }
       return <code>{children}</code>
     },
+    img({ src, alt }) {
+      // Loading a remote image tells that server whatever is in its URL, so never do it.
+      const url = typeof src === 'string' ? src : ''
+      if (url.startsWith('/api/uploads/')) return <img src={url} alt={alt ?? ''} />
+      if (!url) return <span>{alt}</span>
+      return (
+        <a href={url} target="_blank" rel="noreferrer noopener">
+          External image (not loaded): {url}
+        </a>
+      )
+    },
     a({ href, children }) {
       return (
         <a href={href} target="_blank" rel="noreferrer noopener">

@@ -11,7 +11,7 @@ still cancels a streaming reply.
 """
 from urllib.parse import urlsplit
 
-from starlette.datastructures import Headers
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 
 LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -34,6 +34,19 @@ def rejection_reason(headers: Headers, path: str) -> str:
     return ""
 
 
+# Sent with every page. No script-src/default-src on purpose: artifact preview frames
+# inherit this policy, and they need inline script. frame-src stops such a frame from
+# navigating to another website (which would otherwise leak data in the URL).
+SECURITY_HEADERS = {
+    "content-security-policy": (
+        "img-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; "
+        "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    ),
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+}
+
+
 class LocalOnlyGuard:
     def __init__(self, app):
         self.app = app
@@ -44,4 +57,13 @@ class LocalOnlyGuard:
             if reason:
                 await JSONResponse({"detail": reason}, status_code=403)(scope, receive, send)
                 return
-        await self.app(scope, receive, send)
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for name, value in SECURITY_HEADERS.items():
+                    if name not in headers:  # a route may set a stricter one
+                        headers[name] = value
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
