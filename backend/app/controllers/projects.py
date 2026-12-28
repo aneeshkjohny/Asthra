@@ -6,6 +6,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from .. import config
+from ..limits import save_upload
 from ..models import project
 from ..models.attachment import detect_kind
 
@@ -68,19 +69,15 @@ def list_files(project_id: str) -> list:
 @router.post("/api/projects/{project_id}/files")
 async def add_file(project_id: str, file: UploadFile = File(...)) -> dict:
     _get_or_404(project_id)
-    raw = await file.read()
-    if len(raw) > config.MAX_UPLOAD:
-        raise HTTPException(413, f"File too large (max {config.MAX_UPLOAD_MB} MB)")
     stored = uuid.uuid4().hex + os.path.splitext(file.filename or "")[1]
-    with open(os.path.join(project.file_dir(project_id), stored), "wb") as fh:
-        fh.write(raw)
+    size = await save_upload(file, os.path.join(project.file_dir(project_id), stored))
     mime = file.content_type or "application/octet-stream"
     return project.add_file(project_id, {
         "filename": stored,
         "name": file.filename or stored,
         "kind": detect_kind(file.filename, mime),
         "mime": mime,
-        "size": len(raw),
+        "size": size,
     })
 
 
