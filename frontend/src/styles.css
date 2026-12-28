@@ -236,6 +236,11 @@ input, textarea, select { font-family: inherit; color: inherit; }
   display: flex; align-items: center; gap: 6px;
 }
 .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.badge .dot.off { background: var(--danger); }
+.runtime-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 9px 18px; font-size: 13px; background: var(--surface-2); border-bottom: 1px solid var(--danger);
+}
 
 /* ============ Messages ============ */
 .messages-wrap { flex: 1; overflow-y: auto; scroll-behavior: smooth; }
