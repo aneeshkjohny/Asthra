@@ -12,6 +12,7 @@ interface Props {
   disabled: boolean
   streaming: boolean
   think: boolean
+  canThink: boolean // false when the selected model has no thinking mode
   onThink: (v: boolean) => void
   /** Resolves to false when nothing was sent, so the composer can restore the input. */
   onSend: (text: string, files: PendingFile[]) => Promise<boolean | void>
@@ -276,14 +277,18 @@ export function Composer(p: Props) {
           ⚡
           <span className="tip">Skills{pinned.length ? ` (${pinned.length})` : ''}</span>
         </button>
-        <button
-          className={`tool-btn ${p.think ? 'active' : ''}`}
-          onClick={() => p.onThink(!p.think)}
-          title="Toggle thinking"
-        >
-          ✦
-          <span className="tip">{p.think ? 'Thinking: on' : 'Thinking: off'}</span>
-        </button>
+        {p.canThink && (
+          <button
+            className={`tool-btn ${p.think ? 'active' : ''}`}
+            onClick={() => p.onThink(!p.think)}
+            title="Toggle thinking"
+            aria-label="Thinking"
+            aria-pressed={p.think}
+          >
+            ✦
+            <span className="tip">{p.think ? 'Thinking: on' : 'Thinking: off'}</span>
+          </button>
+        )}
         <div className="composer-hint">Enter to send · Shift+Enter for a new line · / for skills</div>
         {p.streaming ? (
           <button className="stop-btn" onClick={p.onStop} title="Stop generating">
