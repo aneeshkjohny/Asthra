@@ -224,19 +224,60 @@ fi
 
 # ------------------------------------------------------ 2. frontend dep ====
 step "2/5  Frontend (Node.js)"
-if command -v node >/dev/null 2>&1; then
-  if [ ! -d frontend/node_modules ]; then
-    info "Installing npm dependencies…"
-    (cd frontend && npm ci --no-audit --no-fund)
-  fi
-  ok "node $(node --version 2>/dev/null) present"
-else
-  if [ -d frontend/dist ]; then
-    warn "node not found, but a prebuilt frontend/dist exists — OK to continue."
+digest() {  # one checksum over the given files and everything in the given folders
+  python3 - "$@" <<'PY'
+import hashlib, pathlib, sys
+files = []
+for name in sys.argv[1:]:
+    path = pathlib.Path(name)
+    files += [f for f in path.rglob("*") if f.is_file()] if path.is_dir() else [path] if path.is_file() else []
+checksum = hashlib.sha256()
+for f in sorted(files):
+    data = f.read_bytes()
+    checksum.update(f"{f.as_posix()}\0{len(data)}\0".encode() + data)
+print(checksum.hexdigest())
+PY
+}
+
+# The UI is built again whenever something it is built from has changed.
+UI_BUILT="frontend/dist/index.html"
+UI_STAMP="frontend/dist/.source.sha256"
+ui_sum="$(digest frontend/src frontend/public frontend/index.html frontend/package.json \
+  frontend/package-lock.json frontend/vite.config.ts frontend/tsconfig.json)"
+BUILD=0
+if [ "$DEV" = 1 ] || [ ! -f "$UI_BUILT" ] || [ "$(cat "$UI_STAMP" 2>/dev/null)" != "$ui_sum" ]; then
+  BUILD=1
+fi
+
+node_version="$(node --version 2>/dev/null)"
+node_major="$(printf '%s\n' "$node_version" | sed -n 's/^v\([0-9][0-9]*\)\..*/\1/p')"
+NEED_NODE="Install Node 18 or newer to build the UI."
+if [ "$BUILD" = 0 ]; then
+  ok "the built UI is up to date"
+elif [ -z "$node_version" ]; then
+  if [ "$DEV" = 0 ] && [ -f "$UI_BUILT" ]; then
+    warn "node not found: serving the UI built earlier, which may be older than its sources."
+    BUILD=0
   else
-    err "node/npm not found and no frontend/dist. Install Node 18+ to build the UI."
+    err "node not found. $NEED_NODE"
     exit 1
   fi
+elif [ "${node_major:-0}" -lt 18 ]; then
+  err "Node $node_version is too old. $NEED_NODE"
+  exit 1
+else
+  DEPS_STAMP="frontend/node_modules/.lock.sha256"
+  lock_sum="$(digest frontend/package-lock.json)"
+  if [ "$(cat "$DEPS_STAMP" 2>/dev/null)" != "$lock_sum" ]; then
+    info "Installing npm dependencies…"
+    if (cd frontend && npm ci --no-audit --no-fund); then
+      printf '%s\n' "$lock_sum" > "$DEPS_STAMP"
+    else
+      err "Could not install the frontend packages (see above)."
+      exit 1
+    fi
+  fi
+  ok "node $node_version present"
 fi
 
 # ----------------------------------------------------------- 3. ollama =====
@@ -297,17 +338,19 @@ fi
 
 # ------------------------------------------------------------ 5. build =====
 step "5/5  Frontend build"
-if [ -d frontend/dist ]; then
-  ok "frontend/dist present (serving the prebuilt UI)"
-elif command -v node >/dev/null 2>&1; then
-  info "Building the frontend (first run)…"
+if [ "$DEV" = 1 ]; then
+  ok "dev mode: Vite serves the UI from its sources"
+elif [ "$BUILD" = 0 ]; then
+  ok "nothing to build"
+else
+  info "Building the UI…"
   if (cd frontend && npm run build); then
+    printf '%s\n' "$ui_sum" > "$UI_STAMP"
     ok "frontend built"
   else
-    warn "Frontend build failed. The API will still run; fix the build and re-run."
+    err "The UI did not build (see above). Not starting with an out of date one."
+    exit 1
   fi
-else
-  warn "No node to build the frontend. The API will run without the web UI."
 fi
 
 # ----------------------------------------------------------------- summary =
