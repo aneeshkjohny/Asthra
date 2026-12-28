@@ -4,16 +4,16 @@ import json
 import os
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .. import config
 from .. import database as db
 from ..views.serializers import row_to_conversation
 
 
-def create(title: str, model: str, settings: Dict[str, Any],
-           skills: Optional[List[str]] = None,
-           project_id: Optional[str] = None) -> Dict[str, Any]:
+def create(title: str, model: str, settings: dict[str, Any],
+           skills: list[str] | None = None,
+           project_id: str | None = None) -> dict[str, Any]:
     skills = skills or []
     conv_id = uuid.uuid4().hex
     now = datetime.utcnow().isoformat()
@@ -28,17 +28,17 @@ def create(title: str, model: str, settings: Dict[str, Any],
     }
 
 
-def list_all() -> List[Dict[str, Any]]:
+def list_all() -> list[dict[str, Any]]:
     rows = db.get_all("SELECT * FROM conversations ORDER BY updated_at DESC")
     return [row_to_conversation(r) for r in rows]
 
 
-def get(conv_id: str) -> Optional[Dict[str, Any]]:
+def get(conv_id: str) -> dict[str, Any] | None:
     row = db.get_one("SELECT * FROM conversations WHERE id=?", (conv_id,))
     return row_to_conversation(row) if row else None
 
 
-def update(conv_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
+def update(conv_id: str, body: dict[str, Any]) -> dict[str, Any]:
     fields, values = [], []
     for key in ("title", "model", "settings", "skills", "project_id"):
         if key in body:

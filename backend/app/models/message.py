@@ -2,13 +2,13 @@
 import re
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .. import database as db
 from ..views.serializers import row_to_message
 
 
-def list_for(conv_id: str) -> List[Dict[str, Any]]:
+def list_for(conv_id: str) -> list[dict[str, Any]]:
     rows = db.get_all(
         "SELECT * FROM messages WHERE conversation_id=? ORDER BY created_at, rowid",
         (conv_id,),
@@ -19,16 +19,16 @@ def list_for(conv_id: str) -> List[Dict[str, Any]]:
 _KEEP = ("id", "name", "kind", "mime", "size", "url", "text")
 
 
-def _slim(a: Dict[str, Any]) -> Dict[str, Any]:
+def _slim(a: dict[str, Any]) -> dict[str, Any]:
     # Drop bulky base64 (the file is on disk, served via `url`) to keep the DB lean.
     return {k: a[k] for k in _KEEP if a.get(k) not in (None, "")}
 
 
 def add(conv_id: str, role: str, content: str,
-        attachments: Optional[List[Dict[str, Any]]] = None,
-        thinking: Optional[str] = None,
-        tools: Optional[List[Dict[str, Any]]] = None,
-        replace_last: bool = False) -> Dict[str, Any]:
+        attachments: list[dict[str, Any]] | None = None,
+        thinking: str | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        replace_last: bool = False) -> dict[str, Any]:
     """Save a message. With `replace_last`, it takes the place of the previous reply."""
     attachments = [_slim(a) for a in (attachments or [])]
     image_names = [a.get("name") for a in attachments if a.get("kind") == "image"]
@@ -95,7 +95,7 @@ def auto_title(conv_id: str, user_text: str) -> None:
         conversation.set_title_if_default(conv_id, title)
 
 
-def search(q: str, limit: int = 50) -> List[Dict[str, Any]]:
+def search(q: str, limit: int = 50) -> list[dict[str, Any]]:
     """Full-text-ish search (LIKE) over message content and conversation titles.
 
     Returns recent matches, each with a short snippet centered on the first hit.
@@ -118,7 +118,7 @@ def search(q: str, limit: int = 50) -> List[Dict[str, Any]]:
         (like, like, limit),
     )
     q_lower = q.lower()
-    out: List[Dict[str, Any]] = []
+    out: list[dict[str, Any]] = []
     for r in rows:
         content = r["content"] or ""
         idx = content.lower().find(q_lower)

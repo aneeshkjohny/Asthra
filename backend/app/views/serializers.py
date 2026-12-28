@@ -1,9 +1,9 @@
 """View layer: turn DB rows / raw data into clean API response dicts."""
 import json
-from typing import Any, Dict
+from typing import Any
 
 
-def row_to_conversation(row) -> Dict[str, Any]:
+def row_to_conversation(row) -> dict[str, Any]:
     keys = row.keys()
     return {
         "id": row["id"],
@@ -17,7 +17,7 @@ def row_to_conversation(row) -> Dict[str, Any]:
     }
 
 
-def row_to_project(row) -> Dict[str, Any]:
+def row_to_project(row) -> dict[str, Any]:
     keys = row.keys()
     return {
         "id": row["id"],
@@ -32,7 +32,7 @@ def row_to_project(row) -> Dict[str, Any]:
     }
 
 
-def to_project_file(row) -> Dict[str, Any]:
+def to_project_file(row) -> dict[str, Any]:
     return {
         "id": row["id"],
         "project_id": row["project_id"],
@@ -45,7 +45,7 @@ def to_project_file(row) -> Dict[str, Any]:
     }
 
 
-def row_to_message(row) -> Dict[str, Any]:
+def row_to_message(row) -> dict[str, Any]:
     keys = row.keys()
     attachments = json.loads(row["attachments"] or "[]") if "attachments" in keys else []
     # Back-compat: older rows stored only image names in the `images` column.
@@ -67,7 +67,7 @@ def row_to_message(row) -> Dict[str, Any]:
     }
 
 
-def to_attachment(a: Dict[str, Any]) -> Dict[str, Any]:
+def to_attachment(a: dict[str, Any]) -> dict[str, Any]:
     """Normalize an attachment dict to a stable key set."""
     keep = ("id", "name", "kind", "mime", "size", "url", "b64", "data_url", "text")
     return {k: a[k] for k in keep if a.get(k) not in (None, "")}

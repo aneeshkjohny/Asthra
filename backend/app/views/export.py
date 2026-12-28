@@ -1,7 +1,7 @@
 """View layer: render a whole conversation as a downloadable Markdown or HTML file."""
 import html
 import json
-from typing import Any, Dict, List
+from typing import Any
 
 _ROLE_LABEL = {"user": "You", "assistant": "Asthra", "system": "System"}
 
@@ -17,7 +17,7 @@ def _fmt_args(args: Any) -> str:
     return str(args)
 
 
-def render_md(conv: Dict[str, Any], messages: List[Dict[str, Any]]) -> str:
+def render_md(conv: dict[str, Any], messages: list[dict[str, Any]]) -> str:
     """Plain-Markdown export — one `## You` / `## Asthra` section per turn."""
     lines = [f"# {conv.get('title') or 'Conversation'}", ""]
     if conv.get("model"):
@@ -43,7 +43,7 @@ def render_md(conv: Dict[str, Any], messages: List[Dict[str, Any]]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_html(conv: Dict[str, Any], messages: List[Dict[str, Any]]) -> str:
+def render_html(conv: dict[str, Any], messages: list[dict[str, Any]]) -> str:
     """Standalone, dependency-free HTML document (safe to open anywhere)."""
     e = html.escape
     title = e(conv.get("title") or "Conversation")
