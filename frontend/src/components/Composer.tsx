@@ -17,6 +17,10 @@ interface Props {
   /** Resolves to false when nothing was sent, so the composer can restore the input. */
   onSend: (text: string, files: PendingFile[]) => Promise<boolean | void>
   onStop: () => void
+  /** The last question, to be changed and sent again. Applies to the chat it came from. */
+  editRequest?: { chat: string; text: string; files: PendingFile[] } | null
+  editing: boolean // sending replaces the last question of this chat
+  onCancelEdit: () => void
   onUpload: (file: File) => Promise<PendingFile>
   onError?: (msg: string) => void
   skills?: Skill[]
@@ -55,6 +59,27 @@ export function Composer(p: Props) {
     setFiles(next?.files ?? [])
     shownKey.current = p.draftKey
   }, [p.draftKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // What was being typed when Edit replaced it, per chat. It comes back afterwards.
+  const beforeEdit = useRef(new Map<string, { text: string; files: PendingFile[] }>())
+  useEffect(() => {
+    const request = p.editRequest
+    if (!request || request.chat !== shownKey.current) return
+    if (!beforeEdit.current.has(request.chat)) {
+      beforeEdit.current.set(request.chat, { text, files: files.filter(f => !f.uploading) })
+    }
+    setText(request.text)
+    setFiles(request.files)
+    taRef.current?.focus()
+  }, [p.editRequest]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function cancelEdit() {
+    const before = beforeEdit.current.get(shownKey.current)
+    beforeEdit.current.delete(shownKey.current)
+    setText(before?.text ?? '')
+    setFiles(before?.files ?? [])
+    p.onCancelEdit()
+  }
 
   // Auto-resize textarea
   useEffect(() => {
@@ -123,11 +148,15 @@ export function Composer(p: Props) {
     if (!canSend) return
     const sentText = text
     const sentFiles = files
-    setText('')
-    setFiles([])
+    const chat = shownKey.current
+    const before = p.editing ? beforeEdit.current.get(chat) : undefined
+    beforeEdit.current.delete(chat)
+    setText(before?.text ?? '')
+    setFiles(before?.files ?? [])
     setSkillPanel(false)
     if (taRef.current) taRef.current.style.height = 'auto'
     if ((await p.onSend(sentText, sentFiles)) === false) {
+      if (before) beforeEdit.current.set(chat, before)
       setText(sentText)
       setFiles(sentFiles)
     }
@@ -148,6 +177,13 @@ export function Composer(p: Props) {
       }}
     >
       {dragging && <div className="drop-hint">Drop files to attach</div>}
+
+      {p.editing && (
+        <div className="editing-bar">
+          <span>Editing your last message. Sending it replaces that message and its reply.</span>
+          <button className="action" onClick={cancelEdit}>Cancel</button>
+        </div>
+      )}
 
       {pinned.length > 0 && (
         <div className="composer-pending">

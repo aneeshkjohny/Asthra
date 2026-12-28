@@ -103,3 +103,12 @@ def delete_conv(conv_id: str) -> dict:
 def add_message(conv_id: str, body: MessageIn) -> dict:
     _get_or_404(conv_id)
     return messages.add(conv_id, body.role, body.content, body.attachments, body.thinking)
+
+
+@router.delete("/api/conversations/{conv_id}/messages/{message_id}")
+def delete_messages_from(conv_id: str, message_id: str) -> dict:
+    """Remove a message and what followed it, so that it can be edited and sent again."""
+    _get_or_404(conv_id)
+    if not messages.delete_from(conv_id, message_id):
+        raise HTTPException(404, "Message not found")
+    return {"deleted_from": message_id}
