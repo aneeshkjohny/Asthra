@@ -6,3 +6,6 @@ python-multipart==0.0.37
 pypdf==7.4.2
 python-docx==1.2.0
 openpyxl==3.1.5
+# Renders scanned PDF pages to images for OCR (Apache-2.0 / BSD licensed)
+pypdfium2==5.16.1
+pillow==13.0.0
