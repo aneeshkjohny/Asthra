@@ -188,6 +188,7 @@ export const api = {
       think?: boolean
       tools?: boolean
       conversation_id?: string
+      regenerate?: boolean
     },
     onChunk: (c: ChatChunk) => void,
     signal?: AbortSignal,
@@ -235,13 +236,15 @@ export const api = {
   },
 
   persistAssistant(conversationId: string, content: string,
-                   thinking?: string | null, tools?: ToolCall[] | null): Promise<void> {
+                   thinking?: string | null, tools?: ToolCall[] | null,
+                   replaceLast = false): Promise<void> {
     return fetch(`${BASE}/api/chat/persist`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         conversation_id: conversationId, content, thinking,
         tools: tools && tools.length ? tools : null,
+        replace_last: replaceLast,
       }),
     }).then(ok)
   },

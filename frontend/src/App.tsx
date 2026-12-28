@@ -285,9 +285,10 @@ export default function App() {
     selectConversation(r.conversation_id)
   }
 
-  async function handleSend(text: string, files: PendingFile[]) {
+  // With `regenerate`, resend the history as it is and replace the last reply.
+  async function handleSend(text: string, files: PendingFile[], regenerate = false) {
     const textToSend = text.trim()
-    if (!textToSend && files.length === 0) return
+    if (!regenerate && !textToSend && files.length === 0) return
 
     let convId = activeId
     let conv = convId
@@ -317,7 +318,9 @@ export default function App() {
       images: files.filter(f => f.kind === 'image').map(f => f.name),
       created_at: new Date().toISOString(),
     }
-    const history = [...messages, userMsg]
+    const history = regenerate
+      ? messages.filter((m, i) => !(i === messages.length - 1 && m.role === 'assistant'))
+      : [...messages, userMsg]
     setMessages(history)
     setStats(null)
     setStreaming(true)
@@ -339,6 +342,11 @@ export default function App() {
         }]
       })
     }
+
+    // A retry that fails must not cost the reader the answer they already had. It is
+    // still saved, so put it back, unless another chat is on screen by now.
+    const keepOldReply = () =>
+      setMessages(prev => (prev[0]?.conversation_id === convId ? messages : prev))
 
     const controller = new AbortController()
     abortRef.current = controller
@@ -362,6 +370,7 @@ export default function App() {
           think: settings.think ?? false,
           tools: caps.includes('tools'),
           conversation_id: convId!,
+          regenerate,
         },
         chunk => {
           if (chunk.error) {
@@ -391,10 +400,12 @@ export default function App() {
       )
 
       // Persist assistant turn server-side
-      if (acc || accThink || accTools.length) {
+      if (regenerate && (failed || !(acc || accThink || accTools.length))) {
+        keepOldReply()
+      } else if (acc || accThink || accTools.length) {
         // A failed reply is saved too, but marked so it is not mistaken for a complete one.
         const saved = failed ? `${acc}\n\n*(Reply interrupted.)*`.trim() : acc
-        await api.persistAssistant(convId!, saved, accThink || null, accTools.length ? accTools : null)
+        await api.persistAssistant(convId!, saved, accThink || null, accTools.length ? accTools : null, regenerate)
         const fresh = await api.conversation(convId!)
         setMessages(fresh.messages ?? [])
       }
@@ -402,6 +413,7 @@ export default function App() {
       await refreshConversations()
     } catch (e: any) {
       if (e.name !== 'AbortError') setToast(`Error: ${e.message}`)
+      if (regenerate) keepOldReply() // nothing was saved, so the old answer stands
     } finally {
       setStreaming(false)
       abortRef.current = null
@@ -417,12 +429,8 @@ export default function App() {
 
   async function regenerate() {
     if (!activeId || messages.length === 0) return
-    // Drop last assistant message and resend with the same history
-    const trimmed = messages.filter((m, i, arr) => !(i === arr.length - 1 && m.role === 'assistant'))
-    const lastUser = [...trimmed].reverse().find(m => m.role === 'user')
-    if (!lastUser) return
-    setMessages(trimmed)
-    await handleSend(lastUser.content, [])
+    if (!messages.some(m => m.role === 'user')) return
+    await handleSend('', [], true)
   }
 
   if (loading) {

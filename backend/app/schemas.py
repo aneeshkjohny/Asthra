@@ -28,6 +28,7 @@ class ChatRequest(BaseModel):
     think: bool = False
     tools: bool = False  # enable the local tool-calling loop
     conversation_id: Optional[str] = None
+    regenerate: bool = False  # redo the last reply: the user's message is already saved
 
 
 class ConversationCreate(BaseModel):
@@ -59,6 +60,7 @@ class PersistIn(BaseModel):
     content: str = ""
     thinking: Optional[str] = None
     tools: Optional[List[Dict[str, Any]]] = None
+    replace_last: bool = False  # this reply replaces the previous assistant reply
 
 
 class ProjectCreate(BaseModel):

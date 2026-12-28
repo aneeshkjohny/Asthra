@@ -55,6 +55,13 @@ def _json(obj: Any) -> str:
     return json.dumps(obj)
 
 
+def delete_last_assistant(conv_id: str) -> None:
+    """Remove the newest message of a conversation, if the assistant wrote it."""
+    rows = list_for(conv_id)
+    if rows and rows[-1]["role"] == "assistant":
+        db.execute("DELETE FROM messages WHERE id=?", (rows[-1]["id"],))
+
+
 def auto_title(conv_id: str, user_text: str) -> None:
     """Derive a conversation title from the first user message (kept short)."""
     from . import conversation
