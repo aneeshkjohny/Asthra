@@ -16,7 +16,8 @@ def _upload(client, name, data=b"short and sweet"):
 def _project_chat(client, *files):
     pid = client.post("/api/projects", json={"name": "p"}).json()["id"]
     for name, data in files:
-        reply = client.post(f"/api/projects/{pid}/files", files={"file": (name, data, "application/octet-stream")})
+        reply = client.post(f"/api/projects/{pid}/files",
+                            files={"file": (name, data, "application/octet-stream")})
         assert reply.is_success
     return new_chat(client, project_id=pid)
 

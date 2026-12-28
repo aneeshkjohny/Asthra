@@ -99,7 +99,8 @@ async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
     thin = [i for i, t in enumerate(texts) if ingest.is_thin(t)]
     scanned = thin[:ingest.MAX_PDF_PAGES]
     if len(thin) > len(scanned):
-        warnings.append(f"{name}: only the first {len(scanned)} scanned pages were read ({len(thin)} pages are scans).")
+        warnings.append(f"{name}: only the first {len(scanned)} scanned pages were read "
+                        f"({len(thin)} pages are scans).")
     images: list[str] = []
     if scanned:
         rendered = await run_in_threadpool(ingest.render_pdf_pages_b64, path, scanned)
@@ -180,7 +181,8 @@ async def _build_entry(m: dict[str, Any], client: httpx.AsyncClient,
 
     if blocks:
         base = (m.get("content") or "").strip()
-        entry["content"] = (base + "\n\n" if base else "") + "Attached file contents:\n\n" + "\n\n".join(blocks)
+        contents = "Attached file contents:\n\n" + "\n\n".join(blocks)
+        entry["content"] = (base + "\n\n" if base else "") + contents
     if images:
         entry["images"] = images
     elif m.get("images"):
@@ -222,7 +224,8 @@ def _project_documents(proj: dict[str, Any], warnings: list[str] | None = None) 
                 lost.append(f"{name} was left out")
             elif end > PROJECT_DOCS_LIMIT:
                 lost.append(f"{name} was cut short")
-        warnings.append(f"Project documents are over the {PROJECT_DOCS_LIMIT:,} character limit: {', '.join(lost)}.")
+        warnings.append(f"Project documents are over the {PROJECT_DOCS_LIMIT:,} character limit: "
+                        f"{', '.join(lost)}.")
         joined = joined[:PROJECT_DOCS_LIMIT] + "\n\n[... project documents truncated ...]"
     return "Project documents (shared context for this project):\n\n" + joined
 
@@ -465,7 +468,8 @@ async def chat(req: ChatRequest) -> Any:
             async for event in _generate(req, base_body):
                 yield f"data: {json.dumps(event)}\n\n"
         except httpx.TimeoutException:
-            yield f"data: {json.dumps({'error': 'The model took too long to respond.', 'code': 'timeout'})}\n\n"
+            message = "The model took too long to respond."
+            yield f"data: {json.dumps({'error': message, 'code': 'timeout'})}\n\n"
         except httpx.HTTPError:
             message = f"Lost the connection to Ollama at {config.OLLAMA_URL}. Is it running?"
             yield f"data: {json.dumps({'error': message, 'code': 'runtime_unavailable'})}\n\n"
