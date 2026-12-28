@@ -320,6 +320,78 @@ def _finalize_tool_calls(tool_calls: List[Dict[str, Any]]) -> List[Dict[str, Any
     return out
 
 
+async def _generate(req: ChatRequest, base_body: Dict[str, Any]):
+    """Run the model (and any tool rounds), yielding event dicts."""
+    from .. import tools as tools_module
+    work_msgs: List[Dict[str, Any]] = list(base_body["messages"])
+    acc = {"total_duration": 0, "eval_count": 0, "eval_duration": 0, "prompt_eval_count": 0}
+    finish_reason = "tool_limit"  # kept only if every round asked for another tool
+
+    for _ in range(MAX_TOOL_ITERATIONS):
+        body = dict(base_body)
+        body["messages"] = work_msgs
+        completed = False
+        tool_calls: List[Dict[str, Any]] = []
+        async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10)) as client:
+            async with client.stream("POST", f"{config.OLLAMA_URL}/api/chat", json=body) as r:
+                if r.status_code != 200:
+                    err = (await r.aread()).decode("utf-8", "replace")
+                    yield {"error": err, "status": r.status_code, "code": "model_error"}
+                    return
+                async for line in r.aiter_lines():
+                    if not line.strip():
+                        continue
+                    try:
+                        chunk = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if chunk.get("error"):  # Ollama reports mid-stream failures this way
+                        yield {"error": str(chunk["error"]), "code": "model_error"}
+                        return
+                    msg = chunk.get("message", {})
+                    out: Dict[str, Any] = {}
+                    if msg.get("content"):
+                        out["content"] = msg["content"]
+                    if msg.get("thinking"):
+                        out["thinking"] = msg["thinking"]
+                    # Tool calls can arrive in any chunk, also before the final one.
+                    if msg.get("tool_calls"):
+                        _merge_tool_calls(tool_calls, msg["tool_calls"])
+                    if chunk.get("done"):
+                        completed = True
+                        finish_reason = chunk.get("done_reason") or "stop"
+                        for key in acc:
+                            acc[key] += chunk.get(key, 0) or 0
+                    if out:
+                        yield out
+
+        if not completed:
+            yield {"error": "The model stopped before finishing its reply.", "code": "interrupted"}
+            return
+        if not tool_calls or not req.tools:  # never run tools that were not offered
+            break
+
+        tool_calls = _finalize_tool_calls(tool_calls)
+        work_msgs.append({"role": "assistant", "content": "", "tool_calls": tool_calls})
+        for tc in tool_calls:
+            fn = tc.get("function", {})
+            name = fn.get("name", "")
+            args = fn.get("arguments", {})
+            result = tools_module.execute(name, args)
+            work_msgs.append({"role": "tool", "name": name, "content": result})
+            yield {"tool": {"name": name, "args": args, "result": result}}
+    else:
+        finish_reason = "tool_limit"
+
+    stats = {
+        "duration_s": round(acc["total_duration"] / 1e9, 2),
+        "eval_count": acc["eval_count"],
+        "eval_duration_s": round((acc["eval_count"] and acc["eval_duration"] / 1e9) or 0, 2),
+        "prompt_eval_count": acc["prompt_eval_count"],
+    }
+    yield {"done": True, "finish_reason": finish_reason, "stats": stats}
+
+
 @router.post("/api/chat")
 async def chat(req: ChatRequest) -> Any:
     if not config.ALLOW_CLOUD_MODELS and _is_cloud_model(req.model, {}):
@@ -331,68 +403,15 @@ async def chat(req: ChatRequest) -> Any:
         base_body["tools"] = tools_module.enabled_tools()
 
     async def stream() -> Any:
-        from .. import tools as tools_module
-        work_msgs: List[Dict[str, Any]] = list(base_body["messages"])
-        acc = {"total_duration": 0, "eval_count": 0, "eval_duration": 0, "prompt_eval_count": 0}
-
-        for _ in range(MAX_TOOL_ITERATIONS):
-            body = dict(base_body)
-            body["messages"] = work_msgs
-            async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10)) as client:
-                async with client.stream("POST", f"{config.OLLAMA_URL}/api/chat", json=body) as r:
-                    if r.status_code != 200:
-                        err = (await r.aread()).decode("utf-8", "replace")
-                        yield f"data: {json.dumps({'error': err, 'status': r.status_code})}\n\n"
-                        return
-                    tool_calls: List[Dict[str, Any]] = []
-                    async for line in r.aiter_lines():
-                        if not line.strip():
-                            continue
-                        try:
-                            chunk = json.loads(line)
-                        except json.JSONDecodeError:
-                            continue
-                        msg = chunk.get("message", {})
-                        out: Dict[str, Any] = {}
-                        content = msg.get("content", "")
-                        if content:
-                            out["content"] = content
-                        if msg.get("thinking"):
-                            out["thinking"] = msg["thinking"]
-                        # Tool calls can arrive in a chunk BEFORE the final done chunk
-                        # (and across several chunks), so capture them from any chunk.
-                        in_tc = msg.get("tool_calls") or []
-                        if in_tc:
-                            _merge_tool_calls(tool_calls, in_tc)
-                        if chunk.get("done"):
-                            acc["total_duration"] += chunk.get("total_duration", 0) or 0
-                            acc["eval_count"] += chunk.get("eval_count", 0) or 0
-                            acc["eval_duration"] += chunk.get("eval_duration", 0) or 0
-                            acc["prompt_eval_count"] += chunk.get("prompt_eval_count", 0) or 0
-                        if out:
-                            yield f"data: {json.dumps(out)}\n\n"
-
-            if not tool_calls or not req.tools:  # never run tools that were not offered
-                break  # model produced its final answer
-
-            # Record the assistant's tool-call turn + each tool result, then loop.
-            tool_calls = _finalize_tool_calls(tool_calls)
-            work_msgs.append({"role": "assistant", "content": "", "tool_calls": tool_calls})
-            for tc in tool_calls:
-                fn = tc.get("function", {})
-                name = fn.get("name", "")
-                args = fn.get("arguments", {})
-                result = tools_module.execute(name, args)
-                work_msgs.append({"role": "tool", "name": name, "content": result})
-                yield f"data: {json.dumps({'tool': {'name': name, 'args': args, 'result': result}})}\n\n"
-
-        stats = {
-            "duration_s": round(acc["total_duration"] / 1e9, 2),
-            "eval_count": acc["eval_count"],
-            "eval_duration_s": round((acc["eval_count"] and acc["eval_duration"] / 1e9) or 0, 2),
-            "prompt_eval_count": acc["prompt_eval_count"],
-        }
-        yield f"data: {json.dumps({'done': True, 'stats': stats})}\n\n"
+        """SSE events. Every stream ends with exactly one `done` or one `error` event."""
+        try:
+            async for event in _generate(req, base_body):
+                yield f"data: {json.dumps(event)}\n\n"
+        except httpx.TimeoutException:
+            yield f"data: {json.dumps({'error': 'The model took too long to respond.', 'code': 'timeout'})}\n\n"
+        except httpx.HTTPError:
+            message = f"Lost the connection to Ollama at {config.OLLAMA_URL}. Is it running?"
+            yield f"data: {json.dumps({'error': message, 'code': 'runtime_unavailable'})}\n\n"
 
     # Persist the user's turn immediately (cleaned of any /skill tokens).
     if req.conversation_id:
