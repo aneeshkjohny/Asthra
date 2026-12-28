@@ -41,12 +41,17 @@ def create_app() -> FastAPI:
         app.mount("/assets", StaticFiles(directory=os.path.join(config.DIST_DIR, "assets")),
                   name="assets")
 
+        dist_root = os.path.realpath(config.DIST_DIR)
+        index_html = os.path.join(dist_root, "index.html")
+
         @app.get("/{path:path}")
         async def spa_fallback(path: str):
-            full = os.path.join(config.DIST_DIR, path)
-            if path and os.path.isfile(full):
-                return FileResponse(full)
-            return FileResponse(os.path.join(config.DIST_DIR, "index.html"))
+            if path and "\x00" not in path:
+                # realpath resolves "..", symlinks and absolute paths before the check.
+                full = os.path.realpath(os.path.join(dist_root, path))
+                if os.path.commonpath([dist_root, full]) == dist_root and os.path.isfile(full):
+                    return FileResponse(full)
+            return FileResponse(index_html)
     else:
         @app.get("/api/health")
         def health() -> dict:
