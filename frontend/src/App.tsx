@@ -66,7 +66,8 @@ export default function App() {
   const [projectsInitialId, setProjectsInitialId] = useState<string | null>(null)
   const [newChatProjectId, setNewChatProjectId] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
-  const bottomRef = useRef<HTMLDivElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const stickToBottom = useRef(true) // false while the reader is scrolled up
   const loadedConv = useRef<string | null>(null)
   const searchTimer = useRef<any>(null)
 
@@ -88,9 +89,10 @@ export default function App() {
     return () => clearTimeout(t)
   }, [toast])
 
-  // Autoscroll while streaming / new messages
+  // Follow new text only while the reader is already at the bottom.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    const el = wrapRef.current
+    if (el && stickToBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'instant' })
   }, [messages, streaming])
 
   async function loadModels() {
@@ -143,6 +145,7 @@ export default function App() {
     if (streaming) stopStreaming()
     setActiveId(id)
     setStats(null)
+    stickToBottom.current = true
     if (loadedConv.current === id) return
     setArtifact(null)
     const conv = await api.conversation(id)
@@ -343,6 +346,7 @@ export default function App() {
     const history = regenerate
       ? messages.filter((m, i) => !(i === messages.length - 1 && m.role === 'assistant'))
       : [...messages, userMsg]
+    stickToBottom.current = true // sending a message jumps to the bottom
     setMessages(history)
     setStats(null)
     setStreaming(true)
@@ -531,7 +535,14 @@ export default function App() {
             <button className="btn btn-ghost" onClick={loadModels}>Retry</button>
           </div>
         )}
-        <div className="messages-wrap">
+        <div
+          className="messages-wrap"
+          ref={wrapRef}
+          onScroll={e => {
+            const el = e.currentTarget
+            stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+          }}
+        >
           {messages.length === 0 ? (
             <div className="empty">
               <div className="big-logo">A</div>
@@ -560,7 +571,6 @@ export default function App() {
                   onOpenArtifact={m.role === 'assistant' ? () => openArtifact(m) : undefined}
                 />
               ))}
-              <div ref={bottomRef} />
             </div>
           )}
         </div>
