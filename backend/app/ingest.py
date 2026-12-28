@@ -86,30 +86,47 @@ def _pdf(path: str) -> str:
 
 
 def _docx(path: str) -> str:
+    """Headers, then paragraphs and tables in the order they appear."""
     import docx
+    from docx.table import Table
+
     d = docx.Document(path)
-    lines = [p.text for p in d.paragraphs if p.text.strip()]
-    for table in d.tables:
-        for row in table.rows:
-            cells = [c.text.strip() for c in row.cells]
-            if any(cells):
-                lines.append(" | ".join(cells))
+    lines: List[str] = []
+    for section in d.sections:
+        for p in section.header.paragraphs:
+            if p.text.strip() and p.text not in lines:
+                lines.append(p.text)
+    for block in d.iter_inner_content():
+        if isinstance(block, Table):
+            for row in block.rows:
+                cells = [c.text.strip() for c in row.cells]
+                if any(cells):
+                    lines.append(" | ".join(cells))
+        elif block.text.strip():
+            lines.append(block.text)
     return "\n".join(lines)
 
 
 def _xlsx(path: str) -> str:
+    """Cell values; a formula with no saved result is shown as the formula itself."""
     import openpyxl
-    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    values = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    formulas = openpyxl.load_workbook(path, data_only=False, read_only=True)
     lines = []
     try:
-        for ws in wb.worksheets:
+        for ws, wf in zip(values.worksheets, formulas.worksheets):
             lines.append(f"# sheet: {ws.title}")
-            for row in ws.iter_rows(values_only=True):
-                vals = ["" if v is None else str(v) for v in row]
+            for row, frow in zip(ws.iter_rows(values_only=True), wf.iter_rows(values_only=True)):
+                vals = []
+                for v, f in zip(row, frow):
+                    if v is None and isinstance(f, str) and f.startswith("="):
+                        v = f"{f} (not calculated)"
+                    vals.append("" if v is None else str(v))
                 if any(v.strip() for v in vals):
                     lines.append(" | ".join(vals))
     finally:
-        wb.close()
+        values.close()
+        formulas.close()
     return "\n".join(lines)
 
 
