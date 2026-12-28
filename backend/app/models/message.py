@@ -71,14 +71,15 @@ def search(q: str, limit: int = 50) -> List[Dict[str, Any]]:
     q = (q or "").strip()
     if not q:
         return []
-    like = f"%{q}%"
+    escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    like = f"%{escaped}%"
     rows = db.get_all(
         """
         SELECT m.id AS message_id, m.conversation_id, m.role, m.content,
                m.created_at, c.title AS conversation_title
         FROM messages m
         JOIN conversations c ON c.id = m.conversation_id
-        WHERE m.content LIKE ? OR c.title LIKE ?
+        WHERE m.content LIKE ? ESCAPE '\\' OR c.title LIKE ? ESCAPE '\\'
         ORDER BY m.created_at DESC, m.rowid DESC
         LIMIT ?
         """,
