@@ -325,6 +325,7 @@ export default function App() {
     let acc = ''
     let accThink = ''
     let accTools: ToolCall[] = []
+    let failed = false
 
     const upsertAssistant = (patch: Partial<Message>) => {
       setMessages(prev => {
@@ -364,11 +365,8 @@ export default function App() {
         },
         chunk => {
           if (chunk.error) {
+            failed = true
             setToast(`Error: ${chunk.error}`)
-            return
-          }
-          if (chunk.thinking) {
-            accThink += chunk.thinking
             return
           }
           if (chunk.stats) {
@@ -380,8 +378,9 @@ export default function App() {
             upsertAssistant({ content: acc, thinking: accThink || undefined, tools: [...accTools] })
             return
           }
-          if (chunk.content) {
-            acc += chunk.content
+          if (chunk.thinking) accThink += chunk.thinking
+          if (chunk.content) acc += chunk.content
+          if (chunk.thinking || chunk.content) {
             upsertAssistant({
               content: acc, thinking: accThink || undefined,
               tools: accTools.length ? [...accTools] : undefined,
@@ -393,7 +392,9 @@ export default function App() {
 
       // Persist assistant turn server-side
       if (acc || accThink || accTools.length) {
-        await api.persistAssistant(convId!, acc, accThink || null, accTools.length ? accTools : null)
+        // A failed reply is saved too, but marked so it is not mistaken for a complete one.
+        const saved = failed ? `${acc}\n\n*(Reply interrupted.)*`.trim() : acc
+        await api.persistAssistant(convId!, saved, accThink || null, accTools.length ? accTools : null)
         const fresh = await api.conversation(convId!)
         setMessages(fresh.messages ?? [])
       }

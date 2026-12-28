@@ -113,7 +113,9 @@ export interface ChatChunk {
     prompt_eval_count: number
   }
   error?: string
+  code?: string
   status?: number
+  finish_reason?: string
 }
 
 const BASE = '' // same-origin; vite proxies /api in dev
@@ -197,6 +199,7 @@ export const api = {
     const decoder = new TextDecoder()
     let buffer = ''
     let stats: ChatChunk['stats']
+    let finished = false // saw a `done` or `error` event
     for (;;) {
       const { value, done } = await reader.read()
       if (done) break
@@ -208,11 +211,18 @@ export const api = {
         if (!trimmed.startsWith('data:')) continue
         const data = trimmed.slice(5).trim()
         if (!data) continue
-        const chunk = JSON.parse(data) as ChatChunk
+        let chunk: ChatChunk
+        try {
+          chunk = JSON.parse(data) as ChatChunk
+        } catch {
+          continue // ignore a damaged line; the end-of-stream check still applies
+        }
+        if (chunk.done || chunk.error) finished = true
         if (chunk.stats) stats = chunk.stats
         onChunk(chunk)
       }
     }
+    if (!finished) onChunk({ error: 'The reply was interrupted before it finished.', code: 'interrupted' })
     return stats
   },
 
