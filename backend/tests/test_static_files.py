@@ -1,6 +1,6 @@
 import pytest
 
-SECRET = "TOP-SECRET-CANARY"
+SECRET = "TOP-SECRET-CANARY"  # noqa: S105 - a marker the tests look for, not a credential
 
 
 @pytest.fixture()
