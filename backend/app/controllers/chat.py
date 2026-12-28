@@ -21,6 +21,12 @@ OCR_MODEL = os.environ.get(
     "ASTHRA_OCR_MODEL", "hf.co/sahilchachra/Unlimited-OCR-GGUF:Q4_K_M")
 
 
+def _is_cloud_model(name: str, info: Dict[str, Any]) -> bool:
+    tag = name.rsplit(":", 1)[-1]
+    return bool(info.get("remote_host") or info.get("remote_model")
+                or tag == "cloud" or tag.endswith("-cloud"))
+
+
 @router.get("/api/models")
 async def list_models() -> Any:
     async with httpx.AsyncClient(timeout=10) as client:
@@ -32,6 +38,8 @@ async def list_models() -> Any:
     data = r.json()
     models = []
     for m in data.get("models", []):
+        if not config.ALLOW_CLOUD_MODELS and _is_cloud_model(m["name"], m):
+            continue
         d = m.get("details", {})
         models.append({
             "name": m["name"],
@@ -288,6 +296,8 @@ def _finalize_tool_calls(tool_calls: List[Dict[str, Any]]) -> List[Dict[str, Any
 
 @router.post("/api/chat")
 async def chat(req: ChatRequest) -> Any:
+    if not config.ALLOW_CLOUD_MODELS and _is_cloud_model(req.model, {}):
+        raise HTTPException(400, "Cloud models are disabled on this server")
     system, msgs = _apply_context(req)
     base_body = await _ollama_body(req, system, msgs)
     if req.tools:
