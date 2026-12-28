@@ -112,6 +112,8 @@ npm test              # type check of the tests, then the tests (needs Node 20 o
 npm run build         # type check and build
 ```
 
+CI runs these, and checks for known vulnerabilities, on every pull request.
+
 ## ⚙️ Configuration
 
 | Env var | Default | Purpose |
