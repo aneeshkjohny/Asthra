@@ -594,6 +594,7 @@ export default function App() {
         <div className="composer-wrap">
           <div className="composer-outer">
             <Composer
+              draftKey={activeId ?? `new:${newChatProjectId ?? ''}`}
               disabled={false}
               streaming={streaming}
               think={settings.think ?? false}
