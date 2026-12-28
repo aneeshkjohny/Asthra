@@ -101,4 +101,5 @@ def download_file(project_id: str, file_id: str) -> FileResponse:
     path = os.path.join(project.file_dir(project_id), row["filename"])
     if not os.path.isfile(path):
         raise HTTPException(404, "File not found on disk")
-    return FileResponse(path, filename=row["name"])
+    return FileResponse(path, filename=row["name"], media_type="application/octet-stream",
+                        headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"})
