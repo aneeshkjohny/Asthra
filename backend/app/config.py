@@ -6,11 +6,13 @@ _APP_DIR = os.path.dirname(os.path.abspath(__file__))       # backend/app
 BACKEND_DIR = os.path.dirname(_APP_DIR)                     # backend/
 PROJECT_ROOT = os.path.dirname(BACKEND_DIR)                 # project root
 
-DB_PATH = os.path.join(BACKEND_DIR, "asthra.db")
-UPLOAD_DIR = os.path.join(BACKEND_DIR, "uploads")
+# Where the database and uploads live. Overridable so tests never touch real data.
+DATA_DIR = os.environ.get("ASTHRA_DATA_DIR", BACKEND_DIR)
+DB_PATH = os.path.join(DATA_DIR, "asthra.db")
+UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 # Project-scoped files (Phase 4) live under their own subfolder, per project.
 PROJECT_UPLOAD_DIR = os.path.join(UPLOAD_DIR, "projects")
-DIST_DIR = os.path.join(PROJECT_ROOT, "frontend", "dist")
+DIST_DIR = os.environ.get("ASTHRA_DIST_DIR", os.path.join(PROJECT_ROOT, "frontend", "dist"))
 
 # Network / runtime (all overridable per-machine via env vars)
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
@@ -24,7 +26,7 @@ MAX_UPLOAD = MAX_UPLOAD_MB * 1024 * 1024
 
 # Skills (Phase 3): instruction bundles. Each skill is a folder with instruction.md
 # or a single .md file under this directory (see skills/).
-SKILLS_DIR = os.path.join(PROJECT_ROOT, "skills")
+SKILLS_DIR = os.environ.get("ASTHRA_SKILLS_DIR", os.path.join(PROJECT_ROOT, "skills"))
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(PROJECT_UPLOAD_DIR, exist_ok=True)
