@@ -39,7 +39,8 @@ def add(conv_id: str, role: str, content: str,
         if replace_last:
             _delete_last_assistant(t, conv_id)
         t.execute(
-            "INSERT INTO messages (id, conversation_id, role, content, thinking, images, attachments, tools, created_at)"
+            "INSERT INTO messages"
+            " (id, conversation_id, role, content, thinking, images, attachments, tools, created_at)"
             " VALUES (?,?,?,?,?,?,?,?,?)",
             (msg_id, conv_id, role, content, thinking,
              _json(image_names), _json(attachments), _json(tools), now),

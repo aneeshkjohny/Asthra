@@ -1,7 +1,8 @@
 """Local tools the model can call. Everything runs on this machine.
 
 - calculator : safe arithmetic (a small AST evaluator — no arbitrary code)
-- python     : run a Python snippet. NOT a sandbox: it can read and write your files.\n               Disabled unless ASTHRA_ENABLE_PYTHON_TOOL=1.
+- python     : run a Python snippet. NOT a sandbox: it can read and write your files.
+               Disabled unless ASTHRA_ENABLE_PYTHON_TOOL=1.
 - now        : current local date & time
 """
 import ast
@@ -19,10 +20,12 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "calculator",
-            "description": "Evaluate a math expression. Supports + - * / // % ** and parentheses, e.g. (2+3)*4.**2",
+            "description": ("Evaluate a math expression. Supports + - * / // % ** and parentheses, "
+                            "e.g. (2+3)*4.**2"),
             "parameters": {
                 "type": "object",
-                "properties": {"expression": {"type": "string", "description": "The math expression to evaluate"}},
+                "properties": {"expression": {"type": "string",
+                                              "description": "The math expression to evaluate"}},
                 "required": ["expression"],
             },
         },
@@ -32,7 +35,8 @@ TOOLS = [
         "function": {
             "name": "python",
             "description": ("Run a Python 3 snippet and return its printed output (or the error). "
-                            "Use it for anything beyond simple arithmetic: lists, math, text, dates, small algorithms."),
+                            "Use it for anything beyond simple arithmetic: lists, math, text, dates, "
+                            "small algorithms."),
             "parameters": {
                 "type": "object",
                 "properties": {"code": {"type": "string", "description": "The Python code to run"}},
