@@ -7,6 +7,7 @@ import { SettingsModal } from './components/Settings'
 import { ProjectsManager } from './components/ProjectsManager'
 import { ArtifactPane } from './components/ArtifactPane'
 import { extractArtifact, type Artifact } from './artifact'
+import { attachmentsOf } from './util'
 
 const SUGGESTIONS = [
   { icon: '✎', text: 'Explain a concept in simple terms' },
@@ -68,6 +69,9 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(isNarrow)
   const [progress, setProgress] = useState('') // what the server is doing before the reply starts
   const [warnings, setWarnings] = useState<{ chat: string; items: string[] } | null>(null)
+  // "Edit" brings the last question back to the composer. It is replaced only when sent again.
+  const [editing, setEditing] = useState<Record<string, string>>({}) // chat id -> message id
+  const [editRequest, setEditRequest] = useState<{ chat: string; text: string; files: PendingFile[] } | null>(null)
   const [streaming, setStreaming] = useState(false)
   const [stats, setStats] = useState<ChatChunk['stats'] | null>(null)
   const [showSettings, setShowSettings] = useState(false)
@@ -335,6 +339,34 @@ export default function App() {
     selectConversation(r.conversation_id)
   }
 
+  function stopEditing(chat: string) {
+    setEditing(({ [chat]: _, ...others }) => others)
+  }
+
+  async function editMessage(msg: Message) {
+    const chat = msg.conversation_id
+    try {
+      const files = await Promise.all(attachmentsOf(msg).map(a => api.withImageData(a)))
+      if (loadedConv.current !== chat) return // another chat was opened while images loaded
+      setEditRequest({ chat, text: msg.content, files: files.map(f => ({ ...f, uploading: false })) })
+      setEditing(e => ({ ...e, [chat]: msg.id }))
+    } catch (e: any) {
+      setToast(`Error: ${e.message}`)
+    }
+  }
+
+  // A stopped or failed reply is not reloaded, so its question still has a temporary ID.
+  // Take the saved one: a message cannot be edited without it.
+  async function adoptSavedIds(chat: string) {
+    const saved = ((await api.conversation(chat)).messages ?? []).filter(m => m.role === 'user')
+    setMessages(prev => {
+      // Not all of them were saved, or another chat is on screen: leave things as they are.
+      if (prev[0]?.conversation_id !== chat || prev.filter(m => m.role === 'user').length !== saved.length) return prev
+      let n = 0
+      return prev.map(m => (m.role === 'user' ? { ...m, id: saved[n++].id } : m))
+    })
+  }
+
   // With `regenerate`, resend the history as it is and replace the last reply.
   async function handleSend(text: string, files: PendingFile[], regenerate = false) {
     const textToSend = text.trim()
@@ -365,6 +397,22 @@ export default function App() {
       await refreshConversations()
     }
 
+    // Replacing the last question: it and its reply go only now that it is sent again.
+    const replacing = !regenerate && convId ? editing[convId] : undefined
+    let kept = messages
+    if (replacing) {
+      try {
+        await api.deleteMessagesFrom(convId!, replacing)
+      } catch (e: any) {
+        setToast(`Error: ${e.message}`)
+        return false // nothing was changed: the composer puts the text back
+      }
+      stopEditing(convId!)
+      setArtifact(null)
+      const at = messages.findIndex(m => m.id === replacing)
+      if (at >= 0) kept = messages.slice(0, at)
+    }
+
     // Local optimistic user message
     const userMsg: Message = {
       id: 'tmp-' + Date.now(),
@@ -380,7 +428,7 @@ export default function App() {
     }
     const history = regenerate
       ? messages.filter((m, i) => !(i === messages.length - 1 && m.role === 'assistant'))
-      : [...messages, userMsg]
+      : [...kept, userMsg]
     stickToBottom.current = true // sending a message jumps to the bottom
     setMessages(history)
     setStats(null)
@@ -392,6 +440,7 @@ export default function App() {
     let accThink = ''
     let accTools: ToolCall[] = []
     let failed = false
+    let reloaded = false
 
     const upsertAssistant = (patch: Partial<Message>) => {
       setMessages(prev => {
@@ -480,6 +529,7 @@ export default function App() {
         await api.persistAssistant(convId!, saved, accThink || null, accTools.length ? accTools : null, regenerate)
         const fresh = await api.conversation(convId!)
         setMessages(fresh.messages ?? [])
+        reloaded = true
       }
       void finalStats
       await refreshConversations()
@@ -495,6 +545,7 @@ export default function App() {
         keepOldReply() // nothing was saved, so the old answer stands
       }
     } finally {
+      if (!reloaded) adoptSavedIds(convId!).catch(() => {}) // the next reload gets them too
       setProgress('')
       setStreaming(false)
       abortRef.current = null
@@ -525,6 +576,7 @@ export default function App() {
 
   // Shown above the reply they are about, or after the question while there is none.
   const warningsAt = messages[messages.length - 1]?.role === 'assistant' ? messages.length - 1 : messages.length
+  const lastQuestionAt = messages.map(m => m.role).lastIndexOf('user')
   const warningsBox = warnings && warnings.chat === activeId
     ? <ReplyWarnings items={warnings.items} onDismiss={() => setWarnings(null)} />
     : null
@@ -640,6 +692,7 @@ export default function App() {
                   onRegenerate={i === messages.length - 1 && m.role === 'assistant' && !streaming ? regenerate : undefined}
                   hasArtifact={m.role === 'assistant' && !streaming ? !!extractArtifact(m.content) : false}
                   onOpenArtifact={m.role === 'assistant' ? () => openArtifact(m) : undefined}
+                  onEdit={i === lastQuestionAt && !streaming && !m.id.startsWith('tmp-') ? () => editMessage(m) : undefined}
                 />
                 </Fragment>
               ))}
@@ -669,6 +722,9 @@ export default function App() {
               onThink={v => setSettings(s => ({ ...s, think: v }))}
               onSend={handleSend}
               onStop={stopStreaming}
+              editRequest={editRequest}
+              editing={!!activeId && !!editing[activeId]}
+              onCancelEdit={() => activeId && stopEditing(activeId)}
               onUpload={handleUpload}
               onError={m => setToast(m)}
               skills={skills}

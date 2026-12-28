@@ -1,7 +1,7 @@
 import { memo, useState } from 'react'
 import { Markdown } from './Markdown'
 import type { Attachment, Message as Msg, ToolCall } from '../api'
-import { KIND_ICON, fmtBytes } from '../util'
+import { KIND_ICON, attachmentsOf, fmtBytes } from '../util'
 
 function formatArgs(args?: Record<string, unknown>): string {
   if (!args) return ''
@@ -76,10 +76,7 @@ function imageSrc(a: Attachment): string {
 }
 
 function UserAttachments({ msg }: { msg: Msg }) {
-  const atts: Attachment[] =
-    msg.attachments && msg.attachments.length
-      ? msg.attachments
-      : (msg.images || []).map(n => ({ name: n, kind: 'image', url: `/api/uploads/${n}` }))
+  const atts = attachmentsOf(msg)
   if (atts.length === 0) return null
 
   const images = atts.filter(a => a.kind === 'image')
@@ -117,16 +114,21 @@ interface Props {
   onRegenerate?: () => void
   hasArtifact?: boolean
   onOpenArtifact?: () => void
+  onEdit?: () => void
 }
 
-export const Message = memo(function Message({ msg, streaming, stats, isLast, onRegenerate, hasArtifact, onOpenArtifact }: Props) {
+export const Message = memo(function Message({ msg, streaming, stats, isLast, onRegenerate, hasArtifact, onOpenArtifact, onEdit }: Props) {
   const isUser = msg.role === 'user'
 
   return (
     <div className={`msg ${isUser ? 'user' : 'assistant'}`}>
       <div className="avatar">{isUser ? 'You' : 'A'}</div>
       <div className="body">
-        <div className="role-label">{isUser ? 'You' : 'Asthra'}</div>
+        <div className="role-label">
+          {isUser ? 'You' : 'Asthra'}
+          {/* On the name's line, so that appearing after a reply does not push the reply down. */}
+          {onEdit && <button className="edit-action" onClick={onEdit}>✎ Edit</button>}
+        </div>
 
         {isUser ? (
           <>

@@ -338,6 +338,26 @@ export const api = {
     }).then(r => json<Skill>(r))
   },
 
+  /** Remove a message and everything after it, to send an edited version. */
+  deleteMessagesFrom(convId: string, messageId: string): Promise<void> {
+    return fetch(`${BASE}/api/conversations/${convId}/messages/${messageId}`, { method: 'DELETE' }).then(ok)
+  },
+
+  /** A saved image has only its URL. Sending it again needs its data. */
+  async withImageData(a: Attachment): Promise<Attachment> {
+    if (a.kind !== 'image' || a.b64 || !a.url) return a
+    const res = await fetch(a.url)
+    if (!res.ok) throw new Error(`Could not load ${a.name}`)
+    const blob = await res.blob()
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result as string)
+      reader.onerror = () => reject(reader.error)
+      reader.readAsDataURL(blob)
+    })
+    return { ...a, data_url: dataUrl, b64: dataUrl.slice(dataUrl.indexOf(',') + 1) }
+  },
+
   deleteSkill(name: string): Promise<void> {
     return fetch(`${BASE}/api/skills/${name}`, { method: 'DELETE' }).then(ok)
   },

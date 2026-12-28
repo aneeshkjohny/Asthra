@@ -55,6 +55,23 @@ def add(conv_id: str, role: str, content: str,
     }
 
 
+def delete_from(conv_id: str, message_id: str) -> bool:
+    """Delete a message and everything after it. False, deleting nothing, if it is not in the chat.
+
+    Attached files stay on disk: the message is usually sent again with the same ones.
+    """
+    with db.transaction() as t:
+        row = t.execute("SELECT created_at, rowid AS position FROM messages WHERE id=? AND conversation_id=?",
+                        (message_id, conv_id)).fetchone()
+        if not row:
+            return False
+        t.execute(  # "after" in the order list_for shows them
+            "DELETE FROM messages WHERE conversation_id=? AND (created_at>? OR (created_at=? AND rowid>=?))",
+            (conv_id, row["created_at"], row["created_at"], row["position"]),
+        )
+    return True
+
+
 def _json(obj: Any) -> str:
     import json
     return json.dumps(obj)
