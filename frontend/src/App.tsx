@@ -40,6 +40,9 @@ function ExportMenu({ convId, title }: { convId: string; title: string }) {
   )
 }
 
+/** Matches the `max-width: 720px` rule in styles.css, where the sidebar overlays the page. */
+const isNarrow = () => window.innerWidth <= 720
+
 export default function App() {
   const [models, setModels] = useState<Model[]>([])
   const [conversations, setConversations] = useState<Conversation[]>([])
@@ -52,7 +55,7 @@ export default function App() {
   const [artifact, setArtifact] = useState<{ msgId: string; a: Artifact } | null>(null)
   const [model, setModel] = useState<string>('')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('asthra-theme') as 'light' | 'dark') || 'light')
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(isNarrow)
   const [streaming, setStreaming] = useState(false)
   const [stats, setStats] = useState<ChatChunk['stats'] | null>(null)
   const [showSettings, setShowSettings] = useState(false)
@@ -142,6 +145,7 @@ export default function App() {
   }, [])
 
   async function selectConversation(id: string) {
+    if (isNarrow()) setSidebarCollapsed(true)
     if (streaming) stopStreaming()
     setActiveId(id)
     setStats(null)
@@ -166,8 +170,16 @@ export default function App() {
     setArtifact(null)
     loadedConv.current = null
     setNewChatProjectId(projectId)
-    setSidebarCollapsed(window.innerWidth < 720 ? false : sidebarCollapsed)
+    if (isNarrow()) setSidebarCollapsed(true)
   }
+
+  useEffect(() => {
+    function onEscape(e: KeyboardEvent) {
+      if (e.key === 'Escape' && isNarrow()) setSidebarCollapsed(true)
+    }
+    window.addEventListener('keydown', onEscape)
+    return () => window.removeEventListener('keydown', onEscape)
+  }, [])
 
   // Global new-chat shortcuts: Ctrl/Cmd+K (always) or plain "n" when not typing.
   const newChatRef = useRef<typeof newChat>(newChat)
@@ -501,6 +513,10 @@ export default function App() {
         onSearch={doSearch}
         onPickResult={pickResult}
       />
+
+      {!sidebarCollapsed && (
+        <div className="sidebar-backdrop" onClick={() => setSidebarCollapsed(true)} />
+      )}
 
       <div className="main">
         <div className="topbar">

@@ -605,8 +605,12 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .spinner { width: 15px; height: 15px; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* Tap outside to close the sidebar; only shown on narrow windows. */
+.sidebar-backdrop { display: none; position: fixed; inset: 0; z-index: 39; background: rgba(20, 19, 17, 0.42); }
+
 @media (max-width: 720px) {
   .sidebar { position: fixed; z-index: 40; height: 100vh; box-shadow: var(--shadow-lg); }
+  .sidebar-backdrop { display: block; }
   .suggestions { grid-template-columns: 1fr; }
   .messages, .composer-wrap { padding-left: 16px; padding-right: 16px; }
 }
