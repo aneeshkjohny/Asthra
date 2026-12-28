@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import httpx
 from fastapi import APIRouter, HTTPException
@@ -24,7 +24,7 @@ OCR_MODEL = os.environ.get(
     "ASTHRA_OCR_MODEL", "hf.co/sahilchachra/Unlimited-OCR-GGUF:Q4_K_M")
 
 
-def _is_cloud_model(name: str, info: Dict[str, Any]) -> bool:
+def _is_cloud_model(name: str, info: dict[str, Any]) -> bool:
     tag = name.rsplit(":", 1)[-1]
     return bool(info.get("remote_host") or info.get("remote_model")
                 or tag == "cloud" or tag.endswith("-cloud"))
@@ -88,7 +88,7 @@ def _over_limit(name: str) -> str:
 
 
 async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
-                    warnings: Optional[List[str]] = None) -> Tuple[str, List[str]]:
+                    warnings: list[str] | None = None) -> tuple[str, list[str]]:
     """Text of a PDF, OCR'ing just the pages that have no selectable text.
 
     Returns (text, images of pages that could not be OCR'd, for the vision model).
@@ -100,7 +100,7 @@ async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
     scanned = thin[:ingest.MAX_PDF_PAGES]
     if len(thin) > len(scanned):
         warnings.append(f"{name}: only the first {len(scanned)} scanned pages were read ({len(thin)} pages are scans).")
-    images: List[str] = []
+    images: list[str] = []
     if scanned:
         rendered = await run_in_threadpool(ingest.render_pdf_pages_b64, path, scanned)
         for i, b64 in zip(scanned, rendered):
@@ -125,8 +125,8 @@ async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
     return text + note, images
 
 
-async def _build_entry(m: Dict[str, Any], client: httpx.AsyncClient,
-                       warnings: Optional[List[str]] = None) -> Dict[str, Any]:
+async def _build_entry(m: dict[str, Any], client: httpx.AsyncClient,
+                       warnings: list[str] | None = None) -> dict[str, Any]:
     """Build one Ollama message, expanding attachments into prompt text and/or vision images.
 
     - image attachments         -> vision `images` (base64)
@@ -136,9 +136,9 @@ async def _build_entry(m: Dict[str, Any], client: httpx.AsyncClient,
     """
     warnings = [] if warnings is None else warnings
     atts = m.get("attachments") or []
-    entry: Dict[str, Any] = {"role": m.get("role", "user"), "content": m.get("content", "")}
-    blocks: List[str] = []
-    images: List[str] = [a.get("b64") for a in atts if a.get("kind") == "image" and a.get("b64")]
+    entry: dict[str, Any] = {"role": m.get("role", "user"), "content": m.get("content", "")}
+    blocks: list[str] = []
+    images: list[str] = [a.get("b64") for a in atts if a.get("kind") == "image" and a.get("b64")]
 
     for a in atts:
         if a.get("kind") == "image":
@@ -192,11 +192,11 @@ async def _build_entry(m: Dict[str, Any], client: httpx.AsyncClient,
 PROJECT_DOCS_LIMIT = int(os.environ.get("ASTHRA_PROJECT_DOCS_LIMIT", "120000"))
 
 
-def _project_documents(proj: Dict[str, Any], warnings: Optional[List[str]] = None) -> str:
+def _project_documents(proj: dict[str, Any], warnings: list[str] | None = None) -> str:
     """Text extracted from a project's files, to share as context across its chats."""
     from ..models import project as projects_model
     warnings = [] if warnings is None else warnings
-    blocks: List[Tuple[str, str]] = []  # (file name, what the model is given)
+    blocks: list[tuple[str, str]] = []  # (file name, what the model is given)
     for f in projects_model.file_paths(proj["id"]):
         name = f["name"]
         if f.get("kind") == "image":  # images need the vision path, not plain-text context
@@ -228,7 +228,7 @@ def _project_documents(proj: Dict[str, Any], warnings: Optional[List[str]] = Non
 
 
 def _apply_context(req: ChatRequest,
-                   warnings: Optional[List[str]] = None) -> Tuple[str, List[Dict[str, Any]]]:
+                   warnings: list[str] | None = None) -> tuple[str, list[dict[str, Any]]]:
     """Build the effective system prompt for a turn.
 
     Layers, in order:
@@ -250,7 +250,7 @@ def _apply_context(req: ChatRequest,
         proj = projects_model.get(conv["project_id"])
 
     # --- active skill names (ordered, deduped) ---
-    names: List[str] = []
+    names: list[str] = []
     for n in (proj or {}).get("default_skills") or []:
         if n not in names:
             names.append(n)
@@ -270,7 +270,7 @@ def _apply_context(req: ChatRequest,
             break
 
     # --- assemble the system prompt ---
-    parts: List[str] = []
+    parts: list[str] = []
     base = ((proj or {}).get("system_prompt") or "").strip()
     conv_system = (req.system or "").strip()
     if base and conv_system:
@@ -289,18 +289,18 @@ def _apply_context(req: ChatRequest,
     return "\n\n".join(parts), msgs
 
 
-async def _ollama_body(req: ChatRequest, system: str, msgs_in: List[Dict[str, Any]],
-                       warnings: Optional[List[str]] = None) -> Dict[str, Any]:
+async def _ollama_body(req: ChatRequest, system: str, msgs_in: list[dict[str, Any]],
+                       warnings: list[str] | None = None) -> dict[str, Any]:
     """Translate our request into Ollama's /api/chat body (M -> C translation)."""
-    msgs: List[Dict[str, Any]] = []
+    msgs: list[dict[str, Any]] = []
     async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15)) as client:
         for m in msgs_in:
             msgs.append(await _build_entry(m, client, warnings))
 
-    body: Dict[str, Any] = {"model": req.model, "messages": msgs, "stream": True}
+    body: dict[str, Any] = {"model": req.model, "messages": msgs, "stream": True}
     if system:
         body["messages"].insert(0, {"role": "system", "content": system})
-    options: Dict[str, Any] = {"temperature": req.temperature}
+    options: dict[str, Any] = {"temperature": req.temperature}
     if req.max_tokens:
         options["num_predict"] = req.max_tokens
     body["options"] = options
@@ -314,7 +314,7 @@ async def _ollama_body(req: ChatRequest, system: str, msgs_in: List[Dict[str, An
 MAX_TOOL_ITERATIONS = 6
 
 
-def _merge_tool_calls(merged: List[Dict[str, Any]], incoming: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _merge_tool_calls(merged: list[dict[str, Any]], incoming: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Accumulate Ollama/OpenAI-style tool calls, which may stream across chunks.
 
     Handles dict `arguments` (single chunk) as well as JSON-string fragments, and
@@ -340,9 +340,9 @@ def _merge_tool_calls(merged: List[Dict[str, Any]], incoming: List[Dict[str, Any
     return merged
 
 
-def _finalize_tool_calls(tool_calls: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _finalize_tool_calls(tool_calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Ensure every call has a dict `arguments`; parse any accumulated JSON string."""
-    out: List[Dict[str, Any]] = []
+    out: list[dict[str, Any]] = []
     for tc in tool_calls:
         t = dict(tc)
         raw = t.pop("_raw_args", None)
@@ -364,10 +364,10 @@ def _finalize_tool_calls(tool_calls: List[Dict[str, Any]]) -> List[Dict[str, Any
     return out
 
 
-async def _generate(req: ChatRequest, base_body: Dict[str, Any]):
+async def _generate(req: ChatRequest, base_body: dict[str, Any]):
     """Run the model (and any tool rounds), yielding event dicts."""
     from .. import tools as tools_module
-    work_msgs: List[Dict[str, Any]] = list(base_body["messages"])
+    work_msgs: list[dict[str, Any]] = list(base_body["messages"])
     acc = {"total_duration": 0, "eval_count": 0, "eval_duration": 0, "prompt_eval_count": 0}
     finish_reason = "tool_limit"  # kept only if every round asked for another tool
 
@@ -375,7 +375,7 @@ async def _generate(req: ChatRequest, base_body: Dict[str, Any]):
         body = dict(base_body)
         body["messages"] = work_msgs
         completed = False
-        tool_calls: List[Dict[str, Any]] = []
+        tool_calls: list[dict[str, Any]] = []
         async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10)) as client:
             async with client.stream("POST", f"{config.OLLAMA_URL}/api/chat", json=body) as r:
                 if r.status_code != 200:
@@ -393,7 +393,7 @@ async def _generate(req: ChatRequest, base_body: Dict[str, Any]):
                         yield {"error": str(chunk["error"]), "code": "model_error"}
                         return
                     msg = chunk.get("message", {})
-                    out: Dict[str, Any] = {}
+                    out: dict[str, Any] = {}
                     if msg.get("content"):
                         out["content"] = msg["content"]
                     if msg.get("thinking"):
@@ -442,7 +442,7 @@ async def chat(req: ChatRequest) -> Any:
         raise HTTPException(400, "Cloud models are disabled on this server")
     if req.conversation_id and not conversations.get(req.conversation_id):
         raise HTTPException(404, "Conversation not found")
-    warnings: List[str] = []  # what the model will not get to see
+    warnings: list[str] = []  # what the model will not get to see
     system, msgs = await run_in_threadpool(_apply_context, req, warnings)
 
     async def stream() -> Any:

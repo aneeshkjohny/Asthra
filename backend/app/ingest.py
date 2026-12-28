@@ -11,7 +11,6 @@ and the returned text is capped so one huge file can't blow the model's context.
 """
 import os
 import threading
-from typing import List
 
 # Cap extracted text per file (chars). Override with ASTHRA_MAX_EXTRACT_CHARS.
 MAX_CHARS = int(os.environ.get("ASTHRA_MAX_EXTRACT_CHARS", "20000"))
@@ -73,7 +72,7 @@ def _read_text(path: str) -> str:
     with open(path, "rb") as f:
         # Windows tools often save text as UTF-16, which is full of zero bytes.
         utf16 = f.read(2) in (b"\xff\xfe", b"\xfe\xff")  # byte-order mark
-    with open(path, "r", encoding="utf-16" if utf16 else "utf-8", errors="replace") as f:
+    with open(path, encoding="utf-16" if utf16 else "utf-8", errors="replace") as f:
         text = f.read()
     if "\x00" in text[:8192]:  # real text has no NUL characters
         raise ValueError("this is a binary file")
@@ -97,7 +96,7 @@ def _docx(path: str) -> str:
     from docx.table import Table
 
     d = docx.Document(path)
-    lines: List[str] = []
+    lines: list[str] = []
     for section in d.sections:
         for p in section.header.paragraphs:
             if p.text.strip() and p.text not in lines:
@@ -140,10 +139,10 @@ def _xlsx(path: str) -> str:
 # Some PDFs have no selectable text (each page is a picture). We detect those
 # and render the pages to images so the vision model can read them directly.
 
-def pdf_page_texts(path: str) -> List[str]:
+def pdf_page_texts(path: str) -> list[str]:
     """Selectable text of every page ("" where a page has none or cannot be parsed)."""
     from pypdf import PdfReader
-    out: List[str] = []
+    out: list[str] = []
     for page in PdfReader(path).pages:
         try:
             out.append(page.extract_text() or "")
@@ -157,15 +156,15 @@ def is_thin(text: str) -> bool:
     return len("".join(text.split())) < _THIN_TEXT_CHARS
 
 
-def render_pdf_pages_b64(path: str, pages: List[int], jpg_quality: int = 82,
-                         max_side: int = 1400) -> List[str]:
+def render_pdf_pages_b64(path: str, pages: list[int], jpg_quality: int = 82,
+                         max_side: int = 1400) -> list[str]:
     """Render the given page numbers (0-based) to JPEG base64 strings (for the vision model)."""
     import base64
     import io
 
     import pypdfium2 as pdfium
 
-    out: List[str] = []
+    out: list[str] = []
     with _PDFIUM_LOCK:
         doc = pdfium.PdfDocument(path)
         try:

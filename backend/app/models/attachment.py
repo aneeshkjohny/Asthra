@@ -5,7 +5,6 @@ A *kind* drives both the UI icon and how the backend treats the file:
   text / code / data / pdf / office -> extracted to text (Phase 1+)
 """
 import os
-from typing import Optional
 
 KIND_BY_EXT = {
     ".png": "image", ".jpg": "image", ".jpeg": "image", ".gif": "image", ".webp": "image",
@@ -28,7 +27,7 @@ KIND_BY_EXT = {
 TEXT_KINDS = {"text", "code", "data"}
 
 
-def detect_kind(filename: str, mime: Optional[str] = None) -> str:
+def detect_kind(filename: str, mime: str | None = None) -> str:
     ext = os.path.splitext(filename or "")[1].lower()
     if ext in KIND_BY_EXT:
         return KIND_BY_EXT[ext]

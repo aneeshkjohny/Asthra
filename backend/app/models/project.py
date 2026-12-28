@@ -15,7 +15,7 @@ import os
 import shutil
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .. import config
 from .. import database as db
@@ -32,7 +32,7 @@ def file_dir(project_id: str) -> str:
 # --- projects -------------------------------------------------------------
 
 def create(name: str, description: str = "", system_prompt: str = "",
-           default_skills: Optional[List[str]] = None) -> Dict[str, Any]:
+           default_skills: list[str] | None = None) -> dict[str, Any]:
     name = (name or "").strip() or "Untitled project"
     skills = default_skills or []
     pid = uuid.uuid4().hex
@@ -46,7 +46,7 @@ def create(name: str, description: str = "", system_prompt: str = "",
     return get(pid) or {}
 
 
-def get(project_id: str) -> Optional[Dict[str, Any]]:
+def get(project_id: str) -> dict[str, Any] | None:
     row = db.get_one(
         "SELECT p.*,"
         " (SELECT COUNT(*) FROM conversations c WHERE c.project_id=p.id) AS n_conversations,"
@@ -57,7 +57,7 @@ def get(project_id: str) -> Optional[Dict[str, Any]]:
     return row_to_project(row) if row else None
 
 
-def list_all() -> List[Dict[str, Any]]:
+def list_all() -> list[dict[str, Any]]:
     rows = db.get_all(
         "SELECT p.*,"
         " (SELECT COUNT(*) FROM conversations c WHERE c.project_id=p.id) AS n_conversations,"
@@ -67,9 +67,9 @@ def list_all() -> List[Dict[str, Any]]:
     return [row_to_project(r) for r in rows]
 
 
-def update(project_id: str, body: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    fields: List[str] = []
-    values: List[Any] = []
+def update(project_id: str, body: dict[str, Any]) -> dict[str, Any] | None:
+    fields: list[str] = []
+    values: list[Any] = []
     for key in ("name", "description", "system_prompt", "default_skills"):
         if key in body:
             fields.append(f"{key}=?")
@@ -96,7 +96,7 @@ def delete(project_id: str) -> None:
 
 # --- files ----------------------------------------------------------------
 
-def add_file(project_id: str, meta: Dict[str, Any]) -> Dict[str, Any]:
+def add_file(project_id: str, meta: dict[str, Any]) -> dict[str, Any]:
     """Record a file already written into file_dir(project_id)."""
     fid = uuid.uuid4().hex
     now = datetime.utcnow().isoformat()
@@ -110,7 +110,7 @@ def add_file(project_id: str, meta: Dict[str, Any]) -> Dict[str, Any]:
     return to_project_file(row) if row else {}
 
 
-def list_files(project_id: str) -> List[Dict[str, Any]]:
+def list_files(project_id: str) -> list[dict[str, Any]]:
     rows = db.get_all(
         "SELECT * FROM project_files WHERE project_id=? ORDER BY created_at DESC",
         (project_id,),
@@ -140,9 +140,9 @@ def delete_file(project_id: str, file_id: str) -> bool:
     return True
 
 
-def file_paths(project_id: str) -> List[Dict[str, str]]:
+def file_paths(project_id: str) -> list[dict[str, str]]:
     """[{name, kind, path}] for a project's files present on disk (for context injection)."""
-    out: List[Dict[str, str]] = []
+    out: list[dict[str, str]] = []
     d = file_dir(project_id)
     for row in db.get_all("SELECT * FROM project_files WHERE project_id=?", (project_id,)):
         path = os.path.join(d, row["filename"])

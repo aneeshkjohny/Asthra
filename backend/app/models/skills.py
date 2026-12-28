@@ -14,7 +14,7 @@ conversation or by typing /<name> in the composer.
 """
 import os
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from .. import config
 
@@ -55,7 +55,7 @@ def _strip_frontmatter(content: str) -> str:
     return re.sub(r"^\s*---\s*\n.*?\n---\s*\n?", "", content, count=1, flags=re.S).strip()
 
 
-def _load(name: str, path: str) -> Optional[Dict[str, str]]:
+def _load(name: str, path: str) -> dict[str, str] | None:
     with open(path, encoding="utf-8", errors="replace") as fh:
         content = fh.read()
     return {
@@ -66,8 +66,8 @@ def _load(name: str, path: str) -> Optional[Dict[str, str]]:
     }
 
 
-def list_skills() -> List[Dict[str, Any]]:
-    out: List[Dict[str, Any]] = []
+def list_skills() -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
     root = _root()
     if not os.path.isdir(root):
         return out
@@ -87,7 +87,7 @@ def list_skills() -> List[Dict[str, Any]]:
     return out
 
 
-def get_skill(name: str) -> Optional[Dict[str, str]]:
+def get_skill(name: str) -> dict[str, str] | None:
     if not _is_plain_name(name):
         return None
     root = _root()
@@ -100,7 +100,7 @@ def get_skill(name: str) -> Optional[Dict[str, str]]:
     return None
 
 
-def save_skill(name: str, description: str, content: str) -> Optional[Dict[str, str]]:
+def save_skill(name: str, description: str, content: str) -> dict[str, str] | None:
     """Create or overwrite a skill on disk (keeps the existing folder/file form)."""
     name = (name or "").strip()
     if not _NAME_RE.fullmatch(name):
@@ -143,9 +143,9 @@ def delete_skill(name: str) -> None:
         os.remove(file_form)
 
 
-def resolve(names: List[str]) -> List[str]:
+def resolve(names: list[str]) -> list[str]:
     """Instruction blocks (body text) for the given skill names, in order, deduped."""
-    blocks: List[str] = []
+    blocks: list[str] = []
     seen = set()
     for n in names:
         if n in seen:
@@ -160,7 +160,7 @@ def resolve(names: List[str]) -> List[str]:
     return blocks
 
 
-def extract_invocations(text: str) -> Tuple[str, List[str]]:
+def extract_invocations(text: str) -> tuple[str, list[str]]:
     """Pull known /skill tokens out of a message.
 
     Returns (remaining_text, [names]). Only recognized skill names are stripped,
@@ -171,7 +171,7 @@ def extract_invocations(text: str) -> Tuple[str, List[str]]:
     known = {s["name"] for s in list_skills()}
     if not known:
         return text, []
-    names: List[str] = []
+    names: list[str] = []
 
     def take(match):
         name = match.group(1)

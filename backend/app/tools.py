@@ -95,11 +95,11 @@ def run_python(code: str, timeout: int = 20) -> str:
         p = subprocess.run([sys.executable, "-I", "-c", code],
                            capture_output=True, text=True, timeout=timeout, cwd=None)
     except subprocess.TimeoutExpired:
-        return "(timed out after %ds)" % timeout
+        return f"(timed out after {timeout}s)"
     out = (p.stdout or "").strip()
     err = (p.stderr or "").strip()
     if p.returncode != 0:
-        return "error (exit %d):\n%s" % (p.returncode, err or out)
+        return f"error (exit {p.returncode}):\n{err or out}"
     return out or "(ran with no output — add print() to see results)"
 
 
@@ -144,6 +144,6 @@ def execute(name: str, args) -> str:
             return run_python(a.get("code", ""))
         if name == "now":
             return _now()
-        return "unknown tool: %s" % name
+        return f"unknown tool: {name}"
     except Exception as e:  # noqa: BLE001 - reported back to the model, never crashes the stream
-        return "error: %s: %s" % (type(e).__name__, e)
+        return f"error: {type(e).__name__}: {e}"
