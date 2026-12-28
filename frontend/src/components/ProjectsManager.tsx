@@ -158,6 +158,7 @@ export function ProjectsManager(p: Props) {
             <div className="field">
               <label>Project name</label>
               <input
+                type="text"
                 value={name}
                 onChange={e => setName(e.target.value)}
                 placeholder="e.g. Website, Research, Job search"
@@ -167,6 +168,7 @@ export function ProjectsManager(p: Props) {
             <div className="field">
               <label>Description</label>
               <input
+                type="text"
                 value={description}
                 onChange={e => setDescription(e.target.value)}
                 placeholder="What is this project for?"
