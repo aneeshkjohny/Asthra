@@ -216,6 +216,15 @@ export default function App() {
     }
   }
 
+  async function renameConversation(id: string, title: string) {
+    try {
+      await api.updateConversation(id, { title })
+      await refreshConversations()
+    } catch (e: any) {
+      setToast(`Error: ${e.message}`)
+    }
+  }
+
   // Move an existing chat into a project, or back to General (project_id=null).
   async function moveConversation(convId: string, projectId: string | null) {
     try {
@@ -501,6 +510,7 @@ export default function App() {
         onNew={newChat}
         onSelect={selectConversation}
         onDelete={deleteConversation}
+        onRename={renameConversation}
         onMoveProject={moveConversation}
         onModel={setModelForAll}
         onTheme={() => setTheme(t => (t === 'light' ? 'dark' : 'light'))}

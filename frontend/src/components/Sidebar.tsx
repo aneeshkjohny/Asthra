@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type Model, type Conversation, type SearchResult, type Project } from '../api'
 
 interface Props {
@@ -12,6 +12,7 @@ interface Props {
   onNew: (projectId?: string | null) => void
   onSelect: (id: string) => void
   onDelete: (id: string) => void
+  onRename: (id: string, title: string) => void
   onMoveProject: (convId: string, projectId: string | null) => void
   onModel: (name: string) => void
   onTheme: () => void
@@ -33,19 +34,32 @@ function ConvMenu({
   projects,
   onMove,
   onDelete,
+  onRename,
 }: {
   conv: Conversation
   projects: Project[]
   onMove: (projectId: string | null) => void
   onDelete: () => void
+  onRename: (title: string) => void
 }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const close = () => { setPos(null); setConfirming(false) }
+  const [draftTitle, setDraftTitle] = useState<string | null>(null) // null = not renaming
+  const close = () => { setPos(null); setConfirming(false); setDraftTitle(null) }
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  // Keep the whole menu on screen, however many projects it lists.
+  useLayoutEffect(() => {
+    const el = menuRef.current
+    if (pos && el) el.style.top = `${Math.max(8, Math.min(pos.y, window.innerHeight - el.offsetHeight - 8))}px`
+  })
 
   useEffect(() => {
     if (!pos) return
-    const onScroll = () => close()
+    const onScroll = (e: Event) => {
+      // The name field scrolls its own text while you type; only the page moving closes the menu.
+      if (!(e.target instanceof Element && e.target.closest('.convmenu'))) close()
+    }
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
     window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', onScroll)
@@ -79,7 +93,28 @@ function ConvMenu({
       {pos && (
         <>
           <div className="convmenu-backdrop" onClick={e => { e.stopPropagation(); close() }} />
-          <div className="convmenu" style={{ left: pos.x, top: pos.y }} onClick={e => e.stopPropagation()}>
+          <div ref={menuRef} className="convmenu" style={{ left: pos.x, top: pos.y }} onClick={e => e.stopPropagation()}>
+            {draftTitle === null ? (
+              <button className="convmenu-item" onClick={() => setDraftTitle(conv.title)}>
+                <span className="convmenu-icon">✎</span>
+                <span className="convmenu-name">Rename</span>
+              </button>
+            ) : (
+              <form
+                className="convmenu-confirm"
+                onSubmit={e => {
+                  e.preventDefault()
+                  const title = draftTitle.trim()
+                  if (title) onRename(title)
+                  close()
+                }}
+              >
+                <input autoFocus aria-label="Chat name" maxLength={100} value={draftTitle}
+                  onChange={e => setDraftTitle(e.target.value)} />
+                <button className="btn btn-primary" type="submit">Save</button>
+              </form>
+            )}
+            <div className="convmenu-sep" />
             <div className="convmenu-label">Move to</div>
             {projects.map(pr => (
               <button
@@ -227,6 +262,7 @@ export function Sidebar(p: Props) {
                       projects={p.projects}
                       onMove={pid => p.onMoveProject(c.id, pid)}
                       onDelete={() => p.onDelete(c.id)}
+                      onRename={title => p.onRename(c.id, title)}
                     />
                   </div>
                 ))}
@@ -251,6 +287,7 @@ export function Sidebar(p: Props) {
                 projects={p.projects}
                 onMove={pid => p.onMoveProject(c.id, pid)}
                 onDelete={() => p.onDelete(c.id)}
+                onRename={title => p.onRename(c.id, title)}
               />
             </div>
           ))}
