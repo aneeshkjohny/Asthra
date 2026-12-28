@@ -98,8 +98,14 @@ async def _build_entry(m: Dict[str, Any], client: httpx.AsyncClient) -> Dict[str
             continue
 
         is_pdf = a.get("kind") == "pdf" or os.path.splitext(name)[1].lower() == ".pdf"
-        if is_pdf and ingest.pdf_text_is_thin(path):
-            pages = ingest.render_pdf_pages_b64(path)
+        if is_pdf:
+            try:
+                scanned = ingest.pdf_text_is_thin(path)
+                pages = ingest.render_pdf_pages_b64(path) if scanned else []
+            except Exception as e:  # corrupt or password-protected: never fail the whole chat
+                blocks.append(f"[File: {name}] (could not read this PDF: {type(e).__name__})")
+                continue
+        if is_pdf and scanned:
             ocr_texts: List[str] = []
             for b64 in pages:
                 try:

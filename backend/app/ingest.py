@@ -120,20 +120,22 @@ def render_pdf_pages_b64(path: str, max_pages: int = MAX_PDF_PAGES,
                          jpg_quality: int = 82, max_side: int = 1400) -> List[str]:
     """Render up to `max_pages` PDF pages to JPEG base64 strings (for the vision model)."""
     import base64
-    import fitz
+    import io
+
+    import pypdfium2 as pdfium
+
     out: List[str] = []
-    doc = fitz.open(path)
+    doc = pdfium.PdfDocument(path)  # note: PDFium is not thread-safe
     try:
         for i in range(min(len(doc), max_pages)):
             page = doc[i]
-            rect = page.rect
-            scale = max_side / max(rect.width, rect.height, 1)
-            zoom = min(max(scale, 1.0), 2.6)
-            pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
-            if pix.alpha:
-                pix = fitz.Pixmap(fitz.csRGB, pix)
-            jpg = pix.tobytes("jpeg", jpg_quality)
-            out.append(base64.b64encode(jpg).decode())
+            width, height = page.get_size()
+            scale = min(max(max_side / max(width, height, 1), 1.0), 2.6)
+            image = page.render(scale=scale).to_pil().convert("RGB")
+            buf = io.BytesIO()
+            image.save(buf, "JPEG", quality=jpg_quality)
+            out.append(base64.b64encode(buf.getvalue()).decode())
+            page.close()
     finally:
         doc.close()
     return out
