@@ -12,6 +12,8 @@ and the returned text is capped so one huge file can't blow the model's context.
 import os
 import threading
 
+from .logging_setup import log
+
 # Cap extracted text per file (chars). Override with ASTHRA_MAX_EXTRACT_CHARS.
 MAX_CHARS = int(os.environ.get("ASTHRA_MAX_EXTRACT_CHARS", "20000"))
 
@@ -60,6 +62,7 @@ def extract_text(path: str, name: str = "", kind: str = "") -> str:
             # text / code / data / anything else -> read as text (best-effort)
             text = _read_text(path)
     except Exception as e:  # never let extraction break the request
+        log.warning("Could not extract the text of a file: %s", type(e).__name__)
         return f"[could not extract text from {name or os.path.basename(path)}: {type(e).__name__}: {e}]"
 
     text = (text or "").strip()

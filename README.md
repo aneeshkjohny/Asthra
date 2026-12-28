@@ -141,6 +141,7 @@ CI runs these, and checks for known vulnerabilities, on every pull request.
 | `ASTHRA_MAX_EXTRACT_CHARS` | `20000` | Characters read from each file |
 | `ASTHRA_PROJECT_DOCS_LIMIT` | `120000` | Characters of project documents sent with a message |
 | `ASTHRA_MAX_UPLOAD_MB` | `100` | Largest file that can be attached |
+| `ASTHRA_LOG_LEVEL` | `INFO` | How much the server logs. Logs never hold what was said, or file names |
 | `ASTHRA_ENABLE_PYTHON_TOOL` | off | `1` lets models run Python code on your computer, with your permissions |
 | `ASTHRA_ALLOW_CLOUD_MODELS` | off | `1` shows Ollama cloud models. Chats and files sent to them leave your computer |
 

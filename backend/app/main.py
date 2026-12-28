@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, config
+from . import __version__, config, logging_setup
 from . import database as db
 from .controllers import chat, conversations, projects, skills, uploads
 from .security import LOOPBACK_HOSTS, LocalOnlyGuard
@@ -20,9 +20,11 @@ async def lifespan(_: FastAPI):
 
 
 def create_app() -> FastAPI:
+    logging_setup.setup()
     app = FastAPI(title="Asthra", version=__version__, lifespan=lifespan)
     # No CORS: the UI is served from the same origin (dev mode goes through the Vite proxy).
     app.add_middleware(LocalOnlyGuard)
+    app.add_middleware(logging_setup.RequestLog)  # added last, so it sees every request first
 
     # Controllers
     app.include_router(chat.router)
@@ -67,4 +69,5 @@ def run() -> None:
             f"Refusing to listen on {config.HOST}: Asthra has no authentication, "
             "so it only runs on 127.0.0.1. Unset ASTHRA_HOST."
         )
-    uvicorn.run(app, host=config.HOST, port=config.PORT)
+    # No access log: it records full addresses, which include what was searched for.
+    uvicorn.run(app, host=config.HOST, port=config.PORT, access_log=False)

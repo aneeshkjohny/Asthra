@@ -38,7 +38,7 @@ def test_failed_regenerate_save_keeps_the_old_reply(client):
     message.add(conv, "user", "question")
     message.add(conv, "assistant", "old answer")
     database.execute("CREATE TRIGGER boom BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'boom'); END")
-    with pytest.raises(sqlite3.IntegrityError):
-        client.post("/api/chat/persist",
-                    json={"conversation_id": conv, "content": "new answer", "replace_last": True})
+    response = client.post("/api/chat/persist",
+                           json={"conversation_id": conv, "content": "new answer", "replace_last": True})
+    assert response.status_code == 500
     assert [m["content"] for m in message.list_for(conv)] == ["question", "old answer"]

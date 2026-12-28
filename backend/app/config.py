@@ -30,6 +30,9 @@ ENABLE_PYTHON_TOOL = os.environ.get("ASTHRA_ENABLE_PYTHON_TOOL") == "1"
 # Cloud models send your chats and files to ollama.com. Hidden unless you opt in.
 ALLOW_CLOUD_MODELS = os.environ.get("ASTHRA_ALLOW_CLOUD_MODELS") == "1"
 
+# How much the server logs: DEBUG, INFO, WARNING or ERROR.
+LOG_LEVEL = os.environ.get("ASTHRA_LOG_LEVEL", "INFO")
+
 # Skills (Phase 3): instruction bundles. Each skill is a folder with instruction.md
 # or a single .md file under this directory (see skills/).
 SKILLS_DIR = os.environ.get("ASTHRA_SKILLS_DIR", os.path.join(PROJECT_ROOT, "skills"))
