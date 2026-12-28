@@ -297,7 +297,12 @@ export default function App() {
 
     // Create conversation if needed (optionally inside a project)
     if (!conv) {
-      conv = await api.createConversation('New chat', model, settings, pinned, newChatProjectId)
+      try {
+        conv = await api.createConversation('New chat', model, settings, pinned, newChatProjectId)
+      } catch (e: any) {
+        setToast(`Error: ${e.message}`)
+        return false // nothing was sent: the composer puts the text back
+      }
       convId = conv.id
       setNewChatProjectId(null)
       setActiveId(conv.id)
@@ -413,7 +418,15 @@ export default function App() {
       await refreshConversations()
     } catch (e: any) {
       if (e.name !== 'AbortError') setToast(`Error: ${e.message}`)
-      if (regenerate) keepOldReply() // nothing was saved, so the old answer stands
+      if (e.name === 'AbortError' && acc) {
+        // The user pressed Stop: keep what they already saw.
+        api.persistAssistant(convId!, `${acc}\n\n*(Stopped.)*`, accThink || null,
+          accTools.length ? accTools : null, regenerate)
+          .then(() => refreshConversations())
+          .catch(err => setToast(`Error: ${err.message}`))
+      } else if (regenerate) {
+        keepOldReply() // nothing was saved, so the old answer stands
+      }
     } finally {
       setStreaming(false)
       abortRef.current = null

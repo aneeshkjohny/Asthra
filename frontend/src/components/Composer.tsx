@@ -11,7 +11,8 @@ interface Props {
   streaming: boolean
   think: boolean
   onThink: (v: boolean) => void
-  onSend: (text: string, files: PendingFile[]) => void
+  /** Resolves to false when nothing was sent, so the composer can restore the input. */
+  onSend: (text: string, files: PendingFile[]) => Promise<boolean | void>
   onStop: () => void
   onUpload: (file: File) => Promise<PendingFile>
   onError?: (msg: string) => void
@@ -100,13 +101,18 @@ export function Composer(p: Props) {
     }
   }
 
-  function submit() {
+  async function submit() {
     if (!canSend) return
-    p.onSend(text, files)
+    const sentText = text
+    const sentFiles = files
     setText('')
     setFiles([])
     setSkillPanel(false)
     if (taRef.current) taRef.current.style.height = 'auto'
+    if ((await p.onSend(sentText, sentFiles)) === false) {
+      setText(sentText)
+      setFiles(sentFiles)
+    }
   }
 
   return (
