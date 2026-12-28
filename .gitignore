@@ -1,6 +1,6 @@
 node_modules/
 frontend/dist/
-backend/asthra.db
+backend/asthra.db*
 backend/uploads/
 __pycache__/
 *.pyc
