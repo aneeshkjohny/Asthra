@@ -416,7 +416,7 @@ async def chat(req: ChatRequest) -> Any:
             yield f"data: {json.dumps({'error': message, 'code': 'runtime_unavailable'})}\n\n"
 
     # Persist the user's turn immediately (cleaned of any /skill tokens).
-    if req.conversation_id:
+    if req.conversation_id and not req.regenerate:
         last_user = next((m for m in reversed(msgs) if m.get("role") == "user"), None)
         if last_user:
             messages.add(req.conversation_id, "user", last_user.get("content", ""),
@@ -435,6 +435,9 @@ def persist_assistant(req: PersistIn) -> Any:
     """Save the assistant reply after the stream finished (client-side accumulation)."""
     if not conversations.get(req.conversation_id):
         raise HTTPException(404, "Conversation not found")
+    if req.replace_last:
+        # Only now that the new reply exists is the old one removed.
+        messages.delete_last_assistant(req.conversation_id)
     return messages.add(
         req.conversation_id, "assistant", req.content,
         thinking=req.thinking or None,
