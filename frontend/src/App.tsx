@@ -56,6 +56,7 @@ export default function App() {
   const [model, setModel] = useState<string>('')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('asthra-theme') as 'light' | 'dark') || 'light')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(isNarrow)
+  const [progress, setProgress] = useState('') // what the server is doing before the reply starts
   const [streaming, setStreaming] = useState(false)
   const [stats, setStats] = useState<ChatChunk['stats'] | null>(null)
   const [showSettings, setShowSettings] = useState(false)
@@ -98,7 +99,7 @@ export default function App() {
   useEffect(() => {
     const el = wrapRef.current
     if (el && stickToBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'instant' })
-  }, [messages, streaming])
+  }, [messages, streaming, progress])
 
   async function loadModels() {
     try {
@@ -372,6 +373,7 @@ export default function App() {
     stickToBottom.current = true // sending a message jumps to the bottom
     setMessages(history)
     setStats(null)
+    setProgress('')
     setStreaming(true)
 
     let acc = ''
@@ -422,6 +424,10 @@ export default function App() {
           regenerate,
         },
         chunk => {
+          if (chunk.progress) {
+            setProgress(chunk.progress)
+            return
+          }
           if (chunk.error) {
             failed = true
             setToast(`Error: ${chunk.error}`)
@@ -472,6 +478,7 @@ export default function App() {
         keepOldReply() // nothing was saved, so the old answer stands
       }
     } finally {
+      setProgress('')
       setStreaming(false)
       abortRef.current = null
       // Replace the temporary streaming id with the persisted one (already reloaded above)
@@ -599,6 +606,16 @@ export default function App() {
                   onOpenArtifact={m.role === 'assistant' ? () => openArtifact(m) : undefined}
                 />
               ))}
+              {/* Where the reply will appear. Present but empty at first, so the text is announced. */}
+              {streaming && messages[messages.length - 1]?.id !== 'streaming' && (
+                <div className="msg assistant">
+                  <div className="avatar">A</div>
+                  <div className="body">
+                    <div className="role-label">Asthra</div>
+                    <div className="progress-line" role="status">{progress}</div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
