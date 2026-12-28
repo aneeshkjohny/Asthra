@@ -1,10 +1,12 @@
 """Conversation model: data access (CRUD). Controllers raise HTTP errors;
 this layer returns data or None and stays HTTP-agnostic."""
 import json
+import os
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from .. import config
 from .. import database as db
 from ..views.serializers import row_to_conversation
 
@@ -49,9 +51,24 @@ def update(conv_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def delete(conv_id: str) -> None:
+    used = _attachment_ids("WHERE conversation_id=?", (conv_id,))
     with db.transaction() as t:
         t.execute("DELETE FROM messages WHERE conversation_id=?", (conv_id,))
         t.execute("DELETE FROM conversations WHERE id=?", (conv_id,))
+    # Remove files that no other message still refers to.
+    for file_id in used - _attachment_ids():
+        path = os.path.join(config.UPLOAD_DIR, os.path.basename(file_id))
+        if os.path.isfile(path):
+            os.remove(path)
+
+
+def _attachment_ids(where: str = "", params: tuple = ()) -> set:
+    """Stored file names referred to by the matching messages."""
+    ids = set()
+    for row in db.get_all(f"SELECT attachments, images FROM messages {where}", params):
+        ids.update(a["id"] for a in json.loads(row["attachments"] or "[]") if a.get("id"))
+        ids.update(json.loads(row["images"] or "[]"))  # rows from before attachments existed
+    return ids
 
 
 def set_title_if_default(conv_id: str, title: str) -> None:
