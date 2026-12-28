@@ -24,6 +24,9 @@ HOST = os.environ.get("ASTHRA_HOST", "127.0.0.1")
 MAX_UPLOAD_MB = int(os.environ.get("ASTHRA_MAX_UPLOAD_MB", "100"))
 MAX_UPLOAD = MAX_UPLOAD_MB * 1024 * 1024
 
+# The `python` tool runs model-written code with your user account. Off unless you opt in.
+ENABLE_PYTHON_TOOL = os.environ.get("ASTHRA_ENABLE_PYTHON_TOOL") == "1"
+
 # Skills (Phase 3): instruction bundles. Each skill is a folder with instruction.md
 # or a single .md file under this directory (see skills/).
 SKILLS_DIR = os.environ.get("ASTHRA_SKILLS_DIR", os.path.join(PROJECT_ROOT, "skills"))

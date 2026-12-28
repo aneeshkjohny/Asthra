@@ -1,7 +1,7 @@
 """Local tools the model can call. Everything runs on this machine.
 
 - calculator : safe arithmetic (a small AST evaluator — no arbitrary code)
-- python     : run a Python snippet in an isolated subprocess (local, self-trusted)
+- python     : run a Python snippet. NOT a sandbox: it can read and write your files.\n               Disabled unless ASTHRA_ENABLE_PYTHON_TOOL=1.
 - now        : current local date & time
 """
 import ast
@@ -10,6 +10,8 @@ import json
 import operator
 import subprocess
 import sys
+
+from . import config
 
 TOOLS = [
     {
@@ -77,7 +79,7 @@ def safe_eval(expression: str):
 
 
 def run_python(code: str, timeout: int = 20) -> str:
-    """Run code in an isolated subprocess (no cwd / env / user site-packages)."""
+    """Run code in a subprocess. This is not a sandbox: it has your files, env and network."""
     try:
         p = subprocess.run([sys.executable, "-I", "-c", code],
                            capture_output=True, text=True, timeout=timeout, cwd=None)
@@ -113,6 +115,12 @@ def _parse_args(args, name: str):
     return {}
 
 
+def enabled_tools() -> list:
+    """The tool definitions offered to the model."""
+    return [t for t in TOOLS
+            if t["function"]["name"] != "python" or config.ENABLE_PYTHON_TOOL]
+
+
 def execute(name: str, args) -> str:
     """Run a tool by name; always returns a string the model can read back."""
     a = _parse_args(args, name)
@@ -120,6 +128,8 @@ def execute(name: str, args) -> str:
         if name == "calculator":
             return str(safe_eval(a.get("expression", "")))
         if name == "python":
+            if not config.ENABLE_PYTHON_TOOL:
+                return "error: the python tool is disabled on this server"
             return run_python(a.get("code", ""))
         if name == "now":
             return _now()

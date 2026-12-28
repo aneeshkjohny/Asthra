@@ -35,7 +35,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 - **Thinking mode** — collapsible "thought process" blocks for reasoning models (qwen3.8, gemma4)
 - **Vision** — attach images (drag files into the upload button) for vision-capable models
 - **Documents & PDFs** — attach text/code files, and scanned PDFs (auto-OCR'd with a local model)
-- **Tools** — let the model call local, sandboxed tools (calculator, Python, clock) and see the results
+- **Tools** — the model can call a calculator and a clock. A Python tool exists but is off by default because it is not sandboxed (`ASTHRA_ENABLE_PYTHON_TOOL=1`)
 - **Skills** — reusable instruction bundles: pin them to a chat, or invoke any time with `/name`
 - **Artifacts** — generated HTML/SVG pages render in a live, interactive side pane
 - **Search & export** — find any message across all chats; download a conversation as Markdown or HTML
@@ -118,7 +118,7 @@ backend/
     models/            # data access + migrations (conversations, projects, skills, …)
     controllers/       # routers (chat, conversations, projects, skills, uploads)
     views/             # serializers + export (md / html)
-    tools.py           # local, sandboxed tool functions
+    tools.py           # local tool functions (calculator, clock, optional Python)
     ingest.py          # text / PDF / OCR extraction
 frontend/
   src/
