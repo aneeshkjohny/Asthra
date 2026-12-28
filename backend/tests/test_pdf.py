@@ -29,7 +29,10 @@ def test_scanned_pdf_is_rendered(client, ollama):
     assert len(sent["images"]) == 1  # OCR returned nothing, so the page image is attached
 
 
-@pytest.mark.parametrize("data", [b"%PDF-1.4 garbage", _pdf(password="x")], ids=["corrupt", "password"])
+PROTECTED = _pdf(password="x")  # noqa: S106 - a throwaway password for a test file
+
+
+@pytest.mark.parametrize("data", [b"%PDF-1.4 garbage", PROTECTED], ids=["corrupt", "password"])
 def test_unreadable_pdf_does_not_break_the_chat(client, ollama, data):
     reply = _send(client, data)
     assert reply.status_code == 200

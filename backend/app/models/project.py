@@ -78,7 +78,8 @@ def update(project_id: str, body: dict[str, Any]) -> dict[str, Any] | None:
         fields.append("updated_at=?")
         values.append(datetime.utcnow().isoformat())
         values.append(project_id)
-        db.execute(f"UPDATE projects SET {', '.join(fields)} WHERE id=?", values)
+        db.execute(f"UPDATE projects SET {', '.join(fields)} WHERE id=?",  # noqa: S608 - fixed column names
+                   values)
     return get(project_id)
 
 

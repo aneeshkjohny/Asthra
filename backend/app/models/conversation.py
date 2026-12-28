@@ -46,7 +46,8 @@ def update(conv_id: str, body: dict[str, Any]) -> dict[str, Any]:
             values.append(json.dumps(body[key]) if key in ("settings", "skills") else body[key])
     values.append(conv_id)
     if fields:
-        db.execute(f"UPDATE conversations SET {', '.join(fields)} WHERE id=?", values)
+        db.execute(f"UPDATE conversations SET {', '.join(fields)} WHERE id=?",  # noqa: S608 - fixed column names
+                   values)
     return get(conv_id)
 
 
@@ -65,7 +66,8 @@ def delete(conv_id: str) -> None:
 def _attachment_ids(where: str = "", params: tuple = ()) -> set:
     """Stored file names referred to by the matching messages."""
     ids = set()
-    for row in db.get_all(f"SELECT attachments, images FROM messages {where}", params):
+    query = f"SELECT attachments, images FROM messages {where}"  # noqa: S608 - callers pass fixed text
+    for row in db.get_all(query, params):
         ids.update(a["id"] for a in json.loads(row["attachments"] or "[]") if a.get("id"))
         ids.update(json.loads(row["images"] or "[]"))  # rows from before attachments existed
     return ids

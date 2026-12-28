@@ -96,7 +96,7 @@ def safe_eval(expression: str):
 def run_python(code: str, timeout: int = 20) -> str:
     """Run code in a subprocess. This is not a sandbox: it has your files, env and network."""
     try:
-        p = subprocess.run([sys.executable, "-I", "-c", code],
+        p = subprocess.run([sys.executable, "-I", "-c", code],  # noqa: S603 - opt-in python tool, see docstring
                            capture_output=True, text=True, timeout=timeout, cwd=None)
     except subprocess.TimeoutExpired:
         return f"(timed out after {timeout}s)"

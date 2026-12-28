@@ -40,7 +40,7 @@ def test_no_cors_headers(client):
 
 def test_refuses_non_loopback_bind(client, monkeypatch, no_real_server):
     from app import config, main
-    monkeypatch.setattr(config, "HOST", "0.0.0.0")
+    monkeypatch.setattr(config, "HOST", "0.0.0.0")  # noqa: S104 - the test checks that this is refused
     with pytest.raises(SystemExit):
         main.run()
     assert no_real_server == []
