@@ -1,4 +1,5 @@
 """Model layer (infrastructure): SQLite connection, schema, and migrations."""
+import os
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -100,22 +101,56 @@ CREATE INDEX IF NOT EXISTS idx_project_files ON project_files(project_id);
 """
 
 
-def _migrate(c: sqlite3.Connection) -> None:
-    """Idempotent, forward-only migrations for existing databases."""
-    cols = [r["name"] for r in c.execute("PRAGMA table_info(messages)").fetchall()]
-    if "attachments" not in cols:
-        c.execute("ALTER TABLE messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'")
-    if "tools" not in cols:
-        c.execute("ALTER TABLE messages ADD COLUMN tools TEXT NOT NULL DEFAULT '[]'")
-    cconv = [r["name"] for r in c.execute("PRAGMA table_info(conversations)").fetchall()]
-    if "skills" not in cconv:
-        c.execute("ALTER TABLE conversations ADD COLUMN skills TEXT NOT NULL DEFAULT '[]'")
-    if "project_id" not in cconv:
-        c.execute("ALTER TABLE conversations ADD COLUMN project_id TEXT")
+def _columns(c: sqlite3.Connection, table: str) -> list:
+    return [r["name"] for r in c.execute(f"PRAGMA table_info({table})").fetchall()]
+
+
+def _m001_add_columns(c: sqlite3.Connection) -> None:
+    """Columns added after the first release (safe on databases that already have them)."""
+    wanted = [
+        ("messages", "attachments", "TEXT NOT NULL DEFAULT '[]'"),
+        ("messages", "tools", "TEXT NOT NULL DEFAULT '[]'"),
+        ("conversations", "skills", "TEXT NOT NULL DEFAULT '[]'"),
+        ("conversations", "project_id", "TEXT"),
+    ]
+    for table, column, ddl in wanted:
+        if column not in _columns(c, table):
+            c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
+
+def _m002_remove_orphans(c: sqlite3.Connection) -> None:
+    """Rows left behind while foreign keys were off. They are not visible in the app."""
+    c.execute("DELETE FROM messages WHERE conversation_id NOT IN (SELECT id FROM conversations)")
+    c.execute("DELETE FROM project_files WHERE project_id NOT IN (SELECT id FROM projects)")
+
+
+# Append only. Never edit or reorder a migration that has been released.
+MIGRATIONS = [_m001_add_columns, _m002_remove_orphans]
+
+
+def _backup(version: int) -> None:
+    source = sqlite3.connect(config.DB_PATH)
+    target = sqlite3.connect(f"{config.DB_PATH}.bak-v{version}")
+    try:
+        source.backup(target)
+    finally:
+        source.close()
+        target.close()
 
 
 def init_db() -> None:
-    with _lock, connect() as c:
-        c.execute("PRAGMA journal_mode = WAL")  # readers no longer block the writer
-        c.executescript(SCHEMA)
-        _migrate(c)
+    """Create missing tables, then run pending migrations, each in its own transaction."""
+    with _lock:
+        existed = os.path.exists(config.DB_PATH)
+        with connect() as c:
+            version = c.execute("PRAGMA user_version").fetchone()[0]
+        if existed and version < len(MIGRATIONS):
+            _backup(version)
+        with connect() as c:
+            c.execute("PRAGMA journal_mode = WAL")  # readers no longer block the writer
+            c.executescript(SCHEMA)
+        for number, migration in enumerate(MIGRATIONS[version:], start=version + 1):
+            with connect() as c:
+                c.execute("BEGIN IMMEDIATE")
+                migration(c)
+                c.execute(f"PRAGMA user_version = {number}")
