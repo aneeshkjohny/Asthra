@@ -4,10 +4,10 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, config, datalock, logging_setup, ollama_version
+from . import __version__, config, datalock, logging_setup, ollama_version, readiness
 from . import database as db
 from .controllers import chat, conversations, projects, skills, uploads
 from .security import LOOPBACK_HOSTS, LocalOnlyGuard
@@ -39,6 +39,11 @@ def create_app() -> FastAPI:
     async def health() -> dict:
         return {"status": "ok", "frontend_built": os.path.isdir(config.DIST_DIR),
                 "ollama": await ollama_version.status()}
+
+    @app.get("/api/ready")
+    def ready() -> JSONResponse:
+        checks = readiness.check()
+        return JSONResponse({"checks": checks}, 200 if all(checks.values()) else 503)
 
     # Frontend (production build), if present
     if os.path.isdir(config.DIST_DIR):

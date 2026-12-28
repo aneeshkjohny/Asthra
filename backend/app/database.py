@@ -9,6 +9,7 @@ from typing import Any
 from . import config
 
 _lock = threading.Lock()
+Error = sqlite3.Error  # for callers that only need to know the database failed
 
 
 def lock() -> threading.Lock:

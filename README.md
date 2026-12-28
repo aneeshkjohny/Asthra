@@ -176,6 +176,7 @@ If something goes wrong:
 - `POST /api/projects/{id}/files` · `GET /api/projects/{id}/files` · `DELETE …/files/{fid}` — shared project documents
 - `GET|POST|PUT|DELETE /api/skills[/{name}]` — skill management
 - `GET /api/health` — is the server up, and is Ollama recent enough
+- `GET /api/ready` — can it answer a chat: database, Ollama, a model, a writable data folder (503 if not)
 
 ## 📁 Project layout
 
