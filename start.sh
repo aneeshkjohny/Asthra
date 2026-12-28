@@ -380,6 +380,45 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Waits for the server to answer, then says what, if anything, stops it answering a chat.
+report_readiness() {
+  tries=0
+  while kill -0 "$BACKEND_PID" 2>/dev/null && [ "$tries" -lt 60 ]; do
+    if missing=$("$VENV_PY" - "$PORT" <<'PY'
+import json, sys, urllib.error, urllib.request
+
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
+try:
+    try:
+        body = opener.open(f"http://127.0.0.1:{sys.argv[1]}/api/ready", timeout=10).read()
+    except urllib.error.HTTPError as e:  # 503: running, and the body says why it is not ready
+        body = e.read()
+    print(" ".join(name for name, passed in json.loads(body)["checks"].items() if not passed))
+except (OSError, ValueError, KeyError):
+    sys.exit(1)  # not answering yet
+PY
+    ); then
+      if [ -z "$missing" ]; then
+        ok "Asthra is ready"
+        return
+      fi
+      warn "Asthra is running, but cannot answer yet:"
+      for check in $missing; do
+        case "$check" in
+          ollama) info "Ollama is not answering. Start it with: ollama serve" ;;
+          model) info "There is no model to chat with. Get one with: ollama pull llama3.2:3b" ;;
+          database) info "The database cannot be read. See 'Backup and recovery' in README.md" ;;
+          data_folder) info "The data folder cannot be written to" ;;
+          *) info "$check" ;;
+        esac
+      done
+      return
+    fi
+    tries=$((tries + 1))
+    sleep 0.5
+  done
+}
+
 if [ "$DEV" = 1 ]; then
   step "Launching (dev mode)"
   info "Backend  →  http://localhost:$PORT"
@@ -387,12 +426,16 @@ if [ "$DEV" = 1 ]; then
   info "Open the frontend URL above.  Ctrl-C to stop both."
   "$VENV_PY" backend/main.py &
   BACKEND_PID=$!
+  report_readiness
   # Vite itself rather than through npm, so that stopping this process stops it.
   (cd frontend && exec node_modules/.bin/vite) &
   FRONT_PID=$!
   wait
 else
   step "Launching"
+  "$VENV_PY" backend/main.py &
+  BACKEND_PID=$!
+  report_readiness
   info "Open http://localhost:$PORT in your browser.  Ctrl-C to stop."
-  exec "$VENV_PY" backend/main.py
+  wait "$BACKEND_PID"
 fi

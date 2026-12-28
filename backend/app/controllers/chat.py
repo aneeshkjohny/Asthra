@@ -30,6 +30,11 @@ def _is_cloud_model(name: str, info: dict[str, Any]) -> bool:
                 or tag == "cloud" or tag.endswith("-cloud"))
 
 
+def usable_models(models: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ollama's model list without the cloud models, unless those are switched on."""
+    return [m for m in models if config.ALLOW_CLOUD_MODELS or not _is_cloud_model(m["name"], m)]
+
+
 @router.get("/api/models")
 async def list_models() -> Any:
     async with httpx.AsyncClient(timeout=10) as client:
@@ -40,9 +45,7 @@ async def list_models() -> Any:
             raise HTTPException(502, f"Ollama unreachable at {config.OLLAMA_URL}: {e}") from e
     data = r.json()
     models = []
-    for m in data.get("models", []):
-        if not config.ALLOW_CLOUD_MODELS and _is_cloud_model(m["name"], m):
-            continue
+    for m in usable_models(data.get("models", [])):
         d = m.get("details", {})
         models.append({
             "name": m["name"],
