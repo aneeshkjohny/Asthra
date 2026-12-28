@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Python-3.8+-3776ab?logo=python&style=flat-square" alt="Python 3.8+" />
+  <img src="https://img.shields.io/badge/Python-3.11+-3776ab?logo=python&style=flat-square" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/Node-18+-339933?logo=node.js&style=flat-square" alt="Node 18+" />
   <img src="https://img.shields.io/badge/storage-SQLite-003b57?style=flat-square" alt="SQLite storage" />
 </p>
@@ -49,7 +49,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 
 **Prerequisites**
 
-- Python 3.8+ with `pip`
+- Python 3.11+ with `pip`
 - Node.js 18+ (only needed to build the frontend)
 - Ollama — not required yet; `./start.sh` can install it and pull a model for you.
 
