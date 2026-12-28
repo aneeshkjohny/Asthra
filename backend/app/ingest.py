@@ -4,7 +4,7 @@ Dispatches by file extension / attachment kind:
   - PDF      -> pypdf (page text)
   - .docx    -> python-docx (paragraphs + tables)
   - .xlsx    -> openpyxl (sheet rows)
-  - text/code/data -> read as UTF-8 text (best-effort)
+  - text/code/data -> read as UTF-8 or UTF-16 text (best-effort)
 
 Everything is best-effort and bounded: extraction never throws out of this module
 and the returned text is capped so one huge file can't blow the model's context.
@@ -18,6 +18,17 @@ MAX_CHARS = int(os.environ.get("ASTHRA_MAX_EXTRACT_CHARS", "20000"))
 # Max pages to render for a scanned PDF (override with ASTHRA_MAX_OCR_PAGES).
 MAX_PDF_PAGES = int(os.environ.get("ASTHRA_MAX_OCR_PAGES", "6"))
 _THIN_TEXT_CHARS = 40
+
+# Binary formats we cannot read yet. Refused at upload so the model never gets noise.
+UNSUPPORTED_EXTS = {".doc", ".xls", ".ppt", ".pptx", ".odt", ".ods", ".parquet"}
+
+
+def unsupported_reason(filename: str) -> str:
+    ext = os.path.splitext(filename or "")[1].lower()
+    if ext not in UNSUPPORTED_EXTS:
+        return ""
+    return f"{ext} files are not supported yet. Save it as PDF, .docx, .xlsx or .csv and attach that."
+
 
 _TEXT_EXTS = {
     ".txt", ".md", ".markdown", ".log", ".text", ".rst",
@@ -53,8 +64,14 @@ def extract_text(path: str, name: str = "", kind: str = "") -> str:
 
 
 def _read_text(path: str) -> str:
-    with open(path, "r", encoding="utf-8", errors="replace") as f:
-        return f.read()
+    with open(path, "rb") as f:
+        # Windows tools often save text as UTF-16, which is full of zero bytes.
+        utf16 = f.read(2) in (b"\xff\xfe", b"\xfe\xff")  # byte-order mark
+    with open(path, "r", encoding="utf-16" if utf16 else "utf-8", errors="replace") as f:
+        text = f.read()
+    if "\x00" in text[:8192]:  # real text has no NUL characters
+        raise ValueError("this is a binary file")
+    return text
 
 
 def _pdf(path: str) -> str:
