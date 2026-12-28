@@ -95,7 +95,7 @@ Both halves install exact, checksummed versions.
 
   Add `--upgrade` to also move the indirect dependencies to newer releases.
 
-- **Frontend:** `frontend/package-lock.json` is the lock, installed with `npm ci`. Change a version with `npm install <package>@<version>` in `frontend/` and commit both files.
+- **Frontend:** `frontend/package-lock.json` is the lock, installed with `npm ci`. Change a version with `npm install <package>@<version>` in `frontend/` and commit both files. For `vitest`, npm 10 stops with `Cannot read properties of null`; use `npx npm@11 install ...` for that one.
 
 ### Checks
 
@@ -105,6 +105,11 @@ cd backend
 python -m pytest -q   # tests
 ruff check .          # lint
 mypy app              # types (settings: ../mypy.ini)
+
+cd ../frontend
+npm ci
+npm test              # type check of the tests, then the tests (needs Node 20 or newer)
+npm run build         # type check and build
 ```
 
 ## ⚙️ Configuration
