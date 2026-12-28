@@ -185,10 +185,10 @@ if python3 -c "import fastapi, uvicorn, httpx" 2>/dev/null; then
   ok "backend dependencies present"
 else
   info "Installing backend dependencies…"
-  if python3 -m pip install -r backend/requirements.txt; then
+  if python3 -m pip install --require-hashes -r backend/requirements.lock; then
     ok "backend dependencies installed"
   else
-    err "Could not install backend dependencies (see backend/requirements.txt)."
+    err "Could not install backend dependencies (see backend/requirements.lock)."
     exit 1
   fi
 fi
@@ -198,7 +198,7 @@ step "2/5  Frontend (Node.js)"
 if command -v node >/dev/null 2>&1; then
   if [ ! -d frontend/node_modules ]; then
     info "Installing npm dependencies…"
-    (cd frontend && npm install --no-audit --no-fund)
+    (cd frontend && npm ci --no-audit --no-fund)
   fi
   ok "node $(node --version 2>/dev/null) present"
 else

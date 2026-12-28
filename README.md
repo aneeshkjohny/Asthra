@@ -83,6 +83,20 @@ Then open **http://localhost:8787** in your browser.
 
 `./start.sh --dev` runs the backend on `:8787` plus the Vite dev server with HMR on `:5173`.
 
+### Updating dependencies
+
+Both halves install exact, checksummed versions.
+
+- **Python:** `backend/requirements.txt` lists the direct dependencies. `backend/requirements.lock` is generated from it, with hashes, and is what `start.sh` installs. Don't edit the lock by hand: change a version in `requirements.txt`, then regenerate it with [uv](https://docs.astral.sh/uv/):
+
+  ```bash
+  uv pip compile backend/requirements.txt --generate-hashes --universal --python-version 3.11 -o backend/requirements.lock
+  ```
+
+  Add `--upgrade` to also move the indirect dependencies to newer releases.
+
+- **Frontend:** `frontend/package-lock.json` is the lock, installed with `npm ci`. Change a version with `npm install <package>@<version>` in `frontend/` and commit both files.
+
 ## ⚙️ Configuration
 
 | Env var | Default | Purpose |
@@ -133,5 +147,5 @@ start.sh               # interactive first-run setup + one-command launcher
 
 - **Chat data never leaves your machine** — it lives in a local SQLite file.
 - Inference is 100% local through Ollama; there are no API keys or telemetry.
-- The only network use is the one-time `npm install` / `pip install` for open-source libraries.
+- The only network use is the one-time `npm ci` / `pip install` for open-source libraries.
 - The server only listens on `127.0.0.1` and rejects requests from other websites.
