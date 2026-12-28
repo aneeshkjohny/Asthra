@@ -86,6 +86,7 @@ export function SkillsManager({ skills, onChanged, onError }: Props) {
         <div className="field">
           <label>Skill name</label>
           <input
+            type="text"
             value={form.name}
             disabled={!isNew}
             onChange={e => setForm({ ...form, name: sanitizeName(e.target.value) })}
@@ -99,6 +100,7 @@ export function SkillsManager({ skills, onChanged, onError }: Props) {
         <div className="field">
           <label>Description</label>
           <input
+            type="text"
             value={form.description}
             onChange={e => setForm({ ...form, description: e.target.value })}
             placeholder="What does this skill do? (shown in the / picker and list)"
