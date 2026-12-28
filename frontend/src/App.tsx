@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Conversation, type Message, type Model, type Settings, type ChatChunk, type Skill, type ToolCall, type SearchResult, type Project } from './api'
 import { Sidebar } from './components/Sidebar'
 import { Message as MessageView } from './components/Message'
@@ -14,6 +14,16 @@ const SUGGESTIONS = [
   { icon: '⌘', text: 'Help me write and debug some code' },
   { icon: '⇄', text: 'Summarize or rewrite a piece of text' },
 ]
+
+/** What the model did not get to read. Stays until dismissed or the next message. */
+function ReplyWarnings({ items, onDismiss }: { items: string[]; onDismiss: () => void }) {
+  return (
+    <div className="reply-warnings" role="alert">
+      <ul>{items.map(item => <li key={item}>{item}</li>)}</ul>
+      <button onClick={onDismiss} title="Dismiss" aria-label="Dismiss warnings">✕</button>
+    </div>
+  )
+}
 
 function ExportMenu({ convId, title }: { convId: string; title: string }) {
   const [open, setOpen] = useState(false)
@@ -57,6 +67,7 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('asthra-theme') as 'light' | 'dark') || 'light')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(isNarrow)
   const [progress, setProgress] = useState('') // what the server is doing before the reply starts
+  const [warnings, setWarnings] = useState<{ chat: string; items: string[] } | null>(null)
   const [streaming, setStreaming] = useState(false)
   const [stats, setStats] = useState<ChatChunk['stats'] | null>(null)
   const [showSettings, setShowSettings] = useState(false)
@@ -374,6 +385,7 @@ export default function App() {
     setMessages(history)
     setStats(null)
     setProgress('')
+    setWarnings(null)
     setStreaming(true)
 
     let acc = ''
@@ -426,6 +438,11 @@ export default function App() {
         chunk => {
           if (chunk.progress) {
             setProgress(chunk.progress)
+            return
+          }
+          if (chunk.warning) {
+            const item = chunk.warning
+            setWarnings(w => ({ chat: convId!, items: [...(w?.chat === convId ? w.items : []), item] }))
             return
           }
           if (chunk.error) {
@@ -505,6 +522,12 @@ export default function App() {
       </div>
     )
   }
+
+  // Shown above the reply they are about, or after the question while there is none.
+  const warningsAt = messages[messages.length - 1]?.role === 'assistant' ? messages.length - 1 : messages.length
+  const warningsBox = warnings && warnings.chat === activeId
+    ? <ReplyWarnings items={warnings.items} onDismiss={() => setWarnings(null)} />
+    : null
 
   return (
     <div className="app">
@@ -607,8 +630,9 @@ export default function App() {
           ) : (
             <div className="messages">
               {messages.map((m, i) => (
+                <Fragment key={m.id}>
+                {i === warningsAt && warningsBox}
                 <MessageView
-                  key={m.id}
                   msg={m}
                   streaming={streaming && i === messages.length - 1 && m.role === 'assistant'}
                   stats={i === messages.length - 1 && m.role === 'assistant' ? stats : null}
@@ -617,7 +641,9 @@ export default function App() {
                   hasArtifact={m.role === 'assistant' && !streaming ? !!extractArtifact(m.content) : false}
                   onOpenArtifact={m.role === 'assistant' ? () => openArtifact(m) : undefined}
                 />
+                </Fragment>
               ))}
+              {warningsAt === messages.length && warningsBox}
               {/* Where the reply will appear. Present but empty at first, so the text is announced. */}
               {streaming && messages[messages.length - 1]?.id !== 'streaming' && (
                 <div className="msg assistant">

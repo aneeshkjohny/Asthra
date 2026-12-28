@@ -42,6 +42,10 @@ _TEXT_EXTS = {
 }
 
 
+def truncation_mark() -> str:
+    return f"[... truncated at {MAX_CHARS} chars ...]"
+
+
 def extract_text(path: str, name: str = "", kind: str = "") -> str:
     """Return best-effort extracted text for a file at `path`, capped to MAX_CHARS."""
     ext = os.path.splitext(name or path)[1].lower()
@@ -61,7 +65,7 @@ def extract_text(path: str, name: str = "", kind: str = "") -> str:
 
     text = (text or "").strip()
     if len(text) > MAX_CHARS:
-        text = text[:MAX_CHARS] + f"\n\n[... truncated at {MAX_CHARS} chars ...]"
+        text = text[:MAX_CHARS] + "\n\n" + truncation_mark()
     return text
 
 

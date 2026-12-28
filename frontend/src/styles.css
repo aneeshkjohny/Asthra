@@ -255,6 +255,14 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .msg.user .body { color: var(--text); }
 .msg .role-label { font-size: 12.5px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; letter-spacing: 0.01em; }
 .progress-line { min-height: 22px; font-size: 13.5px; color: var(--text-muted); }
+.reply-warnings {
+  display: flex; align-items: flex-start; gap: 8px; margin: -10px 0 -10px 44px; padding: 7px 7px 7px 13px;
+  border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 9px;
+  background: var(--surface-2); font-size: 13px; color: var(--text);
+}
+.reply-warnings ul { flex: 1; min-width: 0; margin: 0; padding: 3px 0; list-style: none; overflow-wrap: anywhere; }
+.reply-warnings button { flex-shrink: 0; width: 26px; height: 26px; border: none; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.reply-warnings button:hover { background: var(--surface); color: var(--text); }
 
 /* User content */
 .user-content {
