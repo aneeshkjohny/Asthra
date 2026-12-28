@@ -117,25 +117,26 @@ def _xlsx(path: str) -> str:
 # Some PDFs have no selectable text (each page is a picture). We detect those
 # and render the pages to images so the vision model can read them directly.
 
-def pdf_text_is_thin(path: str, min_chars: int = _THIN_TEXT_CHARS) -> bool:
-    """True if the PDF has little or no selectable text (i.e. scanned/image pages)."""
+def pdf_page_texts(path: str) -> List[str]:
+    """Selectable text of every page ("" where a page has none or cannot be parsed)."""
     from pypdf import PdfReader
-    reader = PdfReader(path)
-    total = 0
-    for page in reader.pages:
+    out: List[str] = []
+    for page in PdfReader(path).pages:
         try:
-            t = page.extract_text() or ""
+            out.append(page.extract_text() or "")
         except Exception:
-            t = ""
-        total += len("".join(t.split()))
-        if total >= min_chars:
-            return False
-    return total < min_chars
+            out.append("")
+    return out
 
 
-def render_pdf_pages_b64(path: str, max_pages: int = MAX_PDF_PAGES,
-                         jpg_quality: int = 82, max_side: int = 1400) -> List[str]:
-    """Render up to `max_pages` PDF pages to JPEG base64 strings (for the vision model)."""
+def is_thin(text: str) -> bool:
+    """True when a page has so little text that it is probably a picture."""
+    return len("".join(text.split())) < _THIN_TEXT_CHARS
+
+
+def render_pdf_pages_b64(path: str, pages: List[int], jpg_quality: int = 82,
+                         max_side: int = 1400) -> List[str]:
+    """Render the given page numbers (0-based) to JPEG base64 strings (for the vision model)."""
     import base64
     import io
 
@@ -144,7 +145,7 @@ def render_pdf_pages_b64(path: str, max_pages: int = MAX_PDF_PAGES,
     out: List[str] = []
     doc = pdfium.PdfDocument(path)  # note: PDFium is not thread-safe
     try:
-        for i in range(min(len(doc), max_pages)):
+        for i in pages:
             page = doc[i]
             width, height = page.get_size()
             scale = min(max(max_side / max(width, height, 1), 1.0), 2.6)
