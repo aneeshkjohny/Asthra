@@ -1,6 +1,10 @@
 // Asthra API client — all calls go to the local FastAPI backend,
 // which proxies to Ollama on localhost. No external services.
 
+export interface Health {
+  ollama?: { version: string | null; outdated: boolean; minimum: string }
+}
+
 export interface Model {
   name: string
   size: number
@@ -149,6 +153,10 @@ async function ok(res: Response): Promise<void> {
 }
 
 export const api = {
+  health(): Promise<Health> {
+    return fetch(`${BASE}/api/health`).then(r => json<Health>(r))
+  },
+
   models(): Promise<Model[]> {
     return fetch(`${BASE}/api/models`).then(r => json<Model[]>(r))
   },

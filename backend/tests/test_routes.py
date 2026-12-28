@@ -1,5 +1,6 @@
 def test_health_is_json_when_the_ui_is_built(client):
-    assert client.get("/api/health").json() == {"status": "ok", "frontend_built": True}
+    health = client.get("/api/health").json()
+    assert (health["status"], health["frontend_built"]) == ("ok", True)
 
 
 def test_unknown_api_path_is_404_json(client):

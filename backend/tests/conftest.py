@@ -17,6 +17,7 @@ class FakeOllama:
         self.requests = []  # JSON bodies POSTed to /api/chat
         self.models = [{"name": "m1", "details": {}, "capabilities": ["completion", "tools"]}]
         self.chat_status = 200
+        self.version = "0.40.0"  # None: Ollama does not say
         # Each item is one NDJSON line. A callable(body) -> list is also allowed.
         self.chat_lines = [{"message": {"content": "hello"}}, {"done": True, "done_reason": "stop"}]
         self.ocr_text = ""
@@ -36,7 +37,11 @@ def _handler(fake):
             self.wfile.write(body)
 
         def do_GET(self):
-            self._send(200, json.dumps({"models": fake.models}).encode())
+            if self.path == "/api/version":
+                body = {"version": fake.version} if fake.version else {}
+            else:
+                body = {"models": fake.models}
+            self._send(200, json.dumps(body).encode())
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
