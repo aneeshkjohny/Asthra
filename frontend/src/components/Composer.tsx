@@ -7,6 +7,8 @@ export interface PendingFile extends Attachment {
 }
 
 interface Props {
+  /** Identifies the chat the input belongs to; each keeps its own draft. */
+  draftKey: string
   disabled: boolean
   streaming: boolean
   think: boolean
@@ -40,6 +42,19 @@ export function Composer(p: Props) {
   const skills = p.skills ?? []
   const pinned = p.pinned ?? []
 
+  // Each chat keeps its own unsent text and files.
+  const drafts = useRef(new Map<string, { text: string; files: PendingFile[] }>())
+  const shownKey = useRef(p.draftKey)
+  useEffect(() => {
+    if (shownKey.current === p.draftKey) return
+    // Files still uploading are dropped: their result could land in the wrong chat.
+    drafts.current.set(shownKey.current, { text, files: files.filter(f => !f.uploading) })
+    const next = drafts.current.get(p.draftKey)
+    setText(next?.text ?? '')
+    setFiles(next?.files ?? [])
+    shownKey.current = p.draftKey
+  }, [p.draftKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Auto-resize textarea
   useEffect(() => {
     const ta = taRef.current
@@ -72,7 +87,9 @@ export function Composer(p: Props) {
 
   async function addFiles(list: FileList | File[] | null) {
     if (!list) return
+    const chat = shownKey.current
     for (const f of Array.from(list)) {
+      if (shownKey.current !== chat) break // the rest belongs to the chat that was left
       const placeholder: PendingFile = { name: f.name, kind: 'file', size: f.size, uploading: true }
       setFiles(fs => [...fs, placeholder])
       try {
