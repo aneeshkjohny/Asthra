@@ -4,6 +4,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 
 from ..models import skills
+from ..schemas import SkillIn
 
 router = APIRouter()
 
@@ -22,24 +23,24 @@ def get_skill(name: str) -> Any:
 
 
 @router.post("/api/skills")
-def create_skill(body: dict) -> Any:
+def create_skill(body: SkillIn) -> Any:
     try:
         return skills.save_skill(
-            name=body.get("name", ""),
-            description=body.get("description", ""),
-            content=body.get("content", ""),
+            name=body.name,
+            description=body.description,
+            content=body.content,
         )
     except ValueError as e:
         raise HTTPException(400, str(e))
 
 
 @router.put("/api/skills/{name}")
-def update_skill(name: str, body: dict) -> Any:
+def update_skill(name: str, body: SkillIn) -> Any:
     try:
         return skills.save_skill(
             name=name,
-            description=body.get("description", ""),
-            content=body.get("content", ""),
+            description=body.description,
+            content=body.content,
         )
     except ValueError as e:
         raise HTTPException(400, str(e))

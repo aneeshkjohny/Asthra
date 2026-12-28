@@ -13,7 +13,7 @@ from .. import config
 from .. import ingest
 from ..models import conversation as conversations
 from ..models import message as messages
-from ..schemas import ChatRequest
+from ..schemas import ChatRequest, PersistIn
 
 router = APIRouter()
 
@@ -214,7 +214,7 @@ def _apply_context(req: ChatRequest) -> Tuple[str, List[Dict[str, Any]]]:
         if n not in names:
             names.append(n)
 
-    msgs = [dict(m) for m in req.messages]
+    msgs = [m.model_dump(exclude_none=True) for m in req.messages]
     for i in range(len(msgs) - 1, -1, -1):
         if msgs[i].get("role") == "user":
             text = msgs[i].get("content") or ""
@@ -396,6 +396,8 @@ async def _generate(req: ChatRequest, base_body: Dict[str, Any]):
 async def chat(req: ChatRequest) -> Any:
     if not config.ALLOW_CLOUD_MODELS and _is_cloud_model(req.model, {}):
         raise HTTPException(400, "Cloud models are disabled on this server")
+    if req.conversation_id and not conversations.get(req.conversation_id):
+        raise HTTPException(404, "Conversation not found")
     system, msgs = _apply_context(req)
     base_body = await _ollama_body(req, system, msgs)
     if req.tools:
@@ -429,15 +431,12 @@ async def chat(req: ChatRequest) -> Any:
 
 
 @router.post("/api/chat/persist")
-def persist_assistant(req: Dict[str, Any]) -> Any:
+def persist_assistant(req: PersistIn) -> Any:
     """Save the assistant reply after the stream finished (client-side accumulation)."""
-    conv_id = req.get("conversation_id")
-    if not conv_id:
-        raise HTTPException(400, "conversation_id required")
-    if not conversations.get(conv_id):
+    if not conversations.get(req.conversation_id):
         raise HTTPException(404, "Conversation not found")
     return messages.add(
-        conv_id, "assistant", req.get("content", ""),
-        thinking=req.get("thinking") or None,
-        tools=req.get("tools") or None,
+        req.conversation_id, "assistant", req.content,
+        thinking=req.thinking or None,
+        tools=req.tools or None,
     )
