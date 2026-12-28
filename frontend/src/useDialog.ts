@@ -17,9 +17,9 @@ export function useDialog<T extends HTMLElement>() {
       if (e.key !== 'Tab' || !dialog) return
       const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE))
         .filter(el => !el.hasAttribute('disabled') && el.offsetParent !== null)
-      if (items.length === 0) return
       const first = items[0]
       const last = items[items.length - 1]
+      if (!first || !last) return
       const current = document.activeElement
       // Switching views removes the focused button and drops focus on the page behind.
       const lost = !dialog.contains(current)

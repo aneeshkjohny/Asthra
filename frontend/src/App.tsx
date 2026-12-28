@@ -136,8 +136,8 @@ export default function App() {
         setConversations(convs)
         try { setProjects(await api.projects()) } catch { setProjects([]) } // optional (older backend)
         try { setSkills(await api.skills()) } catch { /* skills are optional */ }
-        if (convs.length) {
-          const first = convs[0]
+        const first = convs[0]
+        if (first) {
           setActiveId(first.id)
           setMessages(first.messages ?? (await api.conversation(first.id)).messages ?? [])
           setSettings(first.settings ?? {})
@@ -363,7 +363,10 @@ export default function App() {
       // Not all of them were saved, or another chat is on screen: leave things as they are.
       if (prev[0]?.conversation_id !== chat || prev.filter(m => m.role === 'user').length !== saved.length) return prev
       let n = 0
-      return prev.map(m => (m.role === 'user' ? { ...m, id: saved[n++].id } : m))
+      return prev.map(m => {
+        const match = m.role === 'user' ? saved[n++] : undefined
+        return match ? { ...m, id: match.id } : m
+      })
     })
   }
 
