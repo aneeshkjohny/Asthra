@@ -1,6 +1,7 @@
 """Controller: model listing, streaming chat (proxy to Ollama), and
 persistence of the assistant's turn."""
 import json
+import logging
 import os
 import re
 from typing import Any, Dict, List, Tuple
@@ -17,6 +18,7 @@ from ..models import message as messages
 from ..schemas import ChatRequest, PersistIn
 
 router = APIRouter()
+log = logging.getLogger("uvicorn.error")
 
 # Dedicated OCR model (fully local, via Ollama). Override with ASTHRA_OCR_MODEL.
 OCR_MODEL = os.environ.get(
@@ -401,14 +403,22 @@ async def chat(req: ChatRequest) -> Any:
     if req.conversation_id and not conversations.get(req.conversation_id):
         raise HTTPException(404, "Conversation not found")
     system, msgs = await run_in_threadpool(_apply_context, req)
-    base_body = await _ollama_body(req, system, msgs)
-    if req.tools:
-        from .. import tools as tools_module
-        base_body["tools"] = tools_module.enabled_tools()
 
     async def stream() -> Any:
-        """SSE events. Every stream ends with exactly one `done` or one `error` event."""
+        """SSE events. Every stream ends with exactly one `done` or one `error` event.
+
+        `progress` events come first and are not part of the reply.
+        """
         try:
+            # Reading attachments (and OCR) can take minutes, so it happens here, after
+            # the response has started and the reader can be told about it.
+            if any(m.get("attachments") for m in msgs):
+                yield f"data: {json.dumps({'progress': 'Reading attachments…'})}\n\n"
+            base_body = await _ollama_body(req, system, msgs)
+            if req.tools:
+                from .. import tools as tools_module
+                base_body["tools"] = tools_module.enabled_tools()
+            yield f"data: {json.dumps({'progress': 'Waiting for the model…'})}\n\n"
             async for event in _generate(req, base_body):
                 yield f"data: {json.dumps(event)}\n\n"
         except httpx.TimeoutException:
@@ -416,6 +426,10 @@ async def chat(req: ChatRequest) -> Any:
         except httpx.HTTPError:
             message = f"Lost the connection to Ollama at {config.OLLAMA_URL}. Is it running?"
             yield f"data: {json.dumps({'error': message, 'code': 'runtime_unavailable'})}\n\n"
+        except Exception:
+            log.exception("Could not produce the reply")
+            message = "Something went wrong while preparing the reply. The server log has the details."
+            yield f"data: {json.dumps({'error': message, 'code': 'internal'})}\n\n"
 
     # Persist the user's turn immediately (cleaned of any /skill tokens).
     if req.conversation_id and not req.regenerate:

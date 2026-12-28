@@ -7,7 +7,7 @@ def test_chat_round_trip_uses_temporary_data(client, ollama, dirs):
         "model": "m1", "conversation_id": conv,
         "messages": [{"role": "user", "content": "hi"}],
     })
-    events = sse_events(reply.text)
+    events = [e for e in sse_events(reply.text) if "progress" not in e]
     assert events[0] == {"content": "hello"}
     assert events[-1]["done"] is True
     assert ollama.requests[0]["model"] == "m1"
