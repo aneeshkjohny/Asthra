@@ -76,6 +76,8 @@ export default function App() {
 
   const currentModel = models.find(m => m.name === model)
   const caps = currentModel?.capabilities ?? []
+  // Ollama before 0.30 lists no capabilities at all, so keep the thinking control for those.
+  const canThink = caps.length === 0 || caps.includes('thinking')
   const activeConv = activeId ? conversations.find(c => c.id === activeId) : null
   const activeProject = activeConv?.project_id ? projects.find(p => p.id === activeConv.project_id) : null
 
@@ -414,7 +416,7 @@ export default function App() {
           system: settings.system,
           temperature: settings.temperature ?? 0.7,
           max_tokens: settings.max_tokens,
-          think: settings.think ?? false,
+          think: canThink && (settings.think ?? false),
           tools: caps.includes('tools'),
           conversation_id: convId!,
           regenerate,
@@ -608,6 +610,7 @@ export default function App() {
               disabled={false}
               streaming={streaming}
               think={settings.think ?? false}
+              canThink={canThink}
               onThink={v => setSettings(s => ({ ...s, think: v }))}
               onSend={handleSend}
               onStop={stopStreaming}

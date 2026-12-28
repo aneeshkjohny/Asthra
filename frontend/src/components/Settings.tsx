@@ -62,7 +62,7 @@ export function SettingsModal(p: Props) {
               onChange={e => setSystem(e.target.value)}
               placeholder="You are a helpful, precise assistant. (optional)"
             />
-            <div className="hint">Prepended to every conversation as the system message.</div>
+            <div className="hint">Instructions for this chat only. Projects have their own.</div>
           </div>
 
           <div className="field">
@@ -79,13 +79,13 @@ export function SettingsModal(p: Props) {
           </div>
 
           <div className="field">
-            <label>Max tokens</label>
+            <label>Reply length limit</label>
             <input
               type="text"
               value={maxTokens}
               onChange={e => setMaxTokens(parseInt(e.target.value.replace(/\D/g, '')) || 0)}
             />
-            <div className="hint">Maximum length of each reply. 0 = model default.</div>
+            <div className="hint">In tokens (roughly ¾ of a word each). 0 = model default.</div>
           </div>
 
           {supportsThink && (
@@ -95,9 +95,10 @@ export function SettingsModal(p: Props) {
                   <label style={{ marginBottom: 0 }}>Thinking</label>
                   <div className="hint" style={{ marginTop: 2 }}>Let the model reason step-by-step before answering.</div>
                 </div>
-                <div className={`switch ${think ? 'on' : ''}`} onClick={() => setThink(t => !t)}>
+                <button type="button" role="switch" aria-checked={think} aria-label="Thinking"
+                  className={`switch ${think ? 'on' : ''}`} onClick={() => setThink(t => !t)}>
                   <span className="knob" />
-                </div>
+                </button>
               </div>
             </div>
           )}
