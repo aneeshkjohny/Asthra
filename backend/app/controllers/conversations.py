@@ -1,4 +1,7 @@
 """Controller: conversation CRUD, per-conversation messages, search, and export."""
+import re
+from urllib.parse import quote
+
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 
@@ -37,11 +40,16 @@ def export_conv(conv_id: str, format: str = "md") -> Response:
         body, media, ext = views_export.render_html(conv, msgs), "text/html", "html"
     else:
         body, media, ext = views_export.render_md(conv, msgs), "text/markdown", "md"
-    filename = (conv.get("title") or "conversation").replace("/", "-").replace(" ", "_")[:60]
+    title = (conv.get("title") or "conversation")[:60]
+    filename = re.sub(r'[\x00-\x1f\x7f"\\/]', "-", title).replace(" ", "_")
+    # HTTP headers are Latin-1 only, so send an ASCII fallback plus the real name (RFC 5987).
+    ascii_name = filename.encode("ascii", "ignore").decode().strip("_-") or "conversation"
     return Response(
         content=body,
         media_type=media,
-        headers={"Content-Disposition": f'attachment; filename="{filename}.{ext}"'},
+        headers={"Content-Disposition":
+                 f'attachment; filename="{ascii_name}.{ext}"; '
+                 f"filename*=UTF-8''{quote(filename, safe='')}.{ext}"},
     )
 
 
