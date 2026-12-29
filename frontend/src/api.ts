@@ -213,8 +213,15 @@ export type ReplyEvent =
   | { type: 'delta'; text: string }
   | { type: 'thinking'; text: string }
   | { type: 'tool'; name: string; args?: Record<string, unknown>; result?: string }
-  | { type: 'done'; reason: string; stats?: Stats }
+  | { type: 'done'; reason: string; stats?: Stats; run?: string }
   | { type: 'error'; text: string; code: string; status?: number }
+
+/** What is given to a model in the playground. */
+export interface RunInput {
+  task: 'make'
+  text: string
+  temperature: number
+}
 
 const PROTOCOL = 1
 
@@ -244,6 +251,44 @@ async function ok(res: Response): Promise<void> {
 
 const sending = (method: string, body: unknown): RequestInit =>
   ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+/** Read the events of a reply until it ends. Rejects if the server refused what was asked. */
+async function follow(res: Response, onEvent: (event: ReplyEvent) => void): Promise<void> {
+  if (!res.ok || !res.body) throw await failure(res)
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let started = false
+  let finished = false // saw a `done` or `error` event
+  for (;;) {
+    const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true }))
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    for (const line of lines) {
+      const trimmed = line.trim()
+      if (!trimmed.startsWith('data:')) continue
+      const data = trimmed.slice(5).trim()
+      if (!data) continue
+      let event: ReplyEvent & { protocol?: number }
+      try {
+        event = JSON.parse(data)
+      } catch {
+        continue // ignore a damaged line; the end-of-stream check still applies
+      }
+      if (!started && event.protocol !== PROTOCOL) { // this page is older or newer than the server
+        void reader.cancel()
+        onEvent({ type: 'error', code: 'protocol', text: 'Asthra was updated. Reload this page and ask again.' })
+        return
+      }
+      started = true
+      if (event.type === 'done' || event.type === 'error') finished = true
+      onEvent(event)
+    }
+  }
+  if (!finished) onEvent({ type: 'error', code: 'interrupted', text: 'The reply was interrupted before it finished.' })
+}
 
 export const api = {
   modelServer(): Promise<ModelServer> {
@@ -372,41 +417,12 @@ export const api = {
     onEvent: (event: ReplyEvent) => void,
     signal?: AbortSignal,
   ): Promise<void> {
-    const res = await fetch(`${BASE}/api/conversations/${conversationId}/turns`, { ...sending('POST', turn), signal })
-    if (!res.ok || !res.body) throw await failure(res)
-    const reader = res.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-    let started = false
-    let finished = false // saw a `done` or `error` event
-    for (;;) {
-      const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true }))
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() ?? ''
-      for (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed.startsWith('data:')) continue
-        const data = trimmed.slice(5).trim()
-        if (!data) continue
-        let event: ReplyEvent & { protocol?: number }
-        try {
-          event = JSON.parse(data)
-        } catch {
-          continue // ignore a damaged line; the end-of-stream check still applies
-        }
-        if (!started && event.protocol !== PROTOCOL) { // this page is older or newer than the server
-          void reader.cancel()
-          onEvent({ type: 'error', code: 'protocol', text: 'Asthra was updated. Reload this page and ask again.' })
-          return
-        }
-        started = true
-        if (event.type === 'done' || event.type === 'error') finished = true
-        onEvent(event)
-      }
-    }
-    if (!finished) onEvent({ type: 'error', code: 'interrupted', text: 'The reply was interrupted before it finished.' })
+    return follow(await fetch(`${BASE}/api/conversations/${conversationId}/turns`, { ...sending('POST', turn), signal }), onEvent)
+  },
+
+  /** Give an input to a model, outside of any chat, and follow its result. Hanging up ends it. */
+  async run(input: RunInput & { model: string }, onEvent: (event: ReplyEvent) => void, signal?: AbortSignal): Promise<void> {
+    return follow(await fetch(`${BASE}/api/playground/runs`, { ...sending('POST', input), signal }), onEvent)
   },
 
   /** End the reply that is being written. What there is of it is saved. */

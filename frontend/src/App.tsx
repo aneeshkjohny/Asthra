@@ -8,7 +8,9 @@ import { ProjectsManager } from './features/projects/ProjectsManager'
 import { ArtifactPane } from './features/chat/ArtifactPane'
 import { ChatSettings } from './features/chat/ChatSettings'
 import { ModelMenu } from './features/chat/ModelMenu'
-import { ComingSoon } from './features/workspaces/ComingSoon'
+import { Playground } from './features/playground/Playground'
+import { TestList } from './features/playground/TestList'
+import { taskOf, type TaskId } from './features/playground/tasks'
 import { WorkspaceSwitch } from './features/workspaces/WorkspaceSwitch'
 import { extractArtifact, type Artifact } from './features/chat/artifact'
 import { useChatStream } from './features/chat/useChatStream'
@@ -19,7 +21,7 @@ import { Icon, Logo, type IconName } from './Icon'
 import { useTheme } from './useTheme'
 import { useToast } from './useToast'
 import { readsPages } from './util'
-import { workspaceFor, type WorkspaceId } from './workspaces'
+import type { WorkspaceId } from './workspaces'
 
 const SUGGESTIONS: { icon: IconName; text: string }[] = [
   { icon: 'bulb', text: 'Explain a concept in simple terms' },
@@ -71,6 +73,8 @@ export default function App() {
   const { toast, setToast } = useToast()
   const look = useTheme()
   const [workspace, setWorkspace] = useState<WorkspaceId>('chat')
+  const [test, setTest] = useState<TaskId>('make')
+  const [playgroundOpened, setPlaygroundOpened] = useState(false)
   const {
     models, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
     ollamaWarning, dismissOllamaWarning, dataInfo, elsewhere,
@@ -189,7 +193,7 @@ export default function App() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const isCmdK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'
-      const isN = e.key.toLowerCase() === 'n'
+      const isN = workspace === 'chat' && e.key.toLowerCase() === 'n'
         && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
       if (!isCmdK && !isN) return
       if (isN) {
@@ -201,7 +205,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [workspace])
 
   async function deleteConversation(id: string) {
     try {
@@ -221,7 +225,6 @@ export default function App() {
   function pickModel(picked: Model) {
     const { name } = picked
     setModel(name)
-    setWorkspace(workspaceFor(picked))
     // persist to active conversation if any
     if (activeId) {
       api.updateConversation(activeId, { model: name }).then(() => refreshConversations()).catch(() => {})
@@ -239,6 +242,16 @@ export default function App() {
   function openArtifact(msg: { id: string; content: string }) {
     const a = extractArtifact(msg.content)
     if (a) setArtifact({ msgId: msg.id, a })
+  }
+
+  function openWorkspace(id: WorkspaceId) {
+    setWorkspace(id)
+    if (id === 'playground') setPlaygroundOpened(true)
+  }
+
+  function openTest(task: TaskId) {
+    setTest(task)
+    if (isNarrow()) setSidebarCollapsed(true)
   }
 
   function openSettings(tab: SettingsTab) {
@@ -354,6 +367,7 @@ export default function App() {
         searchResults={searchResults}
         onSearch={doSearch}
         onPickResult={pickResult}
+        instead={workspace === 'playground' ? <TestList current={test} onOpen={openTest} /> : undefined}
       />
 
       {!sidebarCollapsed && (
@@ -370,20 +384,20 @@ export default function App() {
               <Icon name="folder" size={16} /><span>{activeProject.name}</span>
             </button>
           )}
-          <div className="conv-title">{workspace === 'chat' && (activeConv?.title || 'New Chat')}</div>
-          <WorkspaceSwitch current={workspace} onSwitch={setWorkspace} />
-          <div className="topbar-right">
-            {workspace === 'chat' && activeId && (
+          {workspace === 'chat'
+            ? <div className="conv-title">{activeConv?.title || 'New Chat'}</div>
+            : <h1 className="conv-title">{taskOf(test).name}</h1>}
+          <WorkspaceSwitch current={workspace} onSwitch={openWorkspace} />
+          {workspace === 'chat' && <div className="topbar-right">
+            {activeId && (
               <ExportMenu
                 convId={activeId}
                 title={conversations.find(c => c.id === activeId)?.title || 'Conversation'}
               />
             )}
-            {workspace === 'chat' && (
-              <button className="icon-btn" onClick={() => setShowChatSettings(true)} title="Settings for This Chat" aria-label="Settings for This Chat">
-                <Icon name="tune" />
-              </button>
-            )}
+            <button className="icon-btn" onClick={() => setShowChatSettings(true)} title="Settings for This Chat" aria-label="Settings for This Chat">
+              <Icon name="tune" />
+            </button>
             <div className="model-pick">
               <ModelMenu models={models} model={model} reachable={!modelsError} onPick={pickModel} onAdd={() => openSettings('models')} />
               {elsewhere && <div className="model-host" title={`Models on ${elsewhere}`}>Models on {elsewhere}</div>}
@@ -393,10 +407,13 @@ export default function App() {
                 </div>
               )}
             </div>
-          </div>
+          </div>}
         </div>
 
-        {workspace !== 'chat' && <ComingSoon workspace={workspace} onBack={() => setWorkspace('chat')} />}
+        {playgroundOpened && (
+          <Playground task={test} hidden={workspace !== 'playground'} models={models} preferred={model}
+            reachable={!modelsError} elsewhere={elsewhere || ''} onRetry={() => loadModels()} onAddModels={() => openSettings('models')} />
+        )}
         {/* Hidden, not removed: a reply goes on, and what was typed stays. */}
         <div className="panes" hidden={workspace !== 'chat'}>
         <div className="chat-col">

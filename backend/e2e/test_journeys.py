@@ -1,6 +1,7 @@
 """The main things a person does, in a real browser."""
 from itertools import pairwise
 
+import pytest
 from conftest import FRONTEND, free_port
 from playwright.sync_api import expect
 
@@ -329,7 +330,7 @@ def test_the_buttons_at_the_top_fit_on_a_phone(open_app, ollama):
     for width in (390, 320):
         page.set_viewport_size({"width": width, "height": 700})
         boxes = [b.bounding_box() for b in page.locator(".topbar button").all() if b.is_visible()]
-        assert len(boxes) == 7
+        assert len(boxes) == 6
         edges = sorted((b["x"], b["x"] + b["width"]) for b in boxes)
         assert edges[-1][1] <= width, f"cut off at {width}"
         assert all(a[1] <= b[0] for a, b in pairwise(edges)), f"on top of each other at {width}"
@@ -502,7 +503,12 @@ def test_the_code_of_a_reply_can_be_copied(open_app):
     assert copied.startswith("<!doctype html>\n<html><head><title>Demo</title>") and "object" not in copied
 
 
-def test_a_workspace_can_be_looked_at_while_a_reply_is_written(open_app):
+def open_playground(page):
+    page.get_by_role("group", name="Workspace").get_by_role("button", name="Playground").click()
+    expect(page.get_by_role("heading", name="Generate Code")).to_be_visible()
+
+
+def test_chat_and_playground_go_on_while_the_other_one_is_looked_at(open_app):
     page = open_app()
     switch = page.get_by_role("group", name="Workspace")
     expect(switch).to_have_text("")  # only icons, which have names for screen readers and a tip for the mouse
@@ -510,18 +516,82 @@ def test_a_workspace_can_be_looked_at_while_a_reply_is_written(open_app):
     ask(page, "tell it slowly")
     expect(page.locator(".msg.assistant")).to_contain_text("The first words")
     page.get_by_label("Message").fill("half a thought")
-    for name, title in (("Detect", "Detection is not ready yet"), ("Code", "Coding is not ready yet")):
-        switch.get_by_role("button", name=name).click()
-        expect(page.get_by_role("heading", name=title)).to_be_visible()
-        expect(page.get_by_label("Message")).to_be_hidden()
-        assert serious_findings(page) == [], name
-    page.get_by_role("button", name="Back to the chat").click()
-    expect(switch.get_by_role("button", name="Chat")).to_have_attribute("aria-pressed", "true")
+    open_playground(page)
+    expect(page.get_by_label("Message")).to_be_hidden()
+    expect(page.get_by_role("button", name="New Chat")).to_have_count(0)
+    page.get_by_label("What to Build").fill("make me a page")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.get_by_text("Waiting for another reply to finish…")).to_be_visible()
+    switch.get_by_role("button", name="Chat").click()
     expect(page.get_by_label("Message")).to_have_value("half a thought")
-    expect(page.get_by_title("Stop generating")).to_be_visible()  # the reply went on
-    switch.get_by_role("button", name="Code").click()
-    page.locator(".conv-item").click()  # a chat opens in the chat
-    expect(page.locator(".msg.assistant")).to_contain_text("The first words")
+    page.get_by_title("Stop Generating").click()
+    open_playground(page)
+    expect(page.get_by_label("What to Build")).to_have_value("make me a page")
+    expect(page.frame_locator("iframe").get_by_text("Made by the model")).to_be_visible()
+
+
+def test_a_page_is_written_and_used_in_the_playground(open_app, ollama, outside):
+    page = open_app()
+    open_playground(page)
+    run = page.get_by_role("button", name="Run", exact=True)
+    expect(run).to_be_disabled()  # nothing to run yet
+    page.get_by_label("What to Build").fill("make me a page")
+    page.get_by_label("Creativity").fill("0.9")
+    expect(run).to_be_enabled()  # the models have loaded
+    page.get_by_label("What to Build").press("Control+Enter")
+    preview = page.frame_locator("iframe")
+    expect(preview.locator("#done")).to_have_text("tried")  # its script works
+    preview.get_by_role("button", name="Go").click()
+    assert outside == []  # but it cannot reach anything
+    assert ollama.asked[-1]["options"]["temperature"] == 0.9
+    result = page.get_by_role("article", name="Result of m1")
+    result.get_by_role("button", name="Code", exact=True).click()  # beside the page if there is room
+    expect(result.get_by_role("region", name="Code")).to_contain_text("<title>Demo</title>")
+    expect(result.get_by_text("Here is your page")).to_have_count(0)
+
+    page.get_by_label("What to Build").fill("hello")
+    expect(page.get_by_text("Run again to use what you changed.")).to_be_visible()
+    run.click()
+    expect(result).to_contain_text("There is no page in this reply.")
+    expect(result).to_contain_text("Echo: hello")
+
+
+def test_a_test_can_be_stopped_and_run_again(open_app):
+    page = open_app()
+    open_playground(page)
+    page.get_by_label("What to Build").fill("write it slowly")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.get_by_text("Writing…")).to_be_visible()
+    page.get_by_role("button", name="Stop", exact=True).click()
+    result = page.get_by_role("article", name="Result of m1")
+    expect(result).to_contain_text("Stopped")
+    page.get_by_label("What to Build").fill("make me a page")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.frame_locator("iframe").get_by_text("Made by the model")).to_be_visible()
+
+
+def test_the_playground_says_when_ollama_is_down(open_app):
+    page = open_app(ollama_url="http://127.0.0.1:9")
+    open_playground(page)
+    expect(page.get_by_role("alert").filter(has_text="Can't reach Ollama")).to_be_visible()
+    page.get_by_label("What to Build").fill("a clock")
+    expect(page.get_by_role("button", name="Run", exact=True)).to_be_disabled()
+
+
+@pytest.mark.parametrize("width", [1280, 900, 390, 320])
+def test_the_playground_fits_into_the_window(open_app, width):
+    page = open_app(viewport={"width": width, "height": 800})
+    open_playground(page)
+    page.get_by_label("What to Build").fill("make me a page")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.locator("iframe")).to_be_visible()
+    wide = page.evaluate("""() => [...document.querySelectorAll('.main, .main *')]
+        .filter(e => e.checkVisibility() && !e.closest('pre'))
+        .filter(e => e.getBoundingClientRect().right > innerWidth + 1)
+        .map(e => e.className || e.tagName)""")
+    assert wide == []
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(page.locator(".pg .model-btn")).to_be_in_viewport()  # the result, also where it is below the input
 
 
 def test_the_accent_colour_is_kept_and_stays_readable(open_app):
@@ -578,6 +648,16 @@ def test_no_serious_accessibility_findings(open_app):
     assert serious_findings(page) == [], "a chat"
     page.get_by_title("Toggle theme").click()
     assert serious_findings(page) == [], "a chat, dark"
+    open_playground(page)
+    assert serious_findings(page) == [], "the playground, dark"
+    page.get_by_label("What to Build").fill("make me a page")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.locator("iframe")).to_be_visible()
+    assert serious_findings(page) == [], "a result, dark"
+    page.get_by_title("Toggle Theme").click()
+    assert serious_findings(page) == [], "a result"
+    page.get_by_title("Toggle Theme").click()
+    page.get_by_role("group", name="Workspace").get_by_role("button", name="Chat").click()
     page.get_by_role("button", name="Settings for This Chat").click()
     expect(page.get_by_role("dialog")).to_be_visible()
     assert serious_findings(page) == [], "settings of a chat"

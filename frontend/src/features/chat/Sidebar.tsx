@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { type Conversation, type SearchResult, type Project } from '../../api'
 import { Icon, Logo } from '../../Icon'
 
@@ -22,6 +22,7 @@ interface Props {
   searchResults: SearchResult[]
   onSearch: (q: string) => void
   onPickResult: (r: SearchResult) => void
+  instead?: ReactNode // of the chats, while another workspace is open
 }
 
 // Per-chat menu: move the chat to a project / General, or delete it.
@@ -172,10 +173,13 @@ export function Sidebar(p: Props) {
         </div>
       </div>
 
+      {!p.instead && (
       <button className="new-chat-btn" title="New Chat (Ctrl/⌘+K)" onClick={() => p.onNew()}>
         <Icon name="plus" /> New Chat
       </button>
+      )}
 
+      {!p.instead && (
       <div className="search-wrap">
         <Icon name="search" size={16} />
         <input
@@ -189,8 +193,9 @@ export function Sidebar(p: Props) {
           <button className="search-clear" title="Clear Search" aria-label="Clear Search" onClick={() => p.onSearch('')}><Icon name="close" size={14} /></button>
         )}
       </div>
+      )}
 
-      {p.searchQuery ? (
+      {p.instead ?? (p.searchQuery ? (
         <div className="conv-list search-results">
           <div className="conv-group-label">Results</div>
           {p.searchResults.length === 0 ? (
@@ -294,7 +299,7 @@ export function Sidebar(p: Props) {
             </div>
           ))}
         </div>
-      )}
+      ))}
 
       <div className="sidebar-footer">
         <div className="foot-actions">
