@@ -30,6 +30,15 @@ class TurnIn(BaseModel):
         return self
 
 
+class RunIn(BaseModel):
+    """A test in the playground: one input for one model."""
+    model_config = ConfigDict(extra="forbid")
+    task: Literal["make"]
+    model: str = Field(min_length=1)
+    text: str = Field(max_length=200_000, pattern=r"\S")
+    temperature: float = Field(0.2, ge=0, le=2)
+
+
 class ConversationCreate(BaseModel):
     title: str = "New Chat"
     model: str = Field(min_length=1)

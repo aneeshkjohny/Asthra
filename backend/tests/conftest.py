@@ -1,8 +1,10 @@
 """Shared fixtures: an isolated data directory and a fake Ollama server."""
+import asyncio
 import json
 import os
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -245,6 +247,52 @@ def send(client, chat=None, content="hi", **options):
     reply = post_turn(client, chat, content, **options)
     assert reply.status_code == 200, reply.text
     return sse_events(reply.text)
+
+
+def visit_until(client, path, body, text):
+    """Post this, as a browser that goes away once it has received `text`."""
+    sent = json.dumps(body).encode()
+    scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1",
+             "method": "POST", "scheme": "http", "path": path,
+             "query_string": b"",
+             "headers": [(b"host", b"localhost:8787"), (b"content-type", b"application/json")]}
+
+    async def visit():
+        requests = [{"type": "http.request", "body": sent}]
+        seen = asyncio.Event()
+
+        async def receive():
+            if requests:
+                return requests.pop()
+            await seen.wait()
+            return {"type": "http.disconnect"}
+
+        async def respond(message):
+            if text.encode() in message.get("body", b""):
+                seen.set()
+
+        await client.app(scope, receive, respond)
+
+    client.portal.call(visit)
+
+
+@pytest.fixture()
+def slow(ollama):
+    """The model says "first" and then waits until the test calls `go_on`, or ends."""
+    class Slow:
+        waiting, on = threading.Event(), threading.Event()
+        go_on = on.set
+
+    ollama.chat_lines = [{"message": {"content": "first"}}, Slow.waiting.set, lambda: Slow.on.wait(20),
+                         {"message": {"content": " second"}}, {"done": True, "done_reason": "stop"}]
+    yield Slow
+    Slow.on.set()
+
+
+@pytest.fixture()
+def background():
+    with ThreadPoolExecutor() as pool:
+        yield pool.submit
 
 
 @pytest.fixture()

@@ -18,12 +18,13 @@ from .stores import Messages
 
 Event = dict[str, Any]  # as described in docs/reply-stream.md
 HEARTBEAT_SECONDS = 15
+WAITING = "Waiting for another reply to finish…"
 STOPPED = "*(Stopped.)*"
 INTERRUPTED = "*(Reply interrupted.)*"
 REPEATED = "*(Stopped: the model kept repeating itself.)*"
 
 _running: dict[str, "Turn"] = {}  # by chat
-_slots = asyncio.Semaphore(config.MAX_GENERATIONS)
+slots = asyncio.Semaphore(config.MAX_GENERATIONS)  # also for the tests in the playground
 
 
 class Busy(Exception):
@@ -45,15 +46,10 @@ class Question:
     replaces: str | None = None  # the message whose place it takes, together with what followed
 
 
-class Turn:
-    def __init__(self, messages: Messages, chat: str, model: str, regenerate: bool) -> None:
-        self.messages = messages
-        self.chat = chat
-        self.model = model
-        self.regenerate = regenerate
-        self.content = self.thinking = ""
-        self.tools: list[dict[str, Any]] = []
-        self.sources: list[dict[str, Any]] = []  # the parts of long files that the model got
+class Written:
+    """What a model writes in a task of its own while somebody listens."""
+
+    def __init__(self) -> None:
         self.events: asyncio.Queue[Event | None] = asyncio.Queue()
         self.ended = ""  # early, that is: "stopped" by the reader or "interrupted"
         self.writing = False
@@ -61,7 +57,7 @@ class Turn:
         self.closed = asyncio.Event()
 
     async def listen(self) -> AsyncGenerator[Event | None]:
-        """The events of the reply, for the one who asked. The reply ends when they stop listening.
+        """The events, for the one who asked. The writing ends when they stop listening.
 
         None means that nothing has happened for a while.
         """
@@ -79,11 +75,27 @@ class Turn:
             self.end("interrupted")
 
     def end(self, how: str) -> None:
-        """End the reply early. It has no effect on one that is written already."""
+        """End the writing early. It has no effect once everything is written."""
         self.ended = self.ended or how
         if self.writing and self.task:
             self.writing = False
             self.task.cancel()
+
+    def close(self) -> None:
+        self.events.put_nowait(None)
+        self.closed.set()
+
+
+class Turn(Written):
+    def __init__(self, messages: Messages, chat: str, model: str, regenerate: bool) -> None:
+        super().__init__()
+        self.messages = messages
+        self.chat = chat
+        self.model = model
+        self.regenerate = regenerate
+        self.content = self.thinking = ""
+        self.tools: list[dict[str, Any]] = []
+        self.sources: list[dict[str, Any]] = []  # the parts of long files that the model got
 
     async def write(self, history: list[dict[str, Any]], events: AsyncIterator[Event]) -> None:
         started = time.perf_counter()
@@ -91,9 +103,9 @@ class Turn:
         try:
             if not self.ended:
                 self.writing = True
-                if _slots.locked():
-                    self.events.put_nowait({"type": "status", "text": "Waiting for another reply to finish…"})
-                async with _slots:
+                if slots.locked():
+                    self.events.put_nowait({"type": "status", "text": WAITING})
+                async with slots:
                     async for event in events:
                         if event["type"] in ("done", "error"):
                             last = event
@@ -104,7 +116,7 @@ class Turn:
             pass  # see end()
         except Exception as e:
             log.error("Could not produce the reply. %s", where(e))
-            last = _failure("Something went wrong while preparing the reply", "internal")
+            last = failure("Something went wrong while preparing the reply", "internal")
         self.writing = False
         if not last and self.ended == "stopped":
             last = {"type": "done", "reason": "stopped"}
@@ -114,7 +126,7 @@ class Turn:
             pass  # the chat was deleted
         except Exception as e:
             log.error("Could not save the reply. %s", where(e))
-            last = _failure("The reply could not be saved", "not_saved")
+            last = failure("The reply could not be saved", "not_saved")
         _log_reply(self.model, history, last, started)
         self.events.put_nowait(last or {"type": "error", "text": "The reply was interrupted.",
                                         "code": "interrupted"})
@@ -146,8 +158,7 @@ class Turn:
                           tools=self.tools, sources=self.sources, replace_last=self.regenerate)
 
     def close(self) -> None:
-        self.events.put_nowait(None)
-        self.closed.set()
+        super().close()
         _running.pop(self.chat, None)
 
 
@@ -203,7 +214,7 @@ async def stop_all(how: str = "stopped") -> None:
     await asyncio.gather(*(stop(chat, how) for chat in list(_running)))
 
 
-def _failure(what: str, code: str) -> Event:
+def failure(what: str, code: str) -> Event:
     text = f"{what} (request ID {request_id.get()}). The server log has the details."
     return {"type": "error", "text": text, "code": code}
 

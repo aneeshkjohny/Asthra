@@ -9,7 +9,17 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__, config, datalock, logging_setup, ollama_version, private, readiness, retention
 from . import database as db
-from .controllers import chat, conversations, data, model_server, models, projects, skills, uploads
+from .controllers import (
+    chat,
+    conversations,
+    data,
+    model_server,
+    models,
+    playground,
+    projects,
+    skills,
+    uploads,
+)
 from .models import extraction
 from .security import LOOPBACK_HOSTS, LocalOnlyGuard
 from .services import downloads, turns
@@ -46,6 +56,7 @@ def create_app() -> FastAPI:
     app.include_router(data.router)
     app.include_router(model_server.router)
     app.include_router(models.router)
+    app.include_router(playground.router)
 
     @app.get("/api/health")
     async def health() -> dict:

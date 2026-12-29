@@ -1,7 +1,4 @@
 """Controller: the turns of a chat."""
-import json
-from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import aclosing
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,21 +9,9 @@ from ..models import conversation, message, project, skills
 from ..schemas import TurnIn
 from ..services import turns
 from ..services.chat import Chats, NotAllowed
+from ..views import stream
 
 router = APIRouter()
-PROTOCOL = 1  # see docs/reply-stream.md for when this changes
-
-
-async def _as_sse(events: AsyncGenerator[turns.Event | None]) -> AsyncIterator[str]:
-    """The events as docs/reply-stream.md describes them."""
-    extra = {"protocol": PROTOCOL}  # in the first one
-    async with aclosing(events) as listening:  # so that a lost connection is noticed at once
-        async for event in listening:
-            if event is None:
-                yield ": waiting\n\n"
-                continue
-            yield f"data: {json.dumps({**event, **extra})}\n\n"
-            extra = {}
 
 
 def chats() -> Chats:
@@ -49,8 +34,7 @@ async def add_turn(conv_id: str, body: TurnIn,
         raise HTTPException(400, str(e)) from None
     except turns.NotFound as e:
         raise HTTPException(404, str(e)) from None
-    return StreamingResponse(_as_sse(turn.listen()), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return stream.answer(turn.listen())
 
 
 @router.post("/api/conversations/{conv_id}/stop")
