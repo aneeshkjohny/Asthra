@@ -14,6 +14,7 @@ What changed for the people who use Asthra, the newest version first. Versions f
 - Warnings when the model does not get all of a file or chat, when Ollama is not running, and when it is too old.
 - **Settings → Appearance**: light or dark, and the colour of buttons and icons: one of six, or your own.
 - A switch between chat, detection and coding. Detection and coding are not ready yet; the switch shows what they will do.
+- Settings for one chat have a place of their own, at the top of the chat. **Settings** is for the whole app.
 - Use with the keyboard alone, names for screen readers, and better contrast.
 
 ### Changed
@@ -35,6 +36,6 @@ What changed for the people who use Asthra, the newest version first. Versions f
 - Scanned PDFs no longer stop a chat, and the scanned pages of a mixed PDF are read.
 - Line breaks in messages, headers in Word files, and numbers in scanned pages are kept.
 - A model that repeats itself without end is stopped, and the repeated text is kept only once. Models that only read scanned pages are marked as such and no longer chosen for a chat by themselves.
-- A chat remembers whether the model thinks first.
+- Saving the settings of a chat no longer limits its replies to 2048 tokens unasked. A chat remembers whether the model thinks first.
 - Stopping a reply keeps what was written, and answering again does not repeat the chat.
 - Deleting a chat deletes its files.

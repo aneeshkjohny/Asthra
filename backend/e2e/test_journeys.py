@@ -1,4 +1,6 @@
 """The main things a person does, in a real browser."""
+from itertools import pairwise
+
 from conftest import FRONTEND, free_port
 from playwright.sync_api import expect
 
@@ -176,7 +178,7 @@ def test_a_chat_can_be_opened_with_the_keyboard_alone(open_app):
 def test_everything_can_be_exported_and_then_deleted(open_app):
     page = open_app()
     send(page, "remember me")
-    page.get_by_role("button", name="Settings").click()
+    page.get_by_role("button", name="Settings", exact=True).click()
     page.get_by_role("button", name="Data", exact=True).click()
     about = page.get_by_role("region", name="About your data")
     expect(about).to_contain_text("asthra.db")
@@ -198,7 +200,7 @@ def test_everything_can_be_exported_and_then_deleted(open_app):
 def test_models_on_another_computer(open_app, another_computer):
     page = open_app()
     expect(model_button(page)).to_have_text("m1")
-    page.get_by_role("button", name="Settings").click()
+    page.get_by_role("button", name="Settings", exact=True).click()
     page.get_by_role("button", name="Model server").click()
     page.get_by_label("Address of Ollama").fill(another_computer.url + "/")
     page.get_by_role("button", name="Test connection").click()
@@ -227,6 +229,76 @@ def test_models_on_another_computer(open_app, another_computer):
     page.get_by_role("button", name="Use default").click()
     expect(page.get_by_text("Models on")).to_have_count(0)
     expect(page.get_by_text("Can't reach Ollama")).to_have_count(0)
+
+
+def test_a_chat_has_settings_of_its_own(open_app, ollama):
+    def settings():
+        page.get_by_role("button", name="Settings for This Chat").click()
+        return page.get_by_role("dialog", name="Settings for This Chat")
+
+    def options(question):
+        ask(page, question)
+        expect(page.locator(".msg.assistant").last).to_contain_text(f"Echo: {question}")
+        expect(page.get_by_role("button", name="Regenerate")).to_be_visible()
+        return ollama.asked[-1]["options"]
+
+    page = open_app()
+    assert "num_predict" not in options("one")
+    dialog = settings()
+    expect(dialog.get_by_label("Reply Length Limit")).to_have_value("")  # there is none, so none is shown
+    dialog.get_by_label("Instructions").fill("Answer like a pirate.")
+    dialog.get_by_role("button", name="Save").click()
+    changed = options("two")
+    assert ollama.asked[-1]["messages"][0] == {"role": "system", "content": "Answer like a pirate."}
+    assert "num_predict" not in changed, "saving one setting has set another one"
+
+    settings().get_by_label("Reply Length Limit").fill("50")
+    page.get_by_role("slider", name="Creativity").fill("0.2")
+    page.get_by_role("button", name="Save").click()
+    changed = options("three")
+    assert (changed["num_predict"], changed["temperature"]) == (50, 0.2)
+
+    page.get_by_role("button", name="New Chat").first.click()
+    expect(settings().get_by_label("Instructions")).to_have_value("")
+    page.keyboard.press("Escape")
+    page.reload()  # opens the chat again
+    dialog = settings()
+    expect(dialog.get_by_label("Instructions")).to_have_value("Answer like a pirate.")
+    dialog.get_by_role("button", name="Use Defaults").click()
+    dialog.get_by_role("button", name="Save").click()
+    changed = options("four")
+    assert ("num_predict" in changed, changed["temperature"]) == (False, 0.7)
+    assert ollama.asked[-1]["messages"][0]["role"] == "user"
+
+
+def test_the_settings_of_the_app_are_not_those_of_a_chat(open_app):
+    page = open_app()
+    page.get_by_role("button", name="Settings", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Settings", exact=True)
+    tabs = dialog.locator(".modal-tabs button")
+    expect(tabs).to_have_text(["Appearance", "Skills", "Model Server", "Data"])
+    width = dialog.evaluate("e => e.offsetWidth")
+    for i in range(tabs.count()):
+        tabs.nth(i).click()
+        expect(dialog.get_by_role("heading", level=2)).to_have_text("Settings")
+        expect(dialog.get_by_label("Instructions")).to_have_count(0)
+        assert dialog.evaluate("e => e.offsetWidth") == width
+
+
+def test_the_buttons_at_the_top_fit_on_a_phone(open_app, ollama):
+    ollama.models = ["a-model-with-quite-a-long-name:12b"]
+    page = open_app(viewport={"width": 390, "height": 700})
+    expect(model_button(page)).to_have_text(ollama.models[0])
+    page.get_by_label("Message").fill("hello")
+    page.get_by_label("Message").press("Enter")
+    expect(page.get_by_role("button", name="Export Conversation")).to_be_visible()
+    for width in (390, 320):
+        page.set_viewport_size({"width": width, "height": 700})
+        boxes = [b.bounding_box() for b in page.locator(".topbar button").all() if b.is_visible()]
+        assert len(boxes) == 7
+        edges = sorted((b["x"], b["x"] + b["width"]) for b in boxes)
+        assert edges[-1][1] <= width, f"cut off at {width}"
+        assert all(a[1] <= b[0] for a, b in pairwise(edges)), f"on top of each other at {width}"
 
 
 def test_a_chat_remembers_whether_the_model_thinks_first(open_app, ollama):
@@ -316,7 +388,7 @@ def test_the_accent_colour_is_kept_and_stays_readable(open_app):
     page = open_app()
     new_chat = page.locator(".new-chat-btn")
     expect(new_chat).to_have_css("background-color", "rgb(122, 31, 53)")  # Burgundy, unless changed
-    page.get_by_role("button", name="Settings").click()
+    page.get_by_role("button", name="Settings", exact=True).click()
     page.get_by_role("button", name="Appearance").click()
     expect(page.get_by_role("radio", name="Burgundy")).to_be_checked()
     arrow = page.locator(".sidebar .logo path")
@@ -327,7 +399,7 @@ def test_the_accent_colour_is_kept_and_stays_readable(open_app):
     page.reload()
     expect(new_chat).to_have_css("background-color", "rgb(36, 70, 176)")
 
-    page.get_by_role("button", name="Settings").click()
+    page.get_by_role("button", name="Settings", exact=True).click()
     page.get_by_role("button", name="Appearance").click()
     page.get_by_label("Your own colour").fill("#ffff00")  # white text on it could not be read
     expect(page.get_by_role("radio", name="Cobalt")).not_to_be_checked()
@@ -366,7 +438,11 @@ def test_no_serious_accessibility_findings(open_app):
     assert serious_findings(page) == [], "a chat"
     page.get_by_title("Toggle theme").click()
     assert serious_findings(page) == [], "a chat, dark"
-    page.get_by_role("button", name="Settings").click()
+    page.get_by_role("button", name="Settings for This Chat").click()
+    expect(page.get_by_role("dialog")).to_be_visible()
+    assert serious_findings(page) == [], "settings of a chat"
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Settings", exact=True).click()
     expect(page.get_by_role("dialog")).to_be_visible()
     assert serious_findings(page) == [], "settings"
     page.get_by_role("button", name="Data", exact=True).click()

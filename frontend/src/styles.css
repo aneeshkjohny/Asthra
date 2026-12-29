@@ -555,6 +555,9 @@ input, textarea, select { font-family: inherit; color: inherit; }
   background: var(--accent); border-radius: 2px;
 }
 .modal.wide { max-width: 620px; }
+.modal-about { margin: 0; padding: 0 20px; font-size: 13px; color: var(--text-muted); }
+.app-settings .modal-body { min-height: 380px; } /* so that the window does not jump from tab to tab */
+.modal-actions .first { margin-right: auto; }
 
 /* Appearance */
 fieldset.field { min-width: 0; padding: 0; border: none; margin: 0 0 18px; }
@@ -667,8 +670,11 @@ fieldset.field legend { padding: 0; margin-bottom: 7px; font-size: 13px; font-we
 }
 
 @media (max-width: 480px) {
-  .topbar .conv-title { visibility: hidden; } /* no room for more than a letter */
+  .topbar { gap: 4px; padding: 0 6px; }
+  .topbar .conv-title { display: none; } /* no room for more than a letter */
   .topbar .proj-chip { display: none; }
+  .topbar-right { flex: 1; justify-content: flex-end; min-width: 0; gap: 4px; }
+  .model-wrap, .model-btn { max-width: 100%; } /* the name gets what is left */
 }
 
 /* Fingers cannot hover. */
