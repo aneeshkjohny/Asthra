@@ -1,0 +1,34 @@
+# Changelog
+
+What changed for the people who use Asthra, the newest version first. Versions follow [Semantic Versioning](https://semver.org): until 1.0.0, a new middle number can bring changes that need your attention, and these are marked **Attention**.
+
+## Unreleased
+
+### Added
+
+- Files longer than a model can read at once: the model gets their start and the parts that match the question, and the reply says which parts these were.
+- Models on another computer, set up in **Settings → Model server**.
+- Editing the last question and answering it again; a separate draft for each chat; renaming chats.
+- **Settings → Data**: export everything, delete everything. Chats can also be removed after a number of days (`ASTHRA_RETENTION_DAYS`).
+- `backend/backup.py` to back up and restore, and `backend/cleanup.py` to find files that no chat refers to.
+- Warnings when the model does not get all of a file or chat, when Ollama is not running, and when it is too old.
+- Use with the keyboard alone, names for screen readers, and better contrast.
+
+### Changed
+
+- **Attention:** needs Python 3.11 or newer. `start.sh` installs into `.venv` in the project folder, and asks before it installs software or downloads a model.
+- **Attention:** the server only answers this computer. The option to open it to a network is gone.
+- **Attention:** the tool that runs Python code is off unless `ASTHRA_ENABLE_PYTHON_TOOL=1` is set, and cloud models are hidden unless they are allowed.
+- **Attention:** the database is upgraded when the app starts, after a copy of it was made (`asthra.db.bak-…` in the data folder). To go back to an older version of the app, put that copy back.
+- **Attention:** another model reads scanned pages: `glm-ocr`. It keeps the columns of tables. Get it with `ollama pull glm-ocr`; the one before it is no longer used unless `ASTHRA_OCR_MODEL` names it.
+- A reply goes on when the page is closed, and is saved by the server.
+- Pages that a model writes open only when asked, without access to the network.
+- Search finds words in any order, and parts of words.
+- `.doc`, `.xls`, `.ppt`, `.pptx`, `.odt`, `.ods` and `.parquet` files are refused, because they were never read properly.
+
+### Fixed
+
+- Scanned PDFs no longer stop a chat, and the scanned pages of a mixed PDF are read.
+- Line breaks in messages, headers in Word files, and numbers in scanned pages are kept.
+- Stopping a reply keeps what was written, and answering again does not repeat the chat.
+- Deleting a chat deletes its files.
