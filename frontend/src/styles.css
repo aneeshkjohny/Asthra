@@ -236,8 +236,8 @@ input, textarea, select { font-family: inherit; color: inherit; }
 /* Workspaces */
 .ws-switch { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--bg-panel); }
 .ws-switch button {
-  display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 12px; border-radius: 8px;
-  font-size: 13.5px; font-weight: 600; color: var(--text-muted);
+  display: grid; place-items: center; width: 40px; height: 32px; padding: 0; border-radius: 8px;
+  color: var(--text-muted);
 }
 .ws-switch button:hover { color: var(--text); }
 .ws-switch button[aria-pressed='true'] { background: var(--surface); color: var(--accent); box-shadow: var(--shadow-sm); }
@@ -662,8 +662,7 @@ fieldset.field legend { padding: 0; margin-bottom: 7px; font-size: 13px; font-we
   .suggestions { grid-template-columns: 1fr; }
   .messages, .composer-wrap { padding-left: 16px; padding-right: 16px; }
   .topbar { gap: 8px; padding: 0 10px; }
-  .ws-switch button { padding: 0 9px; }
-  .ws-switch button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ws-switch button { width: 36px; }
   .composer-hint { visibility: hidden; }
 }
 
