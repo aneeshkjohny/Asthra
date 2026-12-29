@@ -13,12 +13,14 @@ from fastapi.concurrency import run_in_threadpool
 
 from .. import config
 from ..logging_setup import log, request_id, where
+from . import repetition
 from .stores import Messages
 
 Event = dict[str, Any]  # as described in docs/reply-stream.md
 HEARTBEAT_SECONDS = 15
 STOPPED = "*(Stopped.)*"
 INTERRUPTED = "*(Reply interrupted.)*"
+REPEATED = "*(Stopped: the model kept repeating itself.)*"
 
 _running: dict[str, "Turn"] = {}  # by chat
 _slots = asyncio.Semaphore(config.MAX_GENERATIONS)
@@ -133,6 +135,9 @@ class Turn:
         mark = "" if last.get("type") == "done" else INTERRUPTED
         if last.get("reason") == "stopped":
             mark = STOPPED
+        elif last.get("reason") == "repetition":
+            mark = REPEATED  # the loop is kept once: the model reads this with the next question
+            self.content, self.thinking = repetition.once(self.content), repetition.once(self.thinking)
         worth_saving = self.content or (mark != STOPPED and (self.thinking or self.tools))
         if not worth_saving or (mark == INTERRUPTED and self.regenerate):
             return

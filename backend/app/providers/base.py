@@ -1,5 +1,5 @@
 """What the app needs from a model server."""
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -94,7 +94,7 @@ class Provider(Protocol):
     async def list_models(self, timeout: float) -> list[Model]:
         """The models that may be used."""
 
-    def stream_chat(self, request: Request) -> AsyncIterator[Event]:
+    def stream_chat(self, request: Request) -> AsyncGenerator[Event]:
         """One reply. A lost connection is a Failed event too, not an exception."""
 
     async def ocr(self, image_b64: str) -> str:

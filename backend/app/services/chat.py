@@ -1,5 +1,6 @@
 """A turn of a chat: what goes to the model, and its answer with the tools it asks for along the way."""
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -8,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from .. import config, tools
 from ..providers.base import Delta, Failed, Provider, Request, ToolCalls, TooLong, Usage
 from ..schemas import TurnIn
-from . import context, prompt, turns
+from . import context, prompt, repetition, turns
 from .stores import Conversations, Messages, Projects, Skills
 
 # How often the model may ask for tools in one reply. They are fast and local; this
@@ -97,19 +98,30 @@ async def generate(server: Provider, request: Request) -> AsyncIterator[dict[str
     for _ in range(MAX_ROUNDS):
         calls: list[dict[str, Any]] = []
         failed: Failed | None = None
-        async for event in server.stream_chat(request):
-            if isinstance(event, Delta):
-                if event.thinking:
-                    yield {"type": "thinking", "text": event.thinking}
-                if event.content:
-                    yield {"type": "delta", "text": event.content}
-            elif isinstance(event, ToolCalls):
-                calls = event.calls
-            elif isinstance(event, Failed):
-                failed = event
-            else:
-                usage += event.usage
-                reason = event.reason
+        thinking = content = ""
+        unchecked = 0  # characters
+        async with aclosing(server.stream_chat(request)) as answer:  # the server stops when this is left
+            async for event in answer:
+                if isinstance(event, Delta):
+                    if event.thinking:
+                        yield {"type": "thinking", "text": event.thinking}
+                    if event.content:
+                        yield {"type": "delta", "text": event.content}
+                    thinking += event.thinking
+                    content += event.content
+                    unchecked += len(event.thinking) + len(event.content)
+                    if unchecked >= repetition.CHECK_EVERY:
+                        unchecked = 0
+                        if repetition.loops(thinking) or repetition.loops(content):
+                            yield {"type": "done", "reason": "repetition"}
+                            return
+                elif isinstance(event, ToolCalls):
+                    calls = event.calls
+                elif isinstance(event, Failed):
+                    failed = event
+                else:
+                    usage += event.usage
+                    reason = event.reason
         if failed:
             status = {"status": failed.status} if failed.status else {}
             yield {"type": "error", "text": failed.message, "code": failed.code, **status}

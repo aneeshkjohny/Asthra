@@ -1,7 +1,8 @@
 """Ollama: its addresses, and the form of its requests and answers. Nothing else in the app knows them."""
 import json
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from typing import Any
 
 import httpx
@@ -172,17 +173,18 @@ class Ollama:
     def is_cloud_model(self, name: str) -> bool:
         return _is_cloud(name, {})
 
-    async def stream_chat(self, request: Request) -> AsyncIterator[Event]:
+    async def stream_chat(self, request: Request) -> AsyncGenerator[Event]:
         try:
-            async for event in self._chat(request):
-                yield event
+            async with aclosing(self._chat(request)) as events:  # closes the connection at once
+                async for event in events:
+                    yield event
         except httpx.TimeoutException:
             yield Failed("The model took too long to respond.", "timeout")
         except httpx.HTTPError:
             yield Failed(f"Lost the connection to Ollama at {shown(self.address)}. Is it running?",
                          "runtime_unavailable")
 
-    async def _chat(self, request: Request) -> AsyncIterator[Event]:
+    async def _chat(self, request: Request) -> AsyncGenerator[Event]:
         body: dict[str, Any] = {
             "model": request.model, "messages": request.messages, "stream": True,
             "truncate": request.truncate,
