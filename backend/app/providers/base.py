@@ -1,6 +1,7 @@
 """What the app needs from a model server."""
-from dataclasses import dataclass
-from typing import Protocol
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from typing import Any, Protocol
 
 
 class Unavailable(Exception):
@@ -17,6 +18,57 @@ class Model:
     capabilities: list[str]
 
 
+@dataclass(frozen=True)
+class Request:
+    """One question to a model. Messages and tools are in the form Ollama uses."""
+    model: str
+    messages: list[dict[str, Any]]
+    temperature: float
+    max_tokens: int | None = None
+    think: bool = False
+    tools: list[dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Usage:
+    total_ns: int = 0
+    reply_tokens: int = 0
+    reply_ns: int = 0
+    prompt_tokens: int = 0
+
+    def __add__(self, other: "Usage") -> "Usage":
+        return Usage(self.total_ns + other.total_ns, self.reply_tokens + other.reply_tokens,
+                     self.reply_ns + other.reply_ns, self.prompt_tokens + other.prompt_tokens)
+
+
+# What a model answers, in the order it arrives. The last event is one Done or one Failed.
+@dataclass(frozen=True)
+class Delta:
+    content: str = ""
+    thinking: str = ""
+
+
+@dataclass(frozen=True)
+class ToolCalls:
+    calls: list[dict[str, Any]]  # complete, and in the form in which they are sent back
+
+
+@dataclass(frozen=True)
+class Done:
+    reason: str
+    usage: Usage
+
+
+@dataclass(frozen=True)
+class Failed:
+    message: str
+    code: str
+    status: int | None = None
+
+
+Event = Delta | ToolCalls | Done | Failed
+
+
 class Provider(Protocol):
     address: str
 
@@ -25,6 +77,9 @@ class Provider(Protocol):
 
     async def list_models(self, timeout: float) -> list[Model]:
         """The models that may be used."""
+
+    def stream_chat(self, request: Request) -> AsyncIterator[Event]:
+        """One reply. A lost connection is a Failed event too, not an exception."""
 
     async def ocr(self, image_b64: str) -> str:
         """The text in the picture of a page, read by the OCR model."""

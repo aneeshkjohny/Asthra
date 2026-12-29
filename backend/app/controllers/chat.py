@@ -5,9 +5,10 @@ import json
 import os
 import re
 import time
+from collections.abc import AsyncIterator
+from dataclasses import replace
 from typing import Any
 
-import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
@@ -16,8 +17,9 @@ from .. import config, ingest, model_server, providers
 from ..logging_setup import log, request_id, where
 from ..models import conversation as conversations
 from ..models import message as messages
-from ..providers.base import Provider, Unavailable
+from ..providers.base import Delta, Failed, Provider, Request, ToolCalls, Unavailable, Usage
 from ..schemas import ChatRequest, PersistIn
+from ..tools import enabled_tools
 
 router = APIRouter()
 
@@ -244,9 +246,9 @@ def _apply_context(req: ChatRequest,
     return "\n\n".join(parts), msgs, documents
 
 
-async def _ollama_body(server: Provider, req: ChatRequest, system: str, msgs_in: list[dict[str, Any]],
-                       warnings: list[str] | None = None, documents: str = "") -> dict[str, Any]:
-    """Translate our request into Ollama's /api/chat body (M -> C translation)."""
+async def _request(server: Provider, req: ChatRequest, system: str, msgs_in: list[dict[str, Any]],
+                   warnings: list[str] | None = None, documents: str = "") -> Request:
+    """What the model gets: the prompt, with the attachments' text in it, and the options."""
     msgs: list[dict[str, Any]] = []
     for m in msgs_in:
         msgs.append(await _build_entry(m, server, warnings))
@@ -254,17 +256,10 @@ async def _ollama_body(server: Provider, req: ChatRequest, system: str, msgs_in:
     if documents:  # just ahead of the latest question, and never saved
         latest = max((i for i, m in enumerate(msgs) if m["role"] == "user"), default=len(msgs))
         msgs.insert(latest, {"role": "user", "content": documents})
-
-    body: dict[str, Any] = {"model": req.model, "messages": msgs, "stream": True}
     if system:
-        body["messages"].insert(0, {"role": "system", "content": system})
-    options: dict[str, Any] = {"temperature": req.temperature}
-    if req.max_tokens:
-        options["num_predict"] = req.max_tokens
-    body["options"] = options
-    if req.think:
-        body["think"] = True
-    return body
+        msgs.insert(0, {"role": "system", "content": system})
+    return Request(req.model, msgs, req.temperature, max_tokens=req.max_tokens, think=req.think,
+                   tools=enabled_tools() if req.tools else [])
 
 
 # Safety cap on how many tool-call rounds we run per turn (calculator / python / now
@@ -272,124 +267,45 @@ async def _ollama_body(server: Provider, req: ChatRequest, system: str, msgs_in:
 MAX_TOOL_ITERATIONS = 6
 
 
-def _merge_tool_calls(merged: list[dict[str, Any]], incoming: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Accumulate Ollama/OpenAI-style tool calls, which may stream across chunks.
-
-    Handles dict `arguments` (single chunk) as well as JSON-string fragments, and
-    parallel calls keyed by `function.index`.
-    """
-    for tc in incoming:
-        fn = tc.get("function", {})
-        idx = fn.get("index", 0)
-        while len(merged) <= idx:
-            merged.append({"function": {"index": idx, "name": "", "arguments": {}}})
-        target = merged[idx]
-        if "id" in tc and "id" not in target:
-            target["id"] = tc["id"]
-        tfn = target["function"]
-        if fn.get("name"):
-            tfn["name"] = fn["name"]
-        args = fn.get("arguments")
-        if isinstance(args, dict):
-            tfn["arguments"].update(args)
-        elif isinstance(args, str) and args:
-            target.setdefault("_raw_args", "")
-            target["_raw_args"] += args
-    return merged
-
-
-def _finalize_tool_calls(tool_calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Ensure every call has a dict `arguments`; parse any accumulated JSON string."""
-    out: list[dict[str, Any]] = []
-    for tc in tool_calls:
-        t = dict(tc)
-        raw = t.pop("_raw_args", None)
-        fn = dict(t.get("function", {}))
-        args = fn.get("arguments")
-        if isinstance(args, str):
-            try:
-                fn["arguments"] = json.loads(args or "{}")
-            except ValueError:
-                fn["arguments"] = {}
-        if raw:
-            try:
-                fn["arguments"] = json.loads(raw)
-            except ValueError:
-                pass
-        fn.setdefault("arguments", {})
-        t["function"] = fn
-        out.append(t)
-    return out
-
-
-async def _generate(server: Provider, req: ChatRequest, base_body: dict[str, Any]):
+async def _generate(server: Provider, request: Request) -> AsyncIterator[dict[str, Any]]:
     """Run the model (and any tool rounds), yielding event dicts."""
     from .. import tools as tools_module
-    work_msgs: list[dict[str, Any]] = list(base_body["messages"])
-    acc = {"total_duration": 0, "eval_count": 0, "eval_duration": 0, "prompt_eval_count": 0}
+    request = replace(request, messages=list(request.messages))
+    usage = Usage()
     finish_reason = "tool_limit"  # kept only if every round asked for another tool
 
     for _ in range(MAX_TOOL_ITERATIONS):
-        body = dict(base_body)
-        body["messages"] = work_msgs
-        completed = False
-        tool_calls: list[dict[str, Any]] = []
-        async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10)) as client:
-            async with client.stream("POST", f"{server.address}/api/chat", json=body) as r:
-                if r.status_code != 200:
-                    err = (await r.aread()).decode("utf-8", "replace")
-                    yield {"error": err, "status": r.status_code, "code": "model_error"}
-                    return
-                async for line in r.aiter_lines():
-                    if not line.strip():
-                        continue
-                    try:
-                        chunk = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if chunk.get("error"):  # Ollama reports mid-stream failures this way
-                        yield {"error": str(chunk["error"]), "code": "model_error"}
-                        return
-                    msg = chunk.get("message", {})
-                    out: dict[str, Any] = {}
-                    if msg.get("content"):
-                        out["content"] = msg["content"]
-                    if msg.get("thinking"):
-                        out["thinking"] = msg["thinking"]
-                    # Tool calls can arrive in any chunk, also before the final one.
-                    if msg.get("tool_calls"):
-                        _merge_tool_calls(tool_calls, msg["tool_calls"])
-                    if chunk.get("done"):
-                        completed = True
-                        finish_reason = chunk.get("done_reason") or "stop"
-                        for key in acc:
-                            acc[key] += chunk.get(key, 0) or 0
-                    if out:
-                        yield out
+        calls: list[dict[str, Any]] = []
+        async for event in server.stream_chat(request):
+            if isinstance(event, Delta):
+                yield {k: v for k, v in (("content", event.content), ("thinking", event.thinking)) if v}
+            elif isinstance(event, ToolCalls):
+                calls = event.calls
+            elif isinstance(event, Failed):
+                status = {"status": event.status} if event.status else {}
+                yield {"error": event.message, **status, "code": event.code}
+                return
+            else:
+                usage += event.usage
+                finish_reason = event.reason
 
-        if not completed:
-            yield {"error": "The model stopped before finishing its reply.", "code": "interrupted"}
-            return
-        if not tool_calls or not req.tools:  # never run tools that were not offered
+        if not calls or not request.tools:  # never run tools that were not offered
             break
 
-        tool_calls = _finalize_tool_calls(tool_calls)
-        work_msgs.append({"role": "assistant", "content": "", "tool_calls": tool_calls})
-        for tc in tool_calls:
-            fn = tc.get("function", {})
-            name = fn.get("name", "")
-            args = fn.get("arguments", {})
+        request.messages.append({"role": "assistant", "content": "", "tool_calls": calls})
+        for call in calls:
+            name, args = call["function"].get("name", ""), call["function"]["arguments"]
             result = await run_in_threadpool(tools_module.execute, name, args)
-            work_msgs.append({"role": "tool", "name": name, "content": result})
+            request.messages.append({"role": "tool", "name": name, "content": result})
             yield {"tool": {"name": name, "args": args, "result": result}}
     else:
         finish_reason = "tool_limit"
 
     stats = {
-        "duration_s": round(acc["total_duration"] / 1e9, 2),
-        "eval_count": acc["eval_count"],
-        "eval_duration_s": round((acc["eval_count"] and acc["eval_duration"] / 1e9) or 0, 2),
-        "prompt_eval_count": acc["prompt_eval_count"],
+        "duration_s": round(usage.total_ns / 1e9, 2),
+        "eval_count": usage.reply_tokens,
+        "eval_duration_s": round((usage.reply_tokens and usage.reply_ns / 1e9) or 0, 2),
+        "prompt_eval_count": usage.prompt_tokens,
     }
     yield {"done": True, "finish_reason": finish_reason, "stats": stats}
 
@@ -433,25 +349,14 @@ async def chat(req: ChatRequest) -> Any:
             # the response has started and the reader can be told about it.
             if any(m.get("attachments") for m in msgs):
                 yield f"data: {json.dumps({'progress': 'Reading attachments…'})}\n\n"
-            base_body = await _ollama_body(server, req, system, msgs, warnings, documents)
-            if req.tools:
-                from .. import tools as tools_module
-                base_body["tools"] = tools_module.enabled_tools()
+            request = await _request(server, req, system, msgs, warnings, documents)
             for warning in dict.fromkeys(warnings):  # history is read again, so a file can repeat
                 yield f"data: {json.dumps({'warning': warning})}\n\n"
             yield f"data: {json.dumps({'progress': 'Waiting for the model…'})}\n\n"
-            async for event in _generate(server, req, base_body):
+            async for event in _generate(server, request):
                 if "done" in event or "error" in event:
                     last = event
                 yield f"data: {json.dumps(event)}\n\n"
-        except httpx.TimeoutException:
-            last = {"error": "The model took too long to respond.", "code": "timeout"}
-            yield f"data: {json.dumps(last)}\n\n"
-        except httpx.HTTPError:
-            at = model_server.shown(server.address)
-            last = {"error": f"Lost the connection to Ollama at {at}. Is it running?",
-                    "code": "runtime_unavailable"}
-            yield f"data: {json.dumps(last)}\n\n"
         except Exception as e:
             log.error("Could not produce the reply. %s", where(e))
             message = (f"Something went wrong while preparing the reply (request ID {request_id.get()}). "
