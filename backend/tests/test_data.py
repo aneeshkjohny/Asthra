@@ -124,3 +124,23 @@ def test_removing_old_chats_never_stops_the_app_from_starting(client, cannot_com
     database.execute("UPDATE conversations SET updated_at='2020-01-01T00:00:00'")
     retention.remove_older_than(30)
     assert client.get("/api/conversations").json() == []
+
+
+def test_the_app_says_where_the_data_is_and_what_can_leave(client, dirs):
+    assert client.get("/api/data").json() == {
+        "database": str(dirs["data"] / "asthra.db"), "uploads": str(dirs["data"] / "uploads"),
+        "model_host": "127.0.0.1", "models_on_this_computer": True,
+        "cloud_models": False, "python_tool": False, "retention_days": 0}
+
+
+def test_what_can_leave_follows_the_settings(dirs, ollama, monkeypatch):
+    monkeypatch.setenv("OLLAMA_URL", "http://someone:hunter2@gpu.example:11434")
+    monkeypatch.setenv("ASTHRA_ALLOW_CLOUD_MODELS", "1")
+    monkeypatch.setenv("ASTHRA_ENABLE_PYTHON_TOOL", "1")
+    monkeypatch.setenv("ASTHRA_RETENTION_DAYS", "30")
+    with running_app() as client:
+        response = client.get("/api/data")
+    said = response.json()
+    assert (said["model_host"], said["models_on_this_computer"]) == ("gpu.example", False)
+    assert (said["cloud_models"], said["python_tool"], said["retention_days"]) == (True, True, 30)
+    assert "hunter2" not in response.text
