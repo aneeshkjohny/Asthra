@@ -278,12 +278,45 @@ def test_the_settings_of_the_app_are_not_those_of_a_chat(open_app):
     dialog = page.get_by_role("dialog", name="Settings", exact=True)
     tabs = dialog.locator(".modal-tabs button")
     expect(tabs).to_have_text(["Appearance", "Models", "Skills", "Data"])
-    width = dialog.evaluate("e => e.offsetWidth")
     for i in range(tabs.count()):
         tabs.nth(i).click()
         expect(dialog.get_by_role("heading", level=2)).to_have_text("Settings")
         expect(dialog.get_by_label("Instructions")).to_have_count(0)
-        assert dialog.evaluate("e => e.offsetWidth") == width
+
+
+def test_the_settings_have_the_shape_of_the_window_and_are_a_third_smaller(open_app, ollama):
+    ollama.models = [f"model-{n}" for n in range(30)]  # more than fits
+    page = open_app()
+    page.get_by_role("button", name="Settings", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Settings", exact=True)
+    shape = "e => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight]"  # not its opening animation
+    for tab in ("Appearance", "Models", "Skills", "Data"):
+        dialog.get_by_role("button", name=tab, exact=True).click()
+        for width, height in ((1280, 800), (1800, 1000)):
+            page.set_viewport_size({"width": width, "height": height})
+            is_shape = dialog.evaluate(shape)
+            wanted = [width / 6, height / 6, width * 2 / 3, height * 2 / 3]
+            assert all(abs(a - b) <= 1 for a, b in zip(is_shape, wanted, strict=True)), f"{tab}: {is_shape}"
+    dialog.get_by_role("button", name="Models", exact=True).click()
+    dialog.locator("summary", has_text="Model Server").click()
+    dialog.get_by_role("button", name="Test Connection").scroll_into_view_if_needed()
+    expect(dialog.get_by_role("button", name="Close")).to_be_in_viewport(ratio=1)  # only the content moves
+    dialog.get_by_role("button", name="Skills", exact=True).click()
+    assert dialog.locator(".modal-body").evaluate("e => e.scrollTop") == 0
+    page.set_viewport_size({"width": 390, "height": 700})
+    left, top, width, height = dialog.evaluate(shape)
+    assert left >= 8 and top >= 8 and width >= 350 and height >= 650  # a third less would be too small
+
+
+def test_models_are_listed_in_two_columns(open_app, ollama):
+    ollama.models = [f"model-{n}" for n in range(5)]
+    page = open_app()
+    tab = models_tab(page, ollama)
+    rows = tab.get_by_role("region", name="Installed Models").locator(".model-row")
+    expect(rows).to_have_count(5)
+    for width, columns in ((1280, 2), (1920, 2), (390, 1)):
+        page.set_viewport_size({"width": width, "height": 800})
+        assert len(set(rows.evaluate_all("rows => rows.map(row => row.offsetLeft)"))) == columns, width
 
 
 def test_the_buttons_at_the_top_fit_on_a_phone(open_app, ollama):

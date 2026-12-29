@@ -41,8 +41,8 @@ export function SettingsModal(p: Props) {
   }, [p.onClose])
 
   return (
-    <div className="overlay" onClick={e => e.target === e.currentTarget && p.onClose()}>
-      <div className="modal wide app-settings" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Settings">
+    <div className="overlay centred" onClick={e => e.target === e.currentTarget && p.onClose()}>
+      <div className="modal app-settings" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Settings">
         <div className="modal-head">
           <h2>Settings</h2>
           <button className="icon-btn" onClick={p.onClose} aria-label="Close"><Icon name="close" /></button>
@@ -53,7 +53,7 @@ export function SettingsModal(p: Props) {
             <button key={id} className={`tab ${tab === id ? 'on' : ''}`} aria-pressed={tab === id} onClick={() => setTab(id)}>{TABS[id]}</button>
           ))}
         </div>
-        <div className="modal-body">
+        <div className="modal-body" key={tab}>
           {tab === 'look' && <AppearanceSettings look={p.look} />}
           {tab === 'skills' && <SkillsManager skills={p.skills} onChanged={p.onSkillsChanged} onError={p.onError} />}
           {tab === 'models' && (
