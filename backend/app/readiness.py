@@ -1,11 +1,11 @@
 """Whether a chat could be answered right now. Says only which part is not ready."""
 import tempfile
 
-import httpx
+from fastapi.concurrency import run_in_threadpool
 
-from . import config, model_server
+from . import config, providers
 from . import database as db
-from .controllers.chat import usable_models
+from .providers.base import Unavailable
 
 
 def _database() -> bool:
@@ -16,13 +16,11 @@ def _database() -> bool:
         return False
 
 
-def _models() -> list | None:
+async def _models() -> list | None:
     """The models that may be used, or None if Ollama does not answer."""
     try:
-        response = httpx.get(f"{model_server.url()}/api/tags", timeout=3)
-        response.raise_for_status()
-        return usable_models(response.json().get("models", []))
-    except (httpx.HTTPError, db.Error, ValueError, AttributeError, KeyError):
+        return await providers.current().list_models(timeout=3)
+    except (Unavailable, db.Error):
         return None
 
 
@@ -34,11 +32,15 @@ def _writable(folder: str) -> bool:
         return False
 
 
-def check() -> dict[str, bool]:
-    models = _models()
+def _data_folder() -> bool:
+    return _writable(config.DATA_DIR) and _writable(config.UPLOAD_DIR)
+
+
+async def check() -> dict[str, bool]:
+    models = await _models()
     return {
-        "database": _database(),
+        "database": await run_in_threadpool(_database),
         "ollama": models is not None,
         "model": bool(models),
-        "data_folder": _writable(config.DATA_DIR) and _writable(config.UPLOAD_DIR),
+        "data_folder": await run_in_threadpool(_data_folder),
     }

@@ -1,9 +1,13 @@
 """Controller: the address of the model server."""
+import asyncio
+
 from fastapi import APIRouter, HTTPException
 
 from .. import config, model_server
 from ..logging_setup import log
 from ..models import app_settings
+from ..providers import Ollama
+from ..providers.base import Unavailable
 from ..schemas import ModelServer
 
 router = APIRouter()
@@ -44,4 +48,13 @@ def forget_model_server() -> dict:
 
 @router.post("/api/model-server/test")
 async def test_model_server(body: ModelServer) -> dict:
-    return await model_server.test(_address(body))
+    """Whether Ollama answers at an address, without saving it."""
+    server = Ollama(_address(body))
+    try:
+        async with asyncio.timeout(5):  # for both questions
+            version, models = await server.version(timeout=5), await server.list_models(timeout=5)
+    except TimeoutError:
+        return {"ok": False, "error": "It did not answer in time."}
+    except Unavailable as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "version": version, "models": len(models)}

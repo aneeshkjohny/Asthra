@@ -2,7 +2,6 @@
 
 Every chat and attached document is sent there. Asthra itself still listens on this computer only.
 """
-import asyncio
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -63,30 +62,3 @@ def cleaned(address: str) -> str:
     if any(c in address for c in "?#\\"):
         raise ValueError("The address must not contain ?, # or a backslash.")
     return address.rstrip("/")
-
-
-async def test(address: str) -> dict:
-    """Whether Ollama answers there. Says nothing about what else might have answered."""
-    def failed(why: str) -> dict:
-        return {"ok": False, "error": why}
-
-    answers = []
-    try:
-        async with asyncio.timeout(5), httpx.AsyncClient(timeout=None) as client:  # noqa: S113 - 5 s in all
-            for path in ("/api/version", "/api/tags"):
-                response = await client.get(address + path)  # redirects are not followed
-                if response.is_redirect:
-                    return failed("It answered with a redirect. Enter the address it leads to.")
-                if response.status_code != 200:
-                    return failed(f"It answered with an error (status {response.status_code}).")
-                answers.append(response.json())
-        version, models = answers[0].get("version"), answers[1]["models"]
-        if not isinstance(models, list):
-            raise TypeError
-    except TimeoutError:
-        return failed("It did not answer within 5 seconds.")
-    except httpx.HTTPError:
-        return failed("Could not connect to it. Is it running, and does it accept other computers?")
-    except (ValueError, KeyError, TypeError, AttributeError):
-        return failed("Something answered, but it is not Ollama.")
-    return {"ok": True, "version": version if isinstance(version, str) else None, "models": len(models)}
