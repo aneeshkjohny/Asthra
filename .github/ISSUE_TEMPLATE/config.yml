@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/aneeshkjohny/Asthra/security/policy
+    about: Please do not open an issue. This page says how to report it privately.

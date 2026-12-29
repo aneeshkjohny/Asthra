@@ -1,0 +1,19 @@
+name: Idea
+description: Something Asthra should do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do that is hard or impossible today?
+      description: Everyone can read this, so please leave out private documents and chats.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do instead today?

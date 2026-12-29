@@ -1,0 +1,47 @@
+name: Something does not work
+description: A bug in Asthra
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everyone can read this.** Please leave out private documents, chats, names and addresses, also in screenshots and logs. If a file causes the problem, describe it or make a small one with invented content.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      placeholder: |
+        1. Attach a PDF with …
+        2. Ask …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Asthra
+      description: The number of the release, or what `git log -1 --oneline` says.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and browser
+      placeholder: Ubuntu 24.04, Firefox
+  - type: input
+    id: model
+    attributes:
+      label: Model and version of Ollama
+      description: "`ollama --version` says it."
+      placeholder: llama3.2:3b, Ollama 0.40.0
+  - type: textarea
+    id: log
+    attributes:
+      label: Messages
+      description: What the app or the terminal said. Asthra's log leaves out what was said in chats and the names of files, but please look through it.
+      render: text
