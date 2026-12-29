@@ -1,22 +1,86 @@
-import type { Model } from '../../api'
+import type { Model, RunInput } from '../../api'
 import type { IconName } from '../../Icon'
 import { readsPages } from '../../util'
 import { extractArtifact, type Artifact } from '../chat/artifact'
 
-export type TaskId = 'make'
+export type TaskId = RunInput['task']
 
 export interface Task {
   id: TaskId
   name: string
   icon: IconName
   group: string
-  /** What a model must be able to do, in the words of Ollama. */
+  /** What a model must be able to do, in the words of Ollama, and what to say if none can. */
   needs: string
+  lacking: string
+  /** The name of the input, and an example of it. */
+  input: string
+  placeholder: string
+  /** What a low and a high temperature are good for. */
+  creativity: string
+  start: { title: string; about: string; examples: { name: string; text: string }[] }
 }
+
+const sentences = (...texts: string[]) => texts.map(text => ({ name: text, text }))
 
 /** The kinds of tests. One is listed here only when it works. */
 export const TASKS: Task[] = [
-  { id: 'make', name: 'Generate Code', icon: 'code', group: 'Code', needs: 'completion' },
+  {
+    id: 'make', name: 'Generate Code', icon: 'code', group: 'Code',
+    needs: 'completion', lacking: 'None of your models can write code.',
+    input: 'What to Build', placeholder: 'Describe a small page…',
+    creativity: 'Low for code that works, high for more surprising pages (the temperature).',
+    start: {
+      title: 'See What a Model Builds',
+      about: 'Describe a small page. The model writes its code, and the page opens here for you to try.',
+      examples: sentences(
+        'A tip calculator. It asks for the bill, the tip and the number of people, and shows what each person pays.',
+        'A quiz with five questions about the planets, which counts the right answers.',
+        'A to-do list where I can add tasks, tick them off and remove them.',
+        'A clock that shows the time in London, New York and Tokyo.',
+      ),
+    },
+  },
+  {
+    id: 'review', name: 'Review Code', icon: 'review', group: 'Code',
+    needs: 'completion', lacking: 'None of your models can review code.',
+    input: 'Code to Review', placeholder: 'Paste your code…',
+    creativity: 'Low for much the same comments each time, high for more varied ones (the temperature).',
+    start: {
+      title: 'See What a Model Finds',
+      about: 'Paste some code. The comments of the model appear below the lines they are about. Your files are not changed.',
+      examples: [
+        { name: 'An average that fails for an empty list', text: `def average(prices):
+    total = 0
+    for price in prices:
+        total += price
+    return total / len(prices)
+
+
+print(average([12.5, 8.0]))
+` },
+        { name: 'A search that lets anyone read the database', text: `import sqlite3
+
+
+def find_user(name):
+    db = sqlite3.connect("shop.db")
+    query = "SELECT * FROM users WHERE name = '" + name + "'"
+    return db.execute(query).fetchone()
+` },
+        { name: 'A function that says it is done too early', text: `async function saveAll(orders) {
+  orders.forEach(async order => {
+    await save(order)
+  })
+  console.log('All orders are saved')
+}
+` },
+        { name: 'Good code, which needs no comments', text: `def is_leap_year(year: int) -> bool:
+    """Whether February has 29 days in this year."""
+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+` },
+      ],
+    },
+  },
 ]
 
 export const taskOf = (id: TaskId): Task => TASKS.find(t => t.id === id)!

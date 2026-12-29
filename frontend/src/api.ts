@@ -218,7 +218,8 @@ export type ReplyEvent =
 
 /** What is given to a model in the playground. */
 export interface RunInput {
-  task: 'make'
+  task: 'make' | 'review'
+  /** What to make, or the code to review. */
   text: string
   temperature: number
 }

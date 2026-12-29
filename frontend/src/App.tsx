@@ -75,7 +75,7 @@ export default function App() {
   const look = useTheme()
   const [workspace, setWorkspace] = useState<WorkspaceId>('chat')
   const [test, setTest] = useState<TaskId>('make')
-  const [playgroundOpened, setPlaygroundOpened] = useState(false)
+  const [openTests, setOpenTests] = useState<TaskId[]>([]) // each keeps its input and its results
   const testRuns = useRuns(setToast)
   const {
     models, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
@@ -249,12 +249,17 @@ export default function App() {
   function openWorkspace(id: WorkspaceId) {
     setWorkspace(id)
     if (id !== 'playground') return
-    setPlaygroundOpened(true)
+    showTest(test)
     void testRuns.refresh()
   }
 
-  function openTest(task: TaskId, run?: string) {
+  function showTest(task: TaskId) {
     setTest(task)
+    setOpenTests(all => (all.includes(task) ? all : [...all, task]))
+  }
+
+  function openTest(task: TaskId, run?: string) {
+    showTest(task)
     if (run) void testRuns.open(run)
     if (isNarrow()) setSidebarCollapsed(true)
   }
@@ -373,7 +378,7 @@ export default function App() {
         onSearch={doSearch}
         onPickResult={pickResult}
         instead={workspace === 'playground' ? (
-          <TestList task={test} runs={testRuns.runs} current={testRuns.current} onOpen={task => openTest(task)}
+          <TestList task={test} runs={testRuns.runs} current={testRuns.current[test] ?? null} onOpen={task => openTest(task)}
             onOpenRun={run => openTest(run.task, run.id)} onDeleteRun={testRuns.remove} />
         ) : undefined}
       />
@@ -418,11 +423,12 @@ export default function App() {
           </div>}
         </div>
 
-        {playgroundOpened && (
-          <Playground task={test} hidden={workspace !== 'playground'} models={models} preferred={model}
-            opened={testRuns.opened} saved={testRuns.current} onSaved={testRuns.show} onError={setToast}
+        {openTests.map(task => (
+          <Playground key={task} task={task} hidden={workspace !== 'playground' || task !== test} models={models} preferred={model}
+            opened={testRuns.opened?.task === task ? testRuns.opened : null} saved={testRuns.current[task] ?? null}
+            onSaved={run => testRuns.show(task, run)} onError={setToast}
             reachable={!modelsError} elsewhere={elsewhere || ''} onRetry={() => loadModels()} onAddModels={() => openSettings('models')} />
-        )}
+        ))}
         {/* Hidden, not removed: a reply goes on, and what was typed stays. */}
         <div className="panes" hidden={workspace !== 'chat'}>
         <div className="chat-col">

@@ -35,6 +35,7 @@ class Request:
     max_tokens: int | None = None
     think: bool = False
     tools: list[dict[str, Any]] = field(default_factory=list)
+    form: dict[str, Any] | None = None  # a JSON schema that the reply has to follow
     truncate: bool = False  # if the prompt is too long, drop its oldest messages, without saying so
 
 

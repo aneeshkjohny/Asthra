@@ -10,25 +10,26 @@ export interface Result {
   stats?: Partial<Stats>
 }
 
+const key = ({ task, text, temperature }: RunInput) => JSON.stringify([task, text, temperature])
+
 /** Running a test with one or more models and following the results. `saved` is the run they belong to. */
 export function useRun(saved: string | null, onSaved: (run: string | null) => void) {
   const [results, setResults] = useState<Result[]>([]) // of one input, and one for each model
-  const [madeFrom, setMadeFrom] = useState('') // that input
+  const [madeFrom, setMadeFrom] = useState<RunInput | null>(null) // that input
   const connection = useRef<AbortController | null>(null)
 
   /** The models that have no result for this input yet. */
-  const missing = (input: RunInput, models: string[]) => JSON.stringify(input) !== madeFrom ? models
+  const missing = (input: RunInput, models: string[]) => !madeFrom || key(input) !== key(madeFrom) ? models
     : models.filter(m => !results.some(r => r.model === m && r.state === 'done'))
 
   /** One after the other: together they would share the graphics card, and the times would say nothing. */
   async function run(input: RunInput, models: string[]) {
     const { signal } = (connection.current = new AbortController())
     const left = missing(input, models)
-    const from = JSON.stringify(input)
-    const more = from === madeFrom && left.length > 0 // for the results that are there already
+    const more = !!madeFrom && key(input) === key(madeFrom) && left.length > 0 // for the results that are there already
     const todo = left.length ? left : models
     let run = more ? saved : null
-    setMadeFrom(from)
+    setMadeFrom(input)
     onSaved(run)
     setResults(all => [
       ...(more ? all.filter(r => !todo.includes(r.model)) : []),
@@ -69,10 +70,10 @@ export function useRun(saved: string | null, onSaved: (run: string | null) => vo
 
   /** Show what was saved earlier. */
   function show(input: RunInput, { results: old }: TestRunDetails) {
-    setMadeFrom(JSON.stringify(input))
+    setMadeFrom(input)
     setResults([...new Map(old.map(({ model, content, stats: { reason, ...stats } }): [string, Result] => [
       model, { model, state: 'done', about: '', content, reason, stats }])).values()])
   }
 
-  return { results, running: results.some(r => r.state === 'running' || r.state === 'waiting'), missing, run, stop, show }
+  return { results, madeFrom, running: results.some(r => r.state === 'running' || r.state === 'waiting'), missing, run, stop, show }
 }

@@ -13,7 +13,7 @@ What changed for the people who use Asthra, the newest version first. Versions f
 - `backend/backup.py` to back up and restore, and `backend/cleanup.py` to find files that no chat refers to.
 - Warnings when the model does not get all of a file or chat, when Ollama is not running, and when it is too old.
 - **Settings → Appearance**: light or dark, and the colour of buttons and icons: one of six, or your own.
-- **Playground**, next to the chat: test a model with one input, outside of any chat. The first kind of test is **Generate Code**: describe a page, watch the model write it, and use it right there. Two models can get the same input, one after the other, to compare them. Tests are saved and can be opened again.
+- **Playground**, next to the chat: test a model with one input, outside of any chat. **Generate Code**: describe a page, watch the model write it, and use it right there. **Review Code**: the comments of the model are shown below the lines they are about, with suggested fixes. Two models can get the same input, one after the other, to compare them. Tests are saved and can be opened again.
 - Settings for one chat have a place of their own, at the top of the chat. **Settings** is for the whole app.
 - Use with the keyboard alone, names for screen readers, and better contrast.
 
