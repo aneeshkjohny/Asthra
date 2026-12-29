@@ -5,7 +5,8 @@ import zipfile
 from fastapi import HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
-from . import config, ingest
+from . import config
+from .extractors import Unreadable, office
 
 
 async def save_upload(file: UploadFile, path: str) -> int:
@@ -25,8 +26,8 @@ async def save_upload(file: UploadFile, path: str) -> int:
         raise HTTPException(413, f"File too large (max {config.MAX_UPLOAD_MB} MB)")
     if path.lower().endswith((".docx", ".xlsx")):
         try:
-            await run_in_threadpool(ingest.check_unpacked, path)
-        except ingest.Unreadable as e:
+            await run_in_threadpool(office.check_unpacked, path)
+        except Unreadable as e:
             os.remove(path)
             raise HTTPException(413, f"{file.filename}: {e}") from None
         except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError):

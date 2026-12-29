@@ -61,7 +61,7 @@ async def _build_entry(m: dict[str, Any], server: Provider, warnings: list[str],
         if a.get("kind") == "image":
             images.append(await run_in_threadpool(_picture, path))
             continue
-        file = await extraction.read(server, path, name, a.get("kind") or "")
+        file = await extraction.read(server, path, name)
         warnings += [f"{name}: {note}" for note in file.notes]
         images += file.images
         parts = []
@@ -98,7 +98,7 @@ async def _project_files(server: Provider, proj: dict[str, Any],
         if f.get("kind") == "image":  # images need the vision path, not plain-text context
             warnings.append(f"Project file {name} is an image, which is not sent to the model.")
             continue
-        file = await extraction.read(server, f["path"], name, f.get("kind") or "")
+        file = await extraction.read(server, f["path"], name)
         warnings += [f"Project file {name}: {note}" for note in file.notes]
         if file.images and not file.text:
             warnings.append(f"Project file {name}: its scanned pages could not be read.")

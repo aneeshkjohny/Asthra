@@ -21,7 +21,7 @@ def read_pdf(client, dirs):
                 asked.append(image)
                 return ocr(len(asked))
 
-        return asyncio.run(extraction.read(Server(), str(path), "x.pdf", "pdf")), asked
+        return asyncio.run(extraction.read(Server(), str(path), "x.pdf")), asked
 
     return run
 
