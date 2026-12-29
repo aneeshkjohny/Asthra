@@ -3,10 +3,9 @@ this layer returns data or None and stays HTTP-agnostic."""
 import json
 import os
 import uuid
-from datetime import datetime
 from typing import Any
 
-from .. import config
+from .. import config, timestamps
 from .. import database as db
 from ..views.serializers import row_to_conversation
 
@@ -16,7 +15,7 @@ def create(title: str, model: str, settings: dict[str, Any],
            project_id: str | None = None) -> dict[str, Any]:
     skills = skills or []
     conv_id = uuid.uuid4().hex
-    now = datetime.utcnow().isoformat()
+    now = timestamps.now()
     db.execute(
         "INSERT INTO conversations (id, title, model, settings, skills, project_id, created_at, updated_at)"
         " VALUES (?,?,?,?,?,?,?,?)",
@@ -94,5 +93,5 @@ def set_title_if_default(conv_id: str, title: str) -> None:
     if cur:
         db.execute(
             "UPDATE conversations SET updated_at=? WHERE id=?",
-            (datetime.utcnow().isoformat(), conv_id),
+            (timestamps.now(), conv_id),
         )

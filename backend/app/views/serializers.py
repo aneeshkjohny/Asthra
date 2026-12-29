@@ -2,6 +2,8 @@
 import json
 from typing import Any
 
+from ..timestamps import with_zone
+
 
 def row_to_conversation(row) -> dict[str, Any]:
     keys = row.keys()
@@ -12,8 +14,8 @@ def row_to_conversation(row) -> dict[str, Any]:
         "settings": json.loads(row["settings"] or "{}"),
         "skills": json.loads(row["skills"] or "[]") if "skills" in keys else [],
         "project_id": row["project_id"] if "project_id" in keys else None,
-        "created_at": row["created_at"],
-        "updated_at": row["updated_at"],
+        "created_at": with_zone(row["created_at"]),
+        "updated_at": with_zone(row["updated_at"]),
     }
 
 
@@ -27,8 +29,8 @@ def row_to_project(row) -> dict[str, Any]:
         "default_skills": json.loads(row["default_skills"] or "[]"),
         "n_conversations": row["n_conversations"] if "n_conversations" in keys else 0,
         "n_files": row["n_files"] if "n_files" in keys else 0,
-        "created_at": row["created_at"],
-        "updated_at": row["updated_at"],
+        "created_at": with_zone(row["created_at"]),
+        "updated_at": with_zone(row["updated_at"]),
     }
 
 
@@ -40,7 +42,7 @@ def to_project_file(row) -> dict[str, Any]:
         "kind": row["kind"],
         "mime": row["mime"],
         "size": row["size"],
-        "created_at": row["created_at"],
+        "created_at": with_zone(row["created_at"]),
         "url": f"/api/projects/{row['project_id']}/files/{row['id']}/download",
     }
 
@@ -63,7 +65,7 @@ def row_to_message(row) -> dict[str, Any]:
         "attachments": attachments,
         "images": images,
         "tools": tools,
-        "created_at": row["created_at"],
+        "created_at": with_zone(row["created_at"]),
     }
 
 
