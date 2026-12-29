@@ -6,12 +6,13 @@ from weakref import WeakValueDictionary
 
 from fastapi.concurrency import run_in_threadpool
 
-from .. import config, ingest
+from .. import config, extractors
+from ..extractors import isolated
 from ..logging_setup import log
 from ..models import extraction as stored
 from ..providers.base import Provider, Unavailable
 
-VERSION = 1  # add one when a change to ingest.py or to this file makes the result differ
+VERSION = 1  # add one when a change to the extractors or to this file makes the result differ
 TOO_LONG = "only the first {:,} characters were read."
 _locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()  # no file is read twice at once
 
@@ -29,13 +30,13 @@ def _extractor() -> str:
     return f"{VERSION} {config.MAX_EXTRACT_CHARS} {config.MAX_OCR_PAGES} {config.OCR_MODEL}"
 
 
-async def read(server: Provider | None, path: str, name: str, kind: str) -> Extraction:
+async def read(server: Provider | None, path: str, name: str) -> Extraction:
     """The text of a file. Without a server, scanned pages are left for a later call to read."""
     file_id, extractor = os.path.basename(path), _extractor()
     async with _locks.setdefault(file_id, asyncio.Lock()):
         if known := await run_in_threadpool(stored.get, file_id, extractor):
             return Extraction(*known)
-        result, finished = await _read(server, path, name, kind)
+        result, finished = await _read(server, path, name)
         if finished and os.path.isfile(path):  # it can have been deleted meanwhile
             await run_in_threadpool(stored.put, file_id, extractor, result.text, result.notes,
                                     result.readable)
@@ -46,18 +47,17 @@ async def prepare(path: str, name: str, kind: str) -> None:
     """Read a file that was just added, so that the first message about it need not wait."""
     try:
         if kind != "image":
-            await read(None, path, name, kind)
+            await read(None, path, name)
     except Exception as e:  # said when a message needs the file
         log.warning("Could not read a file that was added: %s", type(e).__name__)
 
 
-async def _read(server: Provider | None, path: str, name: str, kind: str) -> tuple[Extraction, bool]:
+async def _read(server: Provider | None, path: str, name: str) -> tuple[Extraction, bool]:
     """What the file says, and whether reading it again would give the same."""
-    limits = ingest.Limits(chars=config.MAX_EXTRACT_CHARS, scans=config.MAX_OCR_PAGES)
+    limits = extractors.Limits(chars=config.MAX_EXTRACT_CHARS, scans=config.MAX_OCR_PAGES)
     try:
-        contents = await run_in_threadpool(ingest.read, path, name, kind, limits)
-    except ingest.Unreadable as e:
-        log.warning("Could not read a file: %s", type(e.__cause__ or e).__name__)
+        contents = await isolated.read(path, name, limits)
+    except extractors.Unreadable as e:
         return Extraction("", [str(e)], readable=False), True
     if contents.scans and not server:
         return Extraction("", []), False
@@ -74,7 +74,7 @@ async def _read(server: Provider | None, path: str, name: str, kind: str) -> tup
         else:
             images.append(picture)
     text, end = "\n\n".join(p for p in contents.pages if p.strip()).strip(), ""
-    if images and not ingest.is_thin(text):
+    if images and not extractors.is_thin(text):
         # A model without vision rejects images, so a document that has text must
         # not come to depend on them. Only one with next to no text does.
         notes.append(f"{len(images)} scanned page(s) could not be read.")

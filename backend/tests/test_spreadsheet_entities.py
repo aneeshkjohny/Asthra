@@ -35,7 +35,7 @@ def workbook(folder, where, before, text):
 
 @pytest.mark.parametrize("where", ["shared", "inline"])
 def test_entities_in_a_spreadsheet_are_refused(client, ollama, tmp_path, where):
-    from app import ingest
+    from app import extractors
 
     def ask(path):
         file = client.post("/api/upload", files={"file": (path.name, path.read_bytes())}).json()
@@ -47,4 +47,4 @@ def test_entities_in_a_spreadsheet_are_refused(client, ollama, tmp_path, where):
     warnings, sent = ask(workbook(tmp_path, where, "", "ordinary words"))
     assert warnings == [] and "ordinary words" in sent  # the same file is fine without entities
     warnings, sent = ask(workbook(tmp_path, where, ENTITIES, "&b;"))
-    assert warnings == [f"book.xlsx: {ingest.DAMAGED}"] and "EXPANDED" not in sent
+    assert warnings == [f"book.xlsx: {extractors.DAMAGED}"] and "EXPANDED" not in sent

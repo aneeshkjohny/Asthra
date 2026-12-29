@@ -127,7 +127,7 @@ def test_what_was_read_goes_when_the_file_goes(client):
 
 def test_a_large_spreadsheet_is_not_read_to_its_end(client, dirs):
     """This one is damaged at its end, and like many it does not state how large its sheet is."""
-    from app import ingest
+    from app import extractors
 
     path = dirs["root"] / "big.xlsx"
     with zipfile.ZipFile(io.BytesIO(workbook(3000, 20))) as source, zipfile.ZipFile(path, "w") as target:
@@ -137,28 +137,28 @@ def test_a_large_spreadsheet_is_not_read_to_its_end(client, dirs):
                 assert b"<dimension" not in data
                 data = data[:-200]
             target.writestr(name, data)
-    limits = ingest.Limits(chars=100, scans=0)
-    [text] = ingest.read(str(path), "big.xlsx", "", limits).pages
+    limits = extractors.Limits(chars=100, scans=0)
+    [text] = extractors.read(str(path), "big.xlsx", limits).pages
     assert text.startswith("# sheet: Sheet\n1 | 1 | 1") and 100 < len(text) < 300
 
 
 @pytest.mark.parametrize("limits, note", [
     ({"pages": 2}, "first 2 pages"), ({"seconds": 0}, "longer than 0 seconds")])
 def test_limits_on_a_pdf(client, dirs, limits, note):
-    from app import ingest
+    from app import extractors
 
     path = dirs["root"] / "a.pdf"
     path.write_bytes(make_pdf("one", "two", "three"))
-    contents = ingest.read(str(path), "a.pdf", "pdf", ingest.Limits(chars=1000, scans=0, **limits))
+    contents = extractors.read(str(path), "a.pdf", extractors.Limits(chars=1000, scans=0, **limits))
     assert "three" not in "".join(contents.pages) and note in contents.notes[0]
 
 
 def test_limit_on_cells(client, dirs):
-    from app import ingest
+    from app import extractors
 
     path = dirs["root"] / "a.xlsx"
     path.write_bytes(workbook(50, 10))
-    contents = ingest.read(str(path), "a.xlsx", "", ingest.Limits(chars=10**6, scans=0, cells=100))
+    contents = extractors.read(str(path), "a.xlsx", extractors.Limits(chars=10**6, scans=0, cells=100))
     assert contents.pages[0].count("1") <= 110 and "first 100 cells" in contents.notes[0]
 
 
@@ -173,9 +173,9 @@ def packed(size, claimed=None):
 
 @pytest.mark.parametrize("path", ["/api/upload", "/api/projects/{project}/files"])
 def test_a_file_that_unpacks_to_too_much_is_refused(client, dirs, monkeypatch, path):
-    from app import ingest
+    from app.extractors import office
 
-    monkeypatch.setattr(ingest, "MAX_UNPACKED", 1_000_000)
+    monkeypatch.setattr(office, "MAX_UNPACKED", 1_000_000)
     project, _ = project_with(client)
     files = [p for p in (dirs["data"] / "uploads").rglob("*") if p.is_file()]
     for name in ("a.docx", "a.XLSX"):
@@ -187,13 +187,13 @@ def test_a_file_that_unpacks_to_too_much_is_refused(client, dirs, monkeypatch, p
 def test_a_false_size_is_found_without_unpacking_it_all(client, dirs):
     import tracemalloc
 
-    from app import ingest
+    from app import extractors
 
     path = dirs["root"] / "a.docx"
     path.write_bytes(packed(50_000_000, claimed=1000))
     tracemalloc.start()
-    with pytest.raises(ingest.Unreadable):
-        ingest.read(str(path), "a.docx", "", ingest.Limits(chars=100, scans=0))
+    with pytest.raises(extractors.Unreadable):
+        extractors.read(str(path), "a.docx", extractors.Limits(chars=100, scans=0))
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     assert peak < 5_000_000

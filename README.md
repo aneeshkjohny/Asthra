@@ -57,7 +57,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 
 Uploads over 100 MB are refused. Only the first 20,000 characters of a file and its first 6 scanned pages are read, and the app says when something was left out. All three limits are settings, listed under Configuration.
 
-Each file is read once and its text is kept in the database until the file is deleted. Reading also stops after 500 PDF pages, 1,000,000 spreadsheet cells or 30 seconds, and a Word or Excel file that unpacks to more than 200 MB is refused.
+Each file is read once and its text is kept in the database until the file is deleted. Reading also stops after 500 PDF pages, 1,000,000 spreadsheet cells or 30 seconds, and a Word or Excel file that unpacks to more than 200 MB is refused. A process of its own reads each file, so that a file which makes a parser hang or crash does not stop Asthra. That process is ended after 60 seconds; on Linux it also gets no more than 2 GB of memory, a limit that macOS and Windows do not enforce.
 
 ## 🚀 Getting started
 
@@ -217,9 +217,9 @@ backend/
     controllers/       # routers (chat, conversations, projects, skills, uploads)
     services/          # the turns of a chat, rounds of tools, what fits the model, the text of files
     providers/         # the model server: one interface, and Ollama behind it
+    extractors/        # read the text of a file, in a process of its own, within limits
     views/             # serializers + export (md / html)
     tools.py           # local tool functions (calculator, clock, optional Python)
-    ingest.py          # reads the text of a file, within limits
 docs/                  # the format of a reply's stream
 frontend/
   src/

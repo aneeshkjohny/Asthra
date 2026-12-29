@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from .. import ingest
+from .. import extractors
 from ..limits import save_upload
 from ..models import project
 from ..models.attachment import detect_kind
@@ -66,7 +66,7 @@ def list_files(project_id: str) -> list:
 @router.post("/api/projects/{project_id}/files")
 async def add_file(project_id: str, background: BackgroundTasks, file: UploadFile = File(...)) -> dict:
     _get_or_404(project_id)
-    reason = ingest.unsupported_reason(file.filename or "")
+    reason = extractors.unsupported_reason(file.filename or "")
     if reason:
         raise HTTPException(415, reason)
     stored = uuid.uuid4().hex + os.path.splitext(file.filename or "")[1]

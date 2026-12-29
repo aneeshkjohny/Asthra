@@ -9,17 +9,17 @@ def test_unsupported_formats_are_refused(client, name):
 
 
 def read(path, name):
-    from app import ingest
+    from app import extractors
 
-    return "\n".join(ingest.read(str(path), name, "", ingest.Limits(chars=20_000, scans=0)).pages)
+    return "\n".join(extractors.read(str(path), name, extractors.Limits(chars=20_000, scans=0)).pages)
 
 
 def test_unknown_binary_is_not_read_as_text(client, dirs):
-    from app import ingest
+    from app import extractors
 
     path = dirs["root"] / "blob.bin"
     path.write_bytes(b"ab\x00\x01cd")
-    with pytest.raises(ingest.Unreadable, match="holds no text"):
+    with pytest.raises(extractors.Unreadable, match="holds no text"):
         read(path, "blob.bin")
 
 
