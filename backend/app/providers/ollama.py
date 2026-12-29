@@ -150,6 +150,16 @@ class Ollama:
         except (KeyError, TypeError, AttributeError):
             raise Unavailable("Something answered, but it is not Ollama.") from None
 
+    async def context_length(self, model: str) -> int | None:
+        try:
+            async with httpx.AsyncClient(timeout=5) as client:
+                response = await client.post(f"{self.address}/api/show", json={"model": model})
+            info = response.raise_for_status().json()["model_info"]
+            length = info[f"{info['general.architecture']}.context_length"]
+            return length if isinstance(length, int) and length > 0 else None
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return None  # the request itself will say what is wrong
+
     def is_cloud_model(self, name: str) -> bool:
         return _is_cloud(name, {})
 
@@ -166,7 +176,7 @@ class Ollama:
     async def _chat(self, request: Request) -> AsyncIterator[Event]:
         body: dict[str, Any] = {
             "model": request.model, "messages": request.messages, "stream": True,
-            "options": {"temperature": request.temperature},
+            "options": {"temperature": request.temperature, "num_ctx": request.context},
         }
         if request.max_tokens:
             body["options"]["num_predict"] = request.max_tokens
@@ -212,7 +222,7 @@ class Ollama:
         body = {
             "model": config.OCR_MODEL,
             "stream": False,
-            "options": {"temperature": 0},
+            "options": {"temperature": 0, "num_ctx": manifest.context(config.OCR_MODEL)},
             "system": "You are an OCR engine. Read the image and output only the "
                       "transcribed text, nothing else.",
             "messages": [{"role": "user", "content": "OCR:", "images": [image_b64]}],
