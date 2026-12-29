@@ -18,8 +18,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Only what is on main can be released
-        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Only what is on development can be released
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/development
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
