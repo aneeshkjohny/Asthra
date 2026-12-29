@@ -251,7 +251,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
 
 /* ============ Messages ============ */
 .messages-wrap { flex: 1; overflow-y: auto; scroll-behavior: smooth; }
-.messages { padding: 26px 16px 12px; display: flex; flex-direction: column; gap: 26px; }
+.messages { padding: 26px clamp(16px, 5%, 72px) 12px; display: flex; flex-direction: column; gap: 26px; }
 
 .msg { display: flex; gap: 14px; animation: fadeUp 0.3s ease both; }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

@@ -422,7 +422,7 @@ def test_a_model_of_ones_own_is_added_and_removed_again(open_app, ollama):
     assert ollama.models == ["m1"]
 
 
-def test_a_chat_uses_the_whole_width_but_the_input_box_does_not(open_app):
+def test_a_chat_uses_the_width_of_the_window_but_the_input_box_does_not(open_app):
     page = open_app(viewport={"width": 1800, "height": 800})
     ask(page, "What does the lease say?")
     expect(page.get_by_role("button", name="Regenerate")).to_be_visible()  # the reply is complete
@@ -433,7 +433,7 @@ def test_a_chat_uses_the_whole_width_but_the_input_box_does_not(open_app):
         return box["x"] - chat["x"], chat["x"] + chat["width"] - box["x"] - box["width"]
 
     left, right = beside(".msg.assistant")
-    assert 0 < left <= 20 and 0 < right <= 35  # there may be a scroll bar
+    assert 50 <= left <= 80 and 50 <= right <= 95  # not at the edge. There may be a scroll bar
     left, right = beside(".composer")
     assert left > 300 and abs(left - right) < 2
     page.set_viewport_size({"width": 390, "height": 800})
