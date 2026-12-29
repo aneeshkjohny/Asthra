@@ -389,6 +389,26 @@ def test_a_model_of_ones_own_is_added_and_removed_again(open_app, ollama):
     assert ollama.models == ["m1"]
 
 
+def test_a_chat_uses_the_whole_width_but_the_input_box_does_not(open_app):
+    page = open_app(viewport={"width": 1800, "height": 800})
+    ask(page, "What does the lease say?")
+    expect(page.get_by_role("button", name="Regenerate")).to_be_visible()  # the reply is complete
+
+    def beside(part):
+        """The space on its left and on its right."""
+        chat, box = page.locator(".chat-col").bounding_box(), page.locator(part).last.bounding_box()
+        return box["x"] - chat["x"], chat["x"] + chat["width"] - box["x"] - box["width"]
+
+    left, right = beside(".msg.assistant")
+    assert 0 < left <= 20 and 0 < right <= 35  # there may be a scroll bar
+    left, right = beside(".composer")
+    assert left > 300 and abs(left - right) < 2
+    page.set_viewport_size({"width": 390, "height": 800})
+    for part in (".msg.assistant", ".composer"):
+        left, right = beside(part)
+        assert 0 < left <= 20 and 0 < right <= 35, part
+
+
 def test_a_model_is_picked_with_the_keyboard(open_app, ollama):
     ollama.models = ["alpha", "beta-coder", "nu"]
     page = open_app()
