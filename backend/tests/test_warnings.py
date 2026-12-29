@@ -2,7 +2,7 @@
 import os
 
 import pytest
-from conftest import new_chat, sse_events
+from conftest import make_pdf, new_chat, sse_events
 
 PAGE = "A cover page with plenty of selectable text on it."
 
@@ -33,22 +33,9 @@ def _warnings(client, chat, attachments=()):
     return [event["warning"] for event in events if "warning" in event]
 
 
-@pytest.fixture()
-def pages(client, monkeypatch):
-    """Make every uploaded PDF consist of pages with this selectable text."""
-    from app import ingest
-
-    def fake(*texts):
-        monkeypatch.setattr(ingest, "pdf_page_texts", lambda path: list(texts))
-        monkeypatch.setattr(ingest, "render_pdf_pages_b64", lambda path, numbers: ["aW1n"] * len(numbers))
-
-    return fake
-
-
-def test_small_files_give_no_warnings(client, pages):
-    pages(PAGE)
+def test_small_files_give_no_warnings(client):
     chat = _project_chat(client, ("a.txt", b"small"))
-    assert _warnings(client, chat, [_upload(client, "b.txt"), _upload(client, "c.pdf")]) == []
+    assert _warnings(client, chat, [_upload(client, "b.txt"), _upload(client, "c.pdf", make_pdf(PAGE))]) == []
 
 
 def test_text_over_the_limit(client, monkeypatch):
@@ -59,28 +46,25 @@ def test_text_over_the_limit(client, monkeypatch):
     assert "long.txt" in warning and "first 10 characters" in warning
 
 
-def test_pdf_text_over_the_limit(client, monkeypatch, pages):
+def test_pdf_text_over_the_limit(client, monkeypatch):
     from app import config
 
     monkeypatch.setattr(config, "MAX_EXTRACT_CHARS", 10)
-    pages(PAGE)
-    [warning] = _warnings(client, new_chat(client), [_upload(client, "long.pdf")])
+    [warning] = _warnings(client, new_chat(client), [_upload(client, "long.pdf", make_pdf(PAGE))])
     assert "long.pdf" in warning and "first 10 characters" in warning
 
 
-def test_more_scanned_pages_than_are_read(client, ollama, monkeypatch, pages):
+def test_more_scanned_pages_than_are_read(client, ollama, monkeypatch):
     from app import config
 
     monkeypatch.setattr(config, "MAX_OCR_PAGES", 2)
-    pages("", "", "", "", "")
     ollama.ocr_text = "Words read from a scanned page, enough of them to count as text."
-    [warning] = _warnings(client, new_chat(client), [_upload(client, "scan.pdf")])
+    [warning] = _warnings(client, new_chat(client), [_upload(client, "scan.pdf", make_pdf(*[""] * 5))])
     assert "scan.pdf" in warning and "first 2 scanned pages" in warning and "5 pages are scans" in warning
 
 
-def test_scanned_pages_that_could_not_be_read(client, pages):
-    pages(PAGE, "", "")  # the OCR model returns nothing
-    [warning] = _warnings(client, new_chat(client), [_upload(client, "mixed.pdf")])
+def test_scanned_pages_that_could_not_be_read(client):  # the OCR model returns nothing
+    [warning] = _warnings(client, new_chat(client), [_upload(client, "mixed.pdf", make_pdf(PAGE, "", ""))])
     assert "mixed.pdf" in warning and "2 scanned page(s) could not be read" in warning
 
 

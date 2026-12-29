@@ -8,6 +8,7 @@ from typing import Any
 from .. import config, timestamps
 from .. import database as db
 from ..views.serializers import row_to_conversation
+from . import extraction
 
 
 def create(title: str, model: str, settings: dict[str, Any],
@@ -68,7 +69,9 @@ def delete_many(conv_ids: list[str]) -> None:
             t.execute("DELETE FROM messages WHERE conversation_id=?", (conv_id,))
             t.execute("DELETE FROM conversations WHERE id=?", (conv_id,))
     # Remove files that no other message still refers to.
-    for file_id in used - referenced_files():
+    unused = used - referenced_files()
+    extraction.forget(unused)
+    for file_id in unused:
         path = os.path.join(config.UPLOAD_DIR, os.path.basename(file_id))
         if os.path.isfile(path):
             os.remove(path)

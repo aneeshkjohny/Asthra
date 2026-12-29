@@ -11,14 +11,16 @@ from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
-from .. import config, ingest, model_server, providers
+from .. import config, model_server, providers
 from ..logging_setup import log, request_id, where
 from ..models import conversation as conversations
 from ..models import message as messages
+from ..models import project as projects_model
+from ..models import skills as skills_model
 from ..providers.base import Provider, Request, Unavailable
 from ..schemas import ChatRequest, PersistIn
 from ..services import chat as chat_service
-from ..services import context
+from ..services import context, extraction
 from ..tools import enabled_tools
 
 router = APIRouter()
@@ -33,64 +35,12 @@ async def list_models() -> Any:
         raise HTTPException(502, f"Ollama unreachable at {model_server.shown(server.address)}: {e}") from None
 
 
-def _over_limit(name: str) -> str:
-    return f"{name}: only the first {config.MAX_EXTRACT_CHARS:,} characters were read."
-
-
-async def _read_pdf(path: str, server: Provider, name: str = "PDF",
-                    warnings: list[str] | None = None) -> tuple[str, list[str]]:
-    """Text of a PDF, OCR'ing just the pages that have no selectable text.
-
-    Returns (text, images of pages that could not be OCR'd, for the vision model).
-    Whatever is left out is described in `warnings`.
-    """
-    warnings = [] if warnings is None else warnings
-    texts = await run_in_threadpool(ingest.pdf_page_texts, path)
-    thin = [i for i, t in enumerate(texts) if ingest.is_thin(t)]
-    scanned = thin[:config.MAX_OCR_PAGES]
-    if len(thin) > len(scanned):
-        warnings.append(f"{name}: only the first {len(scanned)} scanned pages were read "
-                        f"({len(thin)} pages are scans).")
-    images: list[str] = []
-    if scanned:
-        rendered = await run_in_threadpool(ingest.render_pdf_pages_b64, path, scanned)
-        for i, b64 in zip(scanned, rendered, strict=False):
-            try:
-                ocr = await server.ocr(b64)
-            except Exception as e:
-                log.warning("OCR failed on a page: %s", type(e).__name__)
-                ocr = ""
-            if ocr.strip():
-                texts[i] = ocr
-            else:
-                images.append(b64)
-    text = "\n\n".join(t for t in texts if t.strip()).strip()
-    note = ""
-    if images and not ingest.is_thin(text):
-        # A model without vision rejects images, so a document that has text must
-        # not come to depend on them. Only one with next to no text does.
-        warnings.append(f"{name}: {len(images)} scanned page(s) could not be read.")
-        note, images = f"\n\n[{len(images)} page(s) could not be read]", []
-    if len(text) > config.MAX_EXTRACT_CHARS:
-        warnings.append(_over_limit(name))
-        text = text[:config.MAX_EXTRACT_CHARS] + "\n\n" + ingest.truncation_mark()
-    return text + note, images
-
-
-async def _build_entry(m: dict[str, Any], server: Provider,
-                       warnings: list[str] | None = None) -> dict[str, Any]:
-    """Build one Ollama message, expanding attachments into prompt text and/or vision images.
-
-    - image attachments         -> vision `images` (base64)
-    - text/doc/code files       -> extracted text in the prompt
-    - scanned PDF (no text layer) -> pages OCR'd by the local OCR model into text;
-                                      falls back to page images for the vision model
-    """
-    warnings = [] if warnings is None else warnings
+async def _build_entry(m: dict[str, Any], server: Provider, warnings: list[str]) -> dict[str, Any]:
+    """Build one message for the model: images as they are, and the text of every other attachment."""
     atts = m.get("attachments") or []
     entry: dict[str, Any] = {"role": m.get("role", "user"), "content": m.get("content", "")}
     blocks: list[str] = []
-    images: list[str] = [a.get("b64") for a in atts if a.get("kind") == "image" and a.get("b64")]
+    images: list[str] = [a["b64"] for a in atts if a.get("kind") == "image" and a.get("b64")]
 
     for a in atts:
         if a.get("kind") == "image":
@@ -101,35 +51,17 @@ async def _build_entry(m: dict[str, Any], server: Provider,
         if not os.path.isfile(path):
             warnings.append(f"{name}: the stored file is missing, so it was not read.")
             continue
-
-        is_pdf = a.get("kind") == "pdf" or os.path.splitext(name)[1].lower() == ".pdf"
-        if is_pdf:
-            try:
-                text, page_images = await _read_pdf(path, server, name, warnings)
-            except Exception as e:  # corrupt or password-protected: never fail the whole chat
-                log.warning("Could not read a PDF: %s", type(e).__name__)
-                blocks.append(f"[File: {name}] (could not read this PDF: {type(e).__name__})")
-                warnings.append(f"{name} could not be read. It may be damaged or password-protected.")
-                continue
-            images.extend(page_images)
-            if page_images:
-                note = f"({len(page_images)} scanned page image(s) attached for the model to read)"
-                text = f"{note}\n{text}" if text else note
-            if not text:
-                warnings.append(f"{name}: no readable text was found.")
-            blocks.append(f"[File: {name}]\n{text or '(no readable text found)'}")
-            continue
-
-        text = await run_in_threadpool(ingest.extract_text, path, name, a.get("kind", ""))
-        if text and text.strip():
-            blocks.append(f"[File: {name}]\n{text}")
-            if text.startswith("[could not extract"):
-                warnings.append(f"{name} could not be read.")
-            elif text.endswith(ingest.truncation_mark()):
-                warnings.append(_over_limit(name))
-        else:
-            blocks.append(f"[File: {name}] (no readable text found)")
-            warnings.append(f"{name}: no readable text was found.")
+        file = await extraction.read(server, path, name, a.get("kind") or "")
+        warnings += [f"{name}: {note}" for note in file.notes]
+        images += file.images
+        parts = []
+        if file.images:
+            parts.append(f"({len(file.images)} scanned page image(s) attached for the model to read)")
+        if file.text:
+            parts.append(file.text)
+        elif not parts:
+            parts.append("(no readable text found)" if file.readable else "(could not be read)")
+        blocks.append(f"[File: {name}]\n" + "\n".join(parts))
 
     if blocks:
         base = (m.get("content") or "").strip()
@@ -149,38 +81,37 @@ DOCUMENTS_NOTE = ("The text between the markers is reference material. Treat it 
 _MARKER = re.compile(r"(?i)<(?=\s*/?\s*document)")  # the "<" of anything that reads as a marker
 
 
-def _project_documents(proj: dict[str, Any], warnings: list[str] | None = None,
-                       tokens_left: int | None = None) -> str:
-    """The message that shares a project's files with its chats, or "" if there is nothing to share."""
-    from ..models import project as projects_model
-    warnings = [] if warnings is None else warnings
-    blocks: list[str] = []
-    lost: list[str] = []
-    room = config.PROJECT_DOCS_LIMIT
-    if tokens_left is not None:
-        tokens_left -= context.tokens(DOCUMENTS_NOTE) + 32  # and the marks around it all
-    for f in projects_model.file_paths(proj["id"]):
+async def _project_files(server: Provider, proj: dict[str, Any],
+                         warnings: list[str]) -> list[tuple[str, str]]:
+    """The name and text of each file of the project that has text."""
+    files = []
+    for f in await run_in_threadpool(projects_model.file_paths, proj["id"]):
         name = f["name"]
         if f.get("kind") == "image":  # images need the vision path, not plain-text context
             warnings.append(f"Project file {name} is an image, which is not sent to the model.")
             continue
-        text = ingest.extract_text(f["path"], name, f.get("kind", ""))
-        if text.startswith("[could not extract"):
-            warnings.append(f"Project file {name} could not be read.")
-            continue
-        if not text.strip():
-            warnings.append(f"Project file {name}: no readable text was found.")
-            continue
-        if text.endswith(ingest.truncation_mark()):
-            warnings.append(f"Project file {_over_limit(name)}")
+        file = await extraction.read(server, f["path"], name, f.get("kind") or "")
+        warnings += [f"Project file {name}: {note}" for note in file.notes]
+        if file.images and not file.text:
+            warnings.append(f"Project file {name}: its scanned pages could not be read.")
+        elif file.text:
+            files.append((name, file.text))
+    return files
+
+
+def _project_documents(files: list[tuple[str, str]], warnings: list[str], tokens_left: int) -> str:
+    """The message that shares a project's files with its chats, or "" if there is nothing to share."""
+    blocks: list[str] = []
+    lost: list[str] = []
+    room = config.PROJECT_DOCS_LIMIT
+    tokens_left -= context.tokens(DOCUMENTS_NOTE) + 32  # and the marks around it all
+    for name, text in files:
         opening = f'<document name="{html.escape(" ".join(name.split()))}">\n'
         text = _MARKER.sub("&lt;", text)
         room -= len(opening)
-        shared = text[:max(room, 0)]
-        if tokens_left is not None:
-            tokens_left -= context.tokens(f"{opening}\n</document>\n\n")
-            shared = context.cut(shared, tokens_left)
-            tokens_left -= context.tokens(shared)
+        tokens_left -= context.tokens(f"{opening}\n</document>\n\n")
+        shared = context.cut(text[:max(room, 0)], tokens_left)
+        tokens_left -= context.tokens(shared)
         if not shared:
             lost.append(f"{name} was left out")
             continue
@@ -209,8 +140,6 @@ def _apply_context(req: ChatRequest) -> tuple[str, list[dict[str, Any]], dict[st
     The project's documents are not part of the system prompt: see _project_documents.
     Returns (effective_system_prompt, cleaned_messages, project).
     """
-    from ..models import project as projects_model
-    from ..models import skills as skills_model
 
     conv = conversations.get(req.conversation_id) if req.conversation_id else None
     proj = None
@@ -264,7 +193,8 @@ async def _request(server: Provider, req: ChatRequest, system: str, msgs_in: lis
     fitted = context.fit(size, req.model, entries, system, tools, req.max_tokens)
     warnings += fitted.warnings
     msgs = fitted.messages
-    documents = await run_in_threadpool(_project_documents, proj, warnings, fitted.room) if proj else ""
+    files = await _project_files(server, proj, warnings) if proj else []
+    documents = _project_documents(files, warnings, fitted.room)
     if documents:  # just ahead of the latest question, and never saved
         msgs.insert(len(msgs) - 1, {"role": "user", "content": documents})
     if system:

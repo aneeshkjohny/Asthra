@@ -41,12 +41,12 @@ def test_no_reading_status_without_attachments(client):
 
 
 def test_a_failure_while_reading_ends_in_one_error_and_keeps_the_question(client, monkeypatch):
-    from app import ingest
+    from app.services import extraction
 
-    def broken(*args, **kwargs):
+    async def broken(*args, **kwargs):
         raise OSError("disk gone")
 
-    monkeypatch.setattr(ingest, "extract_text", broken)
+    monkeypatch.setattr(extraction, "read", broken)
     chat = new_chat(client)
     events = _send(client, chat, [_upload(client)])
     assert events[0] == READING  # sent before the files were read

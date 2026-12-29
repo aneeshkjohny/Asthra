@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__, config, datalock, logging_setup, ollama_version, private, readiness, retention
 from . import database as db
 from .controllers import chat, conversations, data, model_server, projects, skills, uploads
+from .models import extraction
 from .security import LOOPBACK_HOSTS, LocalOnlyGuard
 
 
@@ -18,6 +19,7 @@ async def lifespan(_: FastAPI):
     with datalock.hold():  # a restore waits until the server has stopped
         db.init_db()
         private.protect()
+        extraction.forget_missing()
         if config.RETENTION_DAYS:
             retention.remove_older_than(config.RETENTION_DAYS)
         await ollama_version.status()  # logs a warning if Ollama is out of date

@@ -19,6 +19,7 @@ from typing import Any
 from .. import config, timestamps
 from .. import database as db
 from ..views.serializers import row_to_project, to_project_file
+from . import extraction
 
 
 def file_dir(project_id: str) -> str:
@@ -83,11 +84,14 @@ def update(project_id: str, body: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def delete(project_id: str) -> None:
+    stored = [row["filename"] for row in
+              db.get_all("SELECT filename FROM project_files WHERE project_id=?", (project_id,))]
     # Keep the chats (they become general); remove the project's files and row.
     with db.transaction() as t:
         t.execute("UPDATE conversations SET project_id=NULL WHERE project_id=?", (project_id,))
         t.execute("DELETE FROM project_files WHERE project_id=?", (project_id,))
         t.execute("DELETE FROM projects WHERE id=?", (project_id,))
+    extraction.forget(stored)
     # Files go only after the database change has been committed.
     d = os.path.join(config.PROJECT_UPLOAD_DIR, os.path.basename(project_id))
     if os.path.isdir(d):
@@ -137,6 +141,7 @@ def delete_file(project_id: str, file_id: str) -> bool:
     except OSError:
         pass
     db.execute("DELETE FROM project_files WHERE id=?", (file_id,))
+    extraction.forget([row["filename"]])
     return True
 
 

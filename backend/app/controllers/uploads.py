@@ -3,12 +3,13 @@ import base64
 import os
 import uuid
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from .. import config, ingest
 from ..limits import save_upload
 from ..models.attachment import detect_kind
+from ..services import extraction
 from ..views.serializers import to_attachment
 
 router = APIRouter()
@@ -23,7 +24,7 @@ _SAFE_HEADERS = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy":
 
 
 @router.post("/api/upload")
-async def upload(file: UploadFile = File(...)) -> dict:
+async def upload(background: BackgroundTasks, file: UploadFile = File(...)) -> dict:
     reason = ingest.unsupported_reason(file.filename or "")
     if reason:
         raise HTTPException(415, reason)
@@ -33,9 +34,9 @@ async def upload(file: UploadFile = File(...)) -> dict:
 
     mime = file.content_type or "application/octet-stream"
     kind = detect_kind(file.filename, mime)
+    background.add_task(extraction.prepare, path, stored, kind)
 
-    # Only images need base64 right now (for the vision API); other kinds get
-    # text extraction in a later phase.
+    # Only images need base64 (for the vision API).
     b64 = ""
     if kind == "image":
         with open(path, "rb") as f:
