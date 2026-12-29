@@ -1,4 +1,4 @@
-from conftest import new_chat
+from conftest import new_chat, send
 
 
 def _documents_for(client, ollama, name, data):
@@ -7,8 +7,7 @@ def _documents_for(client, ollama, name, data):
     reply = client.post(f"/api/projects/{pid}/files",
                         files={"file": (name, data, "application/octet-stream")})
     assert reply.is_success
-    client.post("/api/chat", json={"model": "m1", "conversation_id": new_chat(client, project_id=pid),
-                                   "messages": [{"role": "user", "content": "q"}]})
+    send(client, new_chat(client, project_id=pid))
     return "".join(m["content"] for m in ollama.requests[-1]["messages"][:-1])
 
 

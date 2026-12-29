@@ -3,12 +3,14 @@ import re
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from ..models import conversation as conversations
 from ..models import message as messages
 from ..models import project as projects
 from ..schemas import ConversationCreate, ConversationPatch, MessageIn
+from ..services import turns
 from ..views import export as views_export
 
 router = APIRouter()
@@ -19,6 +21,12 @@ def _get_or_404(conv_id: str) -> dict:
     if not conv:
         raise HTTPException(404, "Conversation not found")
     return conv
+
+
+def _get_idle(conv_id: str) -> None:
+    _get_or_404(conv_id)
+    if turns.is_running(conv_id):
+        raise HTTPException(409, "This chat is still getting a reply. Stop it, or wait for it.")
 
 
 def _check_project(project_id) -> None:
@@ -93,22 +101,23 @@ def update_conv(conv_id: str, body: ConversationPatch) -> dict:
 
 
 @router.delete("/api/conversations/{conv_id}")
-def delete_conv(conv_id: str) -> dict:
-    _get_or_404(conv_id)
-    conversations.delete(conv_id)
+async def delete_conv(conv_id: str) -> dict:
+    await run_in_threadpool(_get_or_404, conv_id)
+    await turns.stop(conv_id)
+    await run_in_threadpool(conversations.delete, conv_id)
     return {"deleted": conv_id}
 
 
 @router.post("/api/conversations/{conv_id}/messages")
 def add_message(conv_id: str, body: MessageIn) -> dict:
-    _get_or_404(conv_id)
-    return messages.add(conv_id, body.role, body.content, body.attachments, body.thinking)
+    _get_idle(conv_id)
+    return messages.add(conv_id, body.role, body.content, body.attachments)
 
 
 @router.delete("/api/conversations/{conv_id}/messages/{message_id}")
 def delete_messages_from(conv_id: str, message_id: str) -> dict:
     """Remove a message and what followed it, so that it can be edited and sent again."""
-    _get_or_404(conv_id)
+    _get_idle(conv_id)
     if not messages.delete_from(conv_id, message_id):
         raise HTTPException(404, "Message not found")
     return {"deleted_from": message_id}

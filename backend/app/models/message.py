@@ -28,8 +28,10 @@ def add(conv_id: str, role: str, content: str,
         attachments: list[dict[str, Any]] | None = None,
         thinking: str | None = None,
         tools: list[dict[str, Any]] | None = None,
-        replace_last: bool = False) -> dict[str, Any]:
-    """Save a message. With `replace_last`, it takes the place of the previous reply."""
+        replace_last: bool = False, replaces: str | None = None) -> dict[str, Any]:
+    """Save a message. With `replace_last`, it takes the place of the previous reply, and with
+    `replaces` that of the message with this ID and all after it. LookupError if there is none.
+    """
     attachments = [_slim(a) for a in (attachments or [])]
     image_names = [a.get("name") for a in attachments if a.get("kind") == "image"]
     tools = tools or []
@@ -38,6 +40,8 @@ def add(conv_id: str, role: str, content: str,
     with db.transaction() as t:
         if replace_last:
             _delete_last_assistant(t, conv_id)
+        if replaces and not _delete_from(t, conv_id, replaces):
+            raise LookupError("Message not found")
         t.execute(
             "INSERT INTO messages"
             " (id, conversation_id, role, content, thinking, images, attachments, tools, created_at)"
@@ -45,10 +49,12 @@ def add(conv_id: str, role: str, content: str,
             (msg_id, conv_id, role, content, thinking,
              _json(image_names), _json(attachments), _json(tools), now),
         )
-        t.execute(
+        found = t.execute(
             "UPDATE conversations SET updated_at=? WHERE id=?",
             (timestamps.now(), conv_id),
-        )
+        ).rowcount
+        if not found:
+            raise LookupError("Conversation not found")
     return {
         "id": msg_id, "conversation_id": conv_id, "role": role, "content": content,
         "thinking": thinking, "attachments": attachments, "images": image_names,
@@ -62,14 +68,18 @@ def delete_from(conv_id: str, message_id: str) -> bool:
     Attached files stay on disk: the message is usually sent again with the same ones.
     """
     with db.transaction() as t:
-        row = t.execute("SELECT created_at, rowid AS position FROM messages WHERE id=? AND conversation_id=?",
-                        (message_id, conv_id)).fetchone()
-        if not row:
-            return False
-        t.execute(  # "after" in the order list_for shows them
-            "DELETE FROM messages WHERE conversation_id=? AND (created_at>? OR (created_at=? AND rowid>=?))",
-            (conv_id, row["created_at"], row["created_at"], row["position"]),
-        )
+        return _delete_from(t, conv_id, message_id)
+
+
+def _delete_from(t, conv_id: str, message_id: str) -> bool:
+    row = t.execute("SELECT created_at, rowid AS position FROM messages WHERE id=? AND conversation_id=?",
+                    (message_id, conv_id)).fetchone()
+    if not row:
+        return False
+    t.execute(  # "after" in the order list_for shows them
+        "DELETE FROM messages WHERE conversation_id=? AND (created_at>? OR (created_at=? AND rowid>=?))",
+        (conv_id, row["created_at"], row["created_at"], row["position"]),
+    )
     return True
 
 

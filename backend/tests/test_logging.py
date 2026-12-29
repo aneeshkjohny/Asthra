@@ -3,7 +3,7 @@ import json
 import logging
 import re
 
-from conftest import new_chat, sse_events
+from conftest import new_chat, post_turn, send, sse_events
 
 CANARY = "SECRET-CANARY"
 
@@ -22,15 +22,11 @@ def attach(client, name, content):
 
 
 def test_a_chat_leaves_no_trace_of_what_was_said(client, ollama, caplog):
+    ollama.chat_lines = [{"message": {"content": f"{CANARY} reply"}}, {"done": True}]
     caplog.set_level(logging.DEBUG)
     file = attach(client, f"{CANARY}.txt", f"{CANARY} in the file".encode())
-    chat = new_chat(client, title=f"{CANARY} title")
-    question = {"role": "user", "content": f"{CANARY} in the question", "attachments": [file]}
-    events = sse_events(client.post("/api/chat", json={
-        "model": "m1", "system": f"{CANARY} system prompt", "conversation_id": chat,
-        "messages": [question],
-    }).text)
-    client.post("/api/chat/persist", json={"conversation_id": chat, "content": f"{CANARY} reply"})
+    chat = new_chat(client, title=f"{CANARY} title", settings={"system": f"{CANARY} system prompt"})
+    events = send(client, chat, f"{CANARY} in the question", attachments=[file])
     client.get(f"/api/search?q={CANARY}")
 
     assert events[-1]["done"]
@@ -71,7 +67,7 @@ def test_a_failing_reply_is_logged_by_place_not_by_message(client, monkeypatch, 
 
     monkeypatch.setattr(chat, "_request", boom)
     caplog.set_level(logging.DEBUG)
-    response = client.post("/api/chat", json={"model": "m1", "messages": [{"role": "user", "content": "hi"}]})
+    response = post_turn(client)
 
     last = sse_events(response.text)[-1]
     assert last["code"] == "internal"
@@ -86,9 +82,7 @@ def test_an_error_from_the_model_is_logged_without_its_text(client, ollama, capl
     ollama.chat_status = 404
     ollama.chat_lines = [{"error": f"{CANARY} not found"}]
     caplog.set_level(logging.DEBUG)
-    response = client.post("/api/chat", json={"model": "m1", "messages": [{"role": "user", "content": "hi"}]})
-
-    assert CANARY in sse_events(response.text)[-1]["error"]  # the person still sees it
+    assert CANARY in send(client)[-1]["error"]  # the person still sees it
     assert "error=model_error status=404" in logged(caplog)
     assert CANARY not in logged(caplog)
 
@@ -98,8 +92,7 @@ def test_the_chat_log_line(client, ollama, caplog):
                          {"done": True, "done_reason": "stop", "prompt_eval_count": 12, "eval_count": 3}]
     file = attach(client, "notes.txt", b"12345")
     caplog.set_level(logging.INFO)
-    client.post("/api/chat", json={"model": "m1", "messages": [
-        {"role": "user", "content": "hi", "attachments": [file]}]})
+    send(client, attachments=[file])
 
     line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("chat "))
     assert re.fullmatch(r"chat model='m1' messages=1 attachments=1 attachment_bytes=5 finish=stop "

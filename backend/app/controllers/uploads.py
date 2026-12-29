@@ -36,11 +36,10 @@ async def upload(background: BackgroundTasks, file: UploadFile = File(...)) -> d
     kind = detect_kind(file.filename, mime)
     background.add_task(extraction.prepare, path, stored, kind)
 
-    # Only images need base64 (for the vision API).
-    b64 = ""
-    if kind == "image":
+    data_url = ""
+    if kind == "image":  # for the preview: not every kind of image is shown from its address
         with open(path, "rb") as f:
-            b64 = base64.b64encode(f.read()).decode()
+            data_url = f"data:{mime};base64,{base64.b64encode(f.read()).decode()}"
 
     return to_attachment({
         "id": stored,
@@ -49,8 +48,7 @@ async def upload(background: BackgroundTasks, file: UploadFile = File(...)) -> d
         "mime": mime,
         "size": size,
         "url": f"/api/uploads/{stored}",
-        "b64": b64,
-        "data_url": f"data:{mime};base64,{b64}" if b64 else "",
+        "data_url": data_url,
         "text": "",
     })
 

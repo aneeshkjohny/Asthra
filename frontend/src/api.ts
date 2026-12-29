@@ -87,7 +87,6 @@ export interface Attachment {
   mime?: string
   size?: number
   url?: string
-  b64?: string
   data_url?: string
   text?: string
 }
@@ -149,28 +148,26 @@ export interface ChatChunk {
 
 const BASE = '' // same-origin; vite proxies /api in dev
 
-async function json<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    const text = await res.text().catch(() => '')
-    let detail: unknown
-    try {
-      detail = JSON.parse(text).detail
-    } catch {
-      // not JSON: show the body as it is
-    }
-    // The server's own sentence, such as why a file was refused.
-    if (typeof detail === 'string') throw new Error(detail)
-    throw new Error(`API ${res.status}: ${text || res.statusText}`)
+async function failure(res: Response): Promise<Error> {
+  const text = await res.text().catch(() => '')
+  let detail: unknown
+  try {
+    detail = JSON.parse(text).detail
+  } catch {
+    // not JSON: show the body as it is
   }
+  // The server's own sentence, such as why a file was refused.
+  return new Error(typeof detail === 'string' ? detail : `API ${res.status}: ${text || res.statusText}`)
+}
+
+async function json<T>(res: Response): Promise<T> {
+  if (!res.ok) throw await failure(res)
   return res.json()
 }
 
 /** For calls with no response body we need: fail loudly on an HTTP error. */
 async function ok(res: Response): Promise<void> {
-  if (!res.ok) {
-    const text = await res.text().catch(() => '')
-    throw new Error(`API ${res.status}: ${text || res.statusText}`)
-  }
+  if (!res.ok) throw await failure(res)
 }
 
 const sending = (method: string, body: unknown): RequestInit =>
@@ -243,40 +240,32 @@ export const api = {
     return fetch(`${BASE}/api/conversations/${id}`, { method: 'DELETE' }).then(ok)
   },
 
-  // Streams assistant tokens. Calls onChunk for each piece; resolves with final stats.
-  async chat(
-    payload: {
-      model: string
-      messages: { role: string; content: string; images?: string[]; attachments?: Attachment[] }[]
-      system?: string
-      temperature?: number
-      max_tokens?: number
-      think?: boolean
-      tools?: boolean
-      conversation_id?: string
+  /**
+   * Add a message to a chat, or have the last one answered again, and follow the reply. The server
+   * saves both, whatever happens here. Rejects if the message was not taken: then nothing changed.
+   */
+  async turn(
+    conversationId: string,
+    turn: {
+      content?: string
+      attachments?: Attachment[]
+      replaces?: string // an edited message: this one takes its place, and all after it goes
       regenerate?: boolean
+      model: string
+      think: boolean
+      tools: boolean
     },
     onChunk: (c: ChatChunk) => void,
     signal?: AbortSignal,
-  ): Promise<ChatChunk['stats'] | undefined> {
-    const res = await fetch(`${BASE}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal,
-    })
-    if (!res.ok || !res.body) {
-      const text = await res.text().catch(() => '')
-      onChunk({ error: text || `API ${res.status}` })
-      return undefined
-    }
+  ): Promise<void> {
+    const res = await fetch(`${BASE}/api/conversations/${conversationId}/turns`, { ...sending('POST', turn), signal })
+    if (!res.ok || !res.body) throw await failure(res)
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
-    let stats: ChatChunk['stats']
     let finished = false // saw a `done` or `error` event
     for (;;) {
-      const { value, done } = await reader.read()
+      const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true }))
       if (done) break
       buffer += decoder.decode(value, { stream: true })
       const lines = buffer.split('\n')
@@ -293,26 +282,15 @@ export const api = {
           continue // ignore a damaged line; the end-of-stream check still applies
         }
         if (chunk.done || chunk.error) finished = true
-        if (chunk.stats) stats = chunk.stats
         onChunk(chunk)
       }
     }
     if (!finished) onChunk({ error: 'The reply was interrupted before it finished.', code: 'interrupted' })
-    return stats
   },
 
-  persistAssistant(conversationId: string, content: string,
-                   thinking?: string | null, tools?: ToolCall[] | null,
-                   replaceLast = false): Promise<void> {
-    return fetch(`${BASE}/api/chat/persist`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        conversation_id: conversationId, content, thinking,
-        tools: tools && tools.length ? tools : null,
-        replace_last: replaceLast,
-      }),
-    }).then(ok)
+  /** End the reply that is being written. What there is of it is saved. */
+  stopReply(conversationId: string): Promise<void> {
+    return fetch(`${BASE}/api/conversations/${conversationId}/stop`, { method: 'POST' }).then(ok)
   },
 
   search(q: string): Promise<SearchResult[]> {
@@ -398,26 +376,6 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ description, content }),
     }).then(r => json<Skill>(r))
-  },
-
-  /** Remove a message and everything after it, to send an edited version. */
-  deleteMessagesFrom(convId: string, messageId: string): Promise<void> {
-    return fetch(`${BASE}/api/conversations/${convId}/messages/${messageId}`, { method: 'DELETE' }).then(ok)
-  },
-
-  /** A saved image has only its URL. Sending it again needs its data. */
-  async withImageData(a: Attachment): Promise<Attachment> {
-    if (a.kind !== 'image' || a.b64 || !a.url) return a
-    const res = await fetch(a.url)
-    if (!res.ok) throw new Error(`Could not load ${a.name}`)
-    const blob = await res.blob()
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(reader.result as string)
-      reader.onerror = () => reject(reader.error)
-      reader.readAsDataURL(blob)
-    })
-    return { ...a, data_url: dataUrl, b64: dataUrl.slice(dataUrl.indexOf(',') + 1) }
   },
 
   deleteSkill(name: string): Promise<void> {

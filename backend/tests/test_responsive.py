@@ -1,7 +1,7 @@
 import threading
 import time
 
-from conftest import new_chat
+from conftest import send
 
 
 def test_a_slow_tool_does_not_block_other_requests(client, ollama, monkeypatch):
@@ -22,10 +22,7 @@ def test_a_slow_tool_does_not_block_other_requests(client, ollama, monkeypatch):
                 {"done": True}]
 
     ollama.chat_lines = lines
-    conv = new_chat(client)
-    worker = threading.Thread(target=client.post, args=("/api/chat",), kwargs={"json": {
-        "model": "m1", "tools": True, "conversation_id": conv,
-        "messages": [{"role": "user", "content": "go"}]}})
+    worker = threading.Thread(target=send, args=(client,), kwargs={"tools": True})
     worker.start()
     assert started.wait(5)
     begin = time.monotonic()

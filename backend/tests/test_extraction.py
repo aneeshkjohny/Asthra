@@ -5,7 +5,7 @@ import zipfile
 
 import openpyxl
 import pytest
-from conftest import make_pdf, new_chat, sse_events
+from conftest import make_pdf, new_chat, send
 
 SCANNED = "Words read from a scanned page, enough of them to count as text."
 
@@ -17,9 +17,7 @@ def attach(client, name, data):
 
 
 def ask(client, chat, *attachments):
-    message = {"role": "user", "content": "read", "attachments": list(attachments)}
-    events = sse_events(client.post("/api/chat", json={
-        "model": "m1", "conversation_id": chat, "messages": [message]}).text)
+    events = send(client, chat, "read", attachments=list(attachments))
     assert events[-1].get("done"), events
     return [e["warning"] for e in events if "warning" in e]
 

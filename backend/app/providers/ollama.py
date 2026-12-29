@@ -9,7 +9,7 @@ import httpx
 from .. import config, manifest
 from ..logging_setup import log
 from ..model_server import shown
-from .base import Delta, Done, Event, Failed, Model, Request, ToolCalls, Unavailable, Usage
+from .base import Delta, Details, Done, Event, Failed, Model, Request, ToolCalls, Unavailable, Usage
 
 
 def _is_cloud(name: str, info: dict[str, Any]) -> bool:
@@ -150,15 +150,17 @@ class Ollama:
         except (KeyError, TypeError, AttributeError):
             raise Unavailable("Something answered, but it is not Ollama.") from None
 
-    async def context_length(self, model: str) -> int | None:
+    async def details(self, model: str) -> Details:
         try:
             async with httpx.AsyncClient(timeout=5) as client:
                 response = await client.post(f"{self.address}/api/show", json={"model": model})
-            info = response.raise_for_status().json()["model_info"]
-            length = info[f"{info['general.architecture']}.context_length"]
-            return length if isinstance(length, int) and length > 0 else None
-        except (httpx.HTTPError, ValueError, KeyError, TypeError):
-            return None  # the request itself will say what is wrong
+            shown = response.raise_for_status().json()
+            info = shown.get("model_info") or {}
+            length = info.get(f"{info.get('general.architecture')}.context_length")
+            return Details(length if isinstance(length, int) and length > 0 else None,
+                           shown.get("capabilities") or [])
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return Details()  # the request itself will say what is wrong
 
     def is_cloud_model(self, name: str) -> bool:
         return _is_cloud(name, {})

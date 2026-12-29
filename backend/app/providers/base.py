@@ -20,6 +20,12 @@ class Model:
 
 
 @dataclass(frozen=True)
+class Details:
+    context_length: int | None = None  # the longest it was made for, in tokens
+    capabilities: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class Request:
     """One question to a model. Messages and tools are in the form Ollama uses."""
     model: str
@@ -86,8 +92,8 @@ class Provider(Protocol):
     async def ocr(self, image_b64: str) -> str:
         """The text in the picture of a page, read by the OCR model."""
 
-    async def context_length(self, model: str) -> int | None:
-        """The longest context the model was made for, in tokens, if the server says."""
+    async def details(self, model: str) -> Details:
+        """What the server knows about a model. Empty if it does not say."""
 
     def is_cloud_model(self, name: str) -> bool:
         """Whether the model of this name would run on somebody else's computers."""

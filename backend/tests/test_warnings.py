@@ -2,7 +2,7 @@
 import os
 
 import pytest
-from conftest import make_pdf, new_chat, sse_events
+from conftest import make_pdf, new_chat, send
 
 PAGE = "A cover page with plenty of selectable text on it."
 
@@ -24,9 +24,7 @@ def _project_chat(client, *files):
 
 def _warnings(client, chat, attachments=()):
     """Send one message and return its warnings, which must come before the reply."""
-    message = {"role": "user", "content": "hi", "attachments": list(attachments) or None}
-    events = sse_events(client.post("/api/chat", json={
-        "model": "m1", "conversation_id": chat, "messages": [message]}).text)
+    events = send(client, chat, attachments=list(attachments))
     assert events[-1].get("done"), events
     reply_starts = next(i for i, event in enumerate(events) if "content" in event)
     assert not any("warning" in event for event in events[reply_starts:])

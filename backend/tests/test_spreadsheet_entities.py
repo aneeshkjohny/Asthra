@@ -3,7 +3,7 @@ import zipfile
 
 import openpyxl
 import pytest
-from conftest import sse_events
+from conftest import send
 
 MAIN = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
 ENTITIES = '<!DOCTYPE x [<!ENTITY a "EXPANDED"><!ENTITY b "&a;&a;">]>'
@@ -39,8 +39,7 @@ def test_entities_in_a_spreadsheet_are_refused(client, ollama, tmp_path, where):
 
     def ask(path):
         file = client.post("/api/upload", files={"file": (path.name, path.read_bytes())}).json()
-        question = {"role": "user", "content": "sum it", "attachments": [file]}
-        events = sse_events(client.post("/api/chat", json={"model": "m1", "messages": [question]}).text)
+        events = send(client, content="sum it", attachments=[file])
         assert events[-1]["done"]
         sent = ollama.requests[-1]["messages"][-1]["content"]
         return [e["warning"] for e in events if "warning" in e], sent

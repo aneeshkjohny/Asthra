@@ -2,6 +2,7 @@
 import json
 
 import pytest
+from conftest import post_turn
 
 START = 'data: {"progress": "Waiting for the model\\u2026"}\n\n'
 STATS = '"stats": {"duration_s": 2.0, "eval_count": 3, "eval_duration_s": 1.0, "prompt_eval_count": 7}'
@@ -11,8 +12,7 @@ DONE = {"done": True, "done_reason": "stop", "total_duration": 2_000_000_000, "e
 
 
 def send(client, **options):
-    body = {"model": "m1", "messages": [{"role": "user", "content": "hi"}], **options}
-    return client.post("/api/chat", json=body).text
+    return post_turn(client, **options).text
 
 
 def test_a_plain_reply(client, ollama):

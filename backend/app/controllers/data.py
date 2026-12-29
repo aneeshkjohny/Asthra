@@ -3,6 +3,7 @@ import tempfile
 from datetime import datetime
 
 from fastapi import APIRouter
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 
@@ -10,6 +11,7 @@ from .. import config, model_server
 from ..logging_setup import log
 from ..models import conversation, data, message, project
 from ..schemas import DeleteEverything
+from ..services import turns
 from ..views import export as views_export
 
 router = APIRouter()
@@ -53,7 +55,8 @@ def export_everything() -> StreamingResponse:
 
 
 @router.delete("/api/data")
-def delete_everything(_: DeleteEverything) -> dict:
-    data.delete_everything()
+async def delete_everything(_: DeleteEverything) -> dict:
+    await turns.stop_all()
+    await run_in_threadpool(data.delete_everything)
     log.warning("All chats, projects and uploaded files were deleted on request")
     return {"ok": True}

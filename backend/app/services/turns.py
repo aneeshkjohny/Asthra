@@ -1,0 +1,182 @@
+"""A turn of a chat: a question and its reply, both saved here.
+
+The reply is written in a task of its own, so it is saved however it ends: complete, failed, stopped
+by the reader, or because the browser went away.
+"""
+import asyncio
+import time
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from fastapi.concurrency import run_in_threadpool
+
+from ..logging_setup import log, request_id, where
+from ..models import message as messages
+
+Event = dict[str, Any]
+STOPPED = "*(Stopped.)*"
+INTERRUPTED = "*(Reply interrupted.)*"
+
+_running: dict[str, "Turn"] = {}  # by chat
+
+
+class Busy(Exception):
+    """The chat is still getting a reply."""
+
+
+@dataclass
+class Question:
+    content: str
+    attachments: list[dict[str, Any]] = field(default_factory=list)
+    replaces: str | None = None  # the message whose place it takes, together with what followed
+
+
+class Turn:
+    def __init__(self, chat: str, model: str, regenerate: bool) -> None:
+        self.chat = chat
+        self.model = model
+        self.regenerate = regenerate
+        self.content = self.thinking = ""
+        self.tools: list[dict[str, Any]] = []
+        self.events: asyncio.Queue[Event | None] = asyncio.Queue()
+        self.ended = ""  # early, that is: "stopped" by the reader or "interrupted"
+        self.writing = False
+        self.task: asyncio.Task[None] | None = None
+        self.closed = asyncio.Event()
+
+    async def listen(self) -> AsyncGenerator[Event]:
+        """The events of the reply, for the one who asked. The reply ends when they stop listening."""
+        try:
+            while (event := await self.events.get()) is not None:
+                yield event
+        finally:
+            self.end("interrupted")
+
+    def end(self, how: str) -> None:
+        """End the reply early. It has no effect on one that is written already."""
+        self.ended = self.ended or how
+        if self.writing and self.task:
+            self.writing = False
+            self.task.cancel()
+
+    async def write(self, history: list[dict[str, Any]], events: AsyncIterator[Event]) -> None:
+        started = time.perf_counter()
+        last: Event = {}  # the `done` or `error` event
+        try:
+            if not self.ended:
+                self.writing = True
+                async for event in events:
+                    if "done" in event or "error" in event:
+                        last = event
+                    else:
+                        self._collect(event)
+                        self.events.put_nowait(event)
+        except asyncio.CancelledError:
+            pass  # see end()
+        except Exception as e:
+            log.error("Could not produce the reply. %s", where(e))
+            last = _failure("Something went wrong while preparing the reply", "internal")
+        self.writing = False
+        if not last and self.ended == "stopped":
+            last = {"done": True, "finish_reason": "stopped"}
+        try:
+            await run_in_threadpool(self._save, last)
+        except LookupError:
+            pass  # the chat was deleted
+        except Exception as e:
+            log.error("Could not save the reply. %s", where(e))
+            last = _failure("The reply could not be saved", "not_saved")
+        _log_reply(self.model, history, last, started)
+        self.events.put_nowait(last or {"error": "The reply was interrupted.", "code": "interrupted"})
+        self.close()
+
+    def _collect(self, event: Event) -> None:
+        self.content += event.get("content", "")
+        self.thinking += event.get("thinking", "")
+        if "tool" in event:
+            self.tools.append(event["tool"])
+
+    def _save(self, last: Event) -> None:
+        """Save the reply, marked if it is not complete. A new reply that failed never replaces an old one."""
+        mark = STOPPED if last.get("finish_reason") == "stopped" else "" if "done" in last else INTERRUPTED
+        worth_saving = self.content or (mark != STOPPED and (self.thinking or self.tools))
+        if not worth_saving or (mark == INTERRUPTED and self.regenerate):
+            return
+        messages.add(self.chat, "assistant", f"{self.content}\n\n{mark}".strip() if mark else self.content,
+                     thinking=self.thinking or None, tools=self.tools, replace_last=self.regenerate)
+
+    def close(self) -> None:
+        self.events.put_nowait(None)
+        self.closed.set()
+        _running.pop(self.chat, None)
+
+
+async def start(chat: str, model: str, question: Question | None,
+                reply: Callable[[list[dict[str, Any]]], AsyncIterator[Event]]) -> Turn:
+    """Save the question and begin the reply. Without a question, the last one is answered again.
+
+    `reply` gets the chat's messages, which end with the question, and gives the events of the reply.
+    Raises Busy, or LookupError if there is nothing to answer or to replace; then nothing has changed.
+    """
+    if chat in _running:
+        raise Busy
+    turn = _running[chat] = Turn(chat, model, regenerate=question is None)
+    try:
+        history = await run_in_threadpool(_ask, chat, question)
+    except BaseException:
+        turn.close()
+        raise
+    turn.task = asyncio.create_task(turn.write(history, reply(history)))
+    return turn
+
+
+def _ask(chat: str, question: Question | None) -> list[dict[str, Any]]:
+    if question:
+        messages.add(chat, "user", question.content, question.attachments, replaces=question.replaces)
+        messages.auto_title(chat, question.content)
+    history = messages.list_for(chat)
+    if not question and history and history[-1]["role"] == "assistant":
+        history.pop()  # it stays in the chat until the new one is there
+    if not any(m["role"] == "user" for m in history):
+        raise LookupError("There is no message to answer")
+    return history
+
+
+def is_running(chat: str) -> bool:
+    return chat in _running
+
+
+async def stop(chat: str, how: str = "stopped") -> bool:
+    """End the chat's reply, if one is being written, and wait until it is saved."""
+    turn = _running.get(chat)
+    if not turn:
+        return False
+    turn.end(how)
+    await turn.closed.wait()
+    return True
+
+
+async def stop_all(how: str = "stopped") -> None:
+    await asyncio.gather(*(stop(chat, how) for chat in list(_running)))
+
+
+def _failure(what: str, code: str) -> Event:
+    return {"error": f"{what} (request ID {request_id.get()}). The server log has the details.", "code": code}
+
+
+def _log_reply(model: str, history: list[dict[str, Any]], last: Event, started: float) -> None:
+    """One line about a reply. `last` is its done or error event."""
+    attachments = [a for m in history for a in (m.get("attachments") or [])]
+    size = sum(a["size"] for a in attachments if isinstance(a.get("size"), int))
+    stats = last.get("stats", {})
+    if "done" in last:
+        outcome = f"finish={last['finish_reason']}"
+    else:  # no last event: the browser went away
+        outcome = f"error={last.get('code', 'interrupted')}"
+        if "status" in last:
+            outcome += f" status={last['status']}"
+    log.info("chat model=%r messages=%d attachments=%d attachment_bytes=%d %s "
+             "prompt_tokens=%s reply_tokens=%s in %.2fs",
+             model, len(history), len(attachments), size, outcome,
+             stats.get("prompt_eval_count", "-"), stats.get("eval_count", "-"), time.perf_counter() - started)

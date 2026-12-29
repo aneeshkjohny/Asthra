@@ -17,7 +17,7 @@ def make_data(client):
     client.post(f"/api/conversations/{first}/messages",
                 json={"role": "user", "content": "SECRET-CANARY question", "attachments": [upload]})
     second = new_chat(client, title="Second")
-    client.post(f"/api/conversations/{second}/messages", json={"role": "assistant", "content": "an answer"})
+    client.post(f"/api/conversations/{second}/messages", json={"role": "user", "content": "another"})
     return upload
 
 
