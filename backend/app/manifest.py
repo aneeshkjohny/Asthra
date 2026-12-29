@@ -16,6 +16,7 @@ class Entry:
     licence: str
     evaluated: str | None  # the day its answers were last checked (YYYY-MM-DD)
     suggested: dict[str, Any] | None  # offered by start.sh, smallest first
+    ocr_prompt: str = ""  # what a model for scanned pages has to be asked
 
 
 with open(_FILE, encoding="utf-8") as _file:
@@ -32,6 +33,11 @@ def find(name: str) -> Entry | None:
 def context(name: str) -> int:
     entry = find(name)
     return entry.context if entry else _data["default_context"]
+
+
+def ocr_prompt(name: str) -> str:
+    entry = find(name)
+    return entry.ocr_prompt if entry and entry.ocr_prompt else "OCR:"
 
 
 def differs(name: str, digest: str | None) -> bool:

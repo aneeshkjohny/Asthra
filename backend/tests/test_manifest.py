@@ -13,7 +13,9 @@ def test_every_entry_is_complete():
     names = [m["name"] for m in MANIFEST["models"]]
     assert MANIFEST["version"] == 1 and len(set(names)) == len(names)
     for m in MANIFEST["models"]:
-        assert set(m) == {"name", "digest", "context", "capabilities", "licence", "evaluated", "suggested"}
+        assert set(m) - {"ocr_prompt"} == {
+            "name", "digest", "context", "capabilities", "licence", "evaluated", "suggested"}
+        assert ("ocr_prompt" in m) == ("ocr" in m["capabilities"])
         assert re.fullmatch(r"[0-9a-f]{64}", m["digest"])
         assert ":" in m["name"]  # with its tag, as Ollama lists it
         assert m["context"] >= 4096 and m["licence"]

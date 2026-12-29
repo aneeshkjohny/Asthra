@@ -29,3 +29,11 @@ def test_endless_tool_requests_are_reported(client, ollama):
     call = {"function": {"name": "now", "arguments": {}}}
     ollama.chat_lines = [{"message": {"tool_calls": [call]}}, {"done": True}]
     assert send(client, tools=True)[-1]["reason"] == "tool_limit"
+
+
+def test_a_model_that_cannot_see_says_so_in_plain_words(client, ollama):
+    said = "Multimodal data provided, but model does not support multimodal requests."
+    ollama.chat_status, ollama.chat_lines = 400, [{"error": said}]
+    last = send(client)[-1]
+    assert last["text"].startswith("This model cannot see pictures")
+    assert (last["code"], last["status"]) == ("model_error", 400)

@@ -30,12 +30,13 @@
       "suggested": {"why": "Asthra all-rounder, tools + vision", "download_gb": 18}
     },
     {
-      "name": "hf.co/sahilchachra/Unlimited-OCR-GGUF:Q4_K_M",
-      "digest": "2aa8097a2eac8fadf26bd16762909283f7c01236774db21de61f4dbc3a2746b7",
+      "name": "glm-ocr:latest",
+      "digest": "89d735dd9c07791953756edd275e5501464df61288b1cd5486c5c50c8c058b32",
       "context": 8192,
       "capabilities": ["ocr"],
+      "ocr_prompt": "Text Recognition:",
       "licence": "MIT",
-      "evaluated": null,
+      "evaluated": "2026-12-29",
       "suggested": null
     }
   ]

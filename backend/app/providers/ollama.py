@@ -11,6 +11,8 @@ from ..logging_setup import log
 from ..model_server import shown
 from .base import Delta, Details, Done, Event, Failed, Model, Request, ToolCalls, TooLong, Unavailable, Usage
 
+_CANNOT_SEE = ("This model cannot see pictures. That includes scanned pages that nothing could read as text. "
+               "Choose a model with vision.")
 _TOO_LONG = re.compile(r"request \((\d+) tokens\) exceeds the available context size")
 
 
@@ -45,6 +47,9 @@ def _model(info: dict[str, Any]) -> Model:
     )
 
 
+# At most for a page. Without a graphics card, one with little text can take two minutes.
+_OCR_TOKENS, _OCR_SECONDS = 4096, 600
+
 # A layout marker at the start of a line: a known region label followed by 4 numbers.
 _OCR_REGION = re.compile(
     r"^[ \t]*(?:text|title|sub_title|table|table_caption|image|image_caption|figure|"
@@ -53,7 +58,7 @@ _OCR_REGION = re.compile(
 
 
 def _clean_ocr(text: str) -> str:
-    """Strip the OCR model's layout markers. Numbers inside the document are kept."""
+    """Strip the layout markers that some OCR models write. Numbers inside the document are kept."""
     text = _OCR_REGION.sub("", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
@@ -198,6 +203,8 @@ class Ollama:
                     text = (await response.aread()).decode("utf-8", "replace")
                     if too_long := _TOO_LONG.search(text):
                         raise TooLong(int(too_long[1]))
+                    if "does not support multimodal" in text:
+                        text = _CANNOT_SEE
                     yield Failed(text, "model_error", response.status_code)
                     return
                 async for line in response.aiter_lines():
@@ -229,15 +236,19 @@ class Ollama:
         body = {
             "model": config.OCR_MODEL,
             "stream": False,
-            "options": {"temperature": 0, "num_ctx": manifest.context(config.OCR_MODEL)},
-            "system": "You are an OCR engine. Read the image and output only the "
-                      "transcribed text, nothing else.",
-            "messages": [{"role": "user", "content": "OCR:", "images": [image_b64]}],
+            "options": {"temperature": 0, "num_ctx": manifest.context(config.OCR_MODEL),
+                        "num_predict": _OCR_TOKENS},
+            "messages": [{"role": "user", "content": manifest.ocr_prompt(config.OCR_MODEL),
+                          "images": [image_b64]}],
         }
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15)) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(_OCR_SECONDS, connect=15)) as client:
                 response = await client.post(f"{self.address}/api/chat", json=body)
             response.raise_for_status()
-            return _clean_ocr(response.json()["message"]["content"])
+            answer = response.json()
+            if answer.get("done_reason") == "length":  # it repeats itself, as with a script it cannot read
+                log.warning("The OCR model did not come to an end, so its answer was not used")
+                return ""
+            return _clean_ocr(answer["message"]["content"])
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
             raise Unavailable(f"The page could not be read ({type(e).__name__}).") from None

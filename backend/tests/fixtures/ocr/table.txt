@@ -1,0 +1,12 @@
+Harbour Café: Stock on 3 March
+
+Counted by the evening shift.
+
+| Item | Code | Boxes | Price each |
+| :--- | :--- | :--- | :--- |
+| Ground coffee | HC-104 | 18 | € 12.40 |
+| Oat milk | HC-221 | 7 | € 2.15 |
+| Paper cups | HC-309 | 42 | € 0.09 |
+| Cinnamon | HC-417 | 3 | € 5.75 |
+
+Order more oat milk before Friday.

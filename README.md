@@ -55,6 +55,16 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 | Word (`.docx`), Excel (`.xlsx`) | Their text and tables |
 | `.doc`, `.xls`, `.ppt`, `.pptx`, `.odt`, `.ods`, `.parquet` | Refused: save them as PDF, `.docx`, `.xlsx` or `.csv` |
 
+**Scanned pages** need a model that reads text from pictures. `start.sh` does not download it. To get it (2.7 GB):
+
+```bash
+ollama pull glm-ocr
+```
+
+- **Without it**, the app says that scanned pages could not be read. If a PDF has next to no other text, the model you chat with gets the pages as pictures, and only one with vision can use them.
+- **Time:** a page takes about a second on a good graphics card, and two minutes on an older computer without one.
+- **Quality:** it was tried on made-up pages in English (a table, a form, two columns, a photo of a notice), and read all of them without a mistake. For **Malayalam** it wrote words that look right but are not on the page, so do not rely on it for a language that its [publisher](https://huggingface.co/zai-org/GLM-OCR) does not list.
+
 Uploads over 100 MB are refused. Only the first 20,000 characters of a file and its first 6 scanned pages are read, and the app says when something was left out. All three limits are settings, listed under Configuration.
 
 Each file is read once and its text is kept in the database until the file is deleted. Reading also stops after 500 PDF pages, 1,000,000 spreadsheet cells or 30 seconds, and a Word or Excel file that unpacks to more than 200 MB is refused. A process of its own reads each file, so that a file which makes a parser hang or crash does not stop Asthra. That process is ended after 60 seconds; on Linux it also gets no more than 2 GB of memory, a limit that macOS and Windows do not enforce.
@@ -247,4 +257,4 @@ start.sh               # interactive first-run setup + one-command launcher
 | [`llama3.2:3b`](https://ollama.com/library/llama3.2:3b) | Llama 3.2 Community License, with an acceptable use policy |
 | [`gemma4:12b`](https://ollama.com/library/gemma4:12b) | Apache 2.0 |
 | [`qwen3.8`](https://ollama.com/library/qwen3.8:latest) | Apache 2.0 |
-| [`Unlimited-OCR-GGUF`](https://huggingface.co/sahilchachra/Unlimited-OCR-GGUF), for scanned pages | MIT |
+| [`glm-ocr`](https://ollama.com/library/glm-ocr), for scanned pages | MIT |
