@@ -1,61 +1,17 @@
 """The server saves both sides of a chat, however the reply ends."""
-import asyncio
 import base64
-import json
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from conftest import add_history, new_chat, post_turn, running_app, saved, send, texts
+from conftest import add_history, new_chat, post_turn, running_app, saved, send, texts, visit_until
 
 INTERRUPTED = "*(Reply interrupted.)*"
 
 
-@pytest.fixture()
-def slow(ollama):
-    """The model says "first" and then waits until the test calls `go_on`, or ends."""
-    class Slow:
-        waiting, on = threading.Event(), threading.Event()
-        go_on = on.set
-
-    ollama.chat_lines = [{"message": {"content": "first"}}, Slow.waiting.set, lambda: Slow.on.wait(20),
-                         {"message": {"content": " second"}}, {"done": True, "done_reason": "stop"}]
-    yield Slow
-    Slow.on.set()
-
-
-@pytest.fixture()
-def background():
-    with ThreadPoolExecutor() as pool:
-        yield pool.submit
-
-
 def leave_after(client, chat, text):
     """Ask, as a browser that goes away once it has received `text`."""
-    body = json.dumps({"content": "question"}).encode()
-    scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1",
-             "method": "POST", "scheme": "http", "path": f"/api/conversations/{chat}/turns",
-             "query_string": b"",
-             "headers": [(b"host", b"localhost:8787"), (b"content-type", b"application/json")]}
-
-    async def visit():
-        requests = [{"type": "http.request", "body": body}]
-        seen = asyncio.Event()
-
-        async def receive():
-            if requests:
-                return requests.pop()
-            await seen.wait()
-            return {"type": "http.disconnect"}
-
-        async def respond(message):
-            if text.encode() in message.get("body", b""):
-                seen.set()
-
-        await client.app(scope, receive, respond)
-
-    client.portal.call(visit)
+    visit_until(client, f"/api/conversations/{chat}/turns", {"content": "question"}, text)
 
 
 def until(condition):
