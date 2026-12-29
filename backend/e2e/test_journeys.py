@@ -137,6 +137,40 @@ def test_everything_can_be_exported_and_then_deleted(open_app):
     expect(page.get_by_text("remember me")).to_have_count(0)
 
 
+def test_models_on_another_computer(open_app, another_computer):
+    page = open_app()
+    expect(page.get_by_label("Model", exact=True)).to_have_value("m1")
+    page.get_by_role("button", name="Settings").click()
+    page.get_by_role("button", name="Model server").click()
+    page.get_by_label("Address of Ollama").fill(another_computer.url + "/")
+    page.get_by_role("button", name="Test connection").click()
+    expect(page.get_by_text("Connected: Ollama 0.41.0, 1 model.")).to_be_visible()
+
+    page.get_by_role("button", name="Save").click()  # asks first
+    question = page.get_by_role("alert")
+    expect(question).to_contain_text("Your chats and attached documents will be sent to 127.0.0.2.")
+    expect(question).to_contain_text("not encrypted")
+    page.get_by_role("button", name="Cancel").click()
+    expect(page.get_by_text("Models on")).to_have_count(0)
+    page.get_by_role("button", name="Save").click()
+    page.get_by_role("button", name="Use 127.0.0.2").click()
+    expect(page.get_by_text("Models on 127.0.0.2")).to_be_visible()
+    expect(page.get_by_label("Model", exact=True)).to_have_value("m2")
+    assert serious_findings(page) == [], "model server settings"
+    page.keyboard.press("Escape")
+    page.get_by_label("Message").fill("over there")
+    page.get_by_label("Message").press("Enter")
+    expect(page.locator(".msg.assistant")).to_contain_text("Echo: over there")
+
+    another_computer.stop()  # the address can still be changed when nothing answers there
+    page.reload()
+    expect(page.get_by_text("Can't reach Ollama on 127.0.0.2")).to_be_visible()
+    page.get_by_role("button", name="Model server…").click()
+    page.get_by_role("button", name="Use default").click()
+    expect(page.get_by_text("Models on")).to_have_count(0)
+    expect(page.get_by_text("Can't reach Ollama")).to_have_count(0)
+
+
 # True once every animation that ends has ended: colours are not measured mid-fade.
 SETTLED = """() => document.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity)
     .every(a => a.playState === 'finished')"""

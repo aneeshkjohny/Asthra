@@ -57,9 +57,9 @@ def extract_text(path: str, name: str = "", kind: str = "") -> str:
         else:
             # text / code / data / anything else -> read as text (best-effort)
             text = _read_text(path)
-    except Exception as e:  # never let extraction break the request
+    except Exception as e:  # never break the request, nor tell the model where the file is
         log.warning("Could not extract the text of a file: %s", type(e).__name__)
-        return f"[could not extract text from {name or os.path.basename(path)}: {type(e).__name__}: {e}]"
+        return f"[could not extract text from {name or os.path.basename(path)}: {type(e).__name__}]"
 
     text = (text or "").strip()
     if len(text) > config.MAX_EXTRACT_CHARS:

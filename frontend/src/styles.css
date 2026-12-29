@@ -222,6 +222,8 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .topbar .hamburger { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: var(--text-muted); }
 .topbar .hamburger:hover { background: var(--surface-2); }
 .topbar .conv-title { font-size: 15px; font-weight: 550; letter-spacing: -0.01em; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.model-pick { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
+.model-host { max-width: min(260px, 36vw); font-size: 11px; line-height: 14px; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .model-select-wrap { position: relative; display: flex; align-items: center; }
 .model-select {
   appearance: none; min-width: 112px; max-width: min(260px, 36vw); text-overflow: ellipsis;
@@ -238,6 +240,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 9px 18px; font-size: 13px; background: var(--surface-2); border-bottom: 1px solid var(--danger);
 }
+.runtime-banner > span { flex: 1; }
 .runtime-banner.caution { border-bottom-color: var(--accent); }
 
 /* ============ Messages ============ */
@@ -524,6 +527,11 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .btn-danger { color: var(--danger); border: 1px solid var(--border); }
 .btn-danger:hover:not(:disabled) { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn-link { display: inline-block; text-decoration: none; }
+.confirm-box { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 9px; font-size: 13px; }
+.confirm-box p { margin: 0 0 8px; }
+.field code { font-family: var(--mono); overflow-wrap: anywhere; }
+.form-note { min-height: 20px; margin-top: 10px; font-size: 13px; color: var(--text-muted); }
+.form-note.bad { color: var(--danger); }
 .about-data { font-size: 13px; color: var(--text-muted); line-height: 1.5; }
 .about-data h3 { font-size: 13px; font-weight: 580; color: var(--text); margin-bottom: 7px; }
 .about-data dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0 0 8px; }

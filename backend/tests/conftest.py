@@ -22,6 +22,7 @@ class FakeOllama:
         # Each item is one NDJSON line. A callable(body) -> list is also allowed.
         self.chat_lines = [{"message": {"content": "hello"}}, {"done": True, "done_reason": "stop"}]
         self.ocr_text = ""
+        self.redirect_to = ""  # answer every GET with a redirect to this address
         self.url = ""
 
 
@@ -38,6 +39,12 @@ def _handler(fake):
             self.wfile.write(body)
 
         def do_GET(self):
+            if fake.redirect_to:
+                self.send_response(302)
+                self.send_header("Location", fake.redirect_to + self.path)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             if self.path == "/api/version":
                 body = {"version": fake.version} if fake.version else {}
             else:
@@ -68,15 +75,23 @@ def no_real_server(monkeypatch):
     os.umask(before)
 
 
-@pytest.fixture()
-def ollama():
+@contextmanager
+def running_ollama():
     fake = FakeOllama()
     server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(fake))
     threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
     fake.url = f"http://127.0.0.1:{server.server_address[1]}"
-    yield fake
-    server.shutdown()
-    server.server_close()
+    try:
+        yield fake
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.fixture()
+def ollama():
+    with running_ollama() as fake:
+        yield fake
 
 
 @pytest.fixture()

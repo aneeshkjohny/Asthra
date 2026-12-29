@@ -1,9 +1,9 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { api, type Conversation, type Message, type Model, type Settings, type ChatChunk, type Skill, type ToolCall, type SearchResult, type Project } from './api'
+import { api, type DataInfo, type Conversation, type Message, type Model, type Settings, type ChatChunk, type Skill, type ToolCall, type SearchResult, type Project } from './api'
 import { Sidebar } from './components/Sidebar'
 import { Message as MessageView } from './components/Message'
 import { Composer, type PendingFile } from './components/Composer'
-import { SettingsModal } from './components/Settings'
+import { SettingsModal, type Tab as SettingsTab } from './components/Settings'
 import { ProjectsManager } from './components/ProjectsManager'
 import { ArtifactPane } from './components/ArtifactPane'
 import { extractArtifact, type Artifact } from './artifact'
@@ -62,7 +62,7 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>({})
   const [skills, setSkills] = useState<Skill[]>([])
   const [pinned, setPinned] = useState<string[]>([])
-  const [settingsTab, setSettingsTab] = useState<'prefs' | 'skills'>('prefs')
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('prefs')
   const [artifact, setArtifact] = useState<{ msgId: string; a: Artifact } | null>(null)
   const [model, setModel] = useState<string>('')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('asthra-theme') as 'light' | 'dark') || 'light')
@@ -79,6 +79,7 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [modelsError, setModelsError] = useState<string | null>(null)
   const [ollamaWarning, setOllamaWarning] = useState<string | null>(null)
+  const [dataInfo, setDataInfo] = useState<DataInfo | null>(null) // where the models are, among others
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
   const [projects, setProjects] = useState<Project[]>([])
@@ -95,6 +96,7 @@ export default function App() {
   const caps = currentModel?.capabilities ?? []
   // Ollama before 0.30 lists no capabilities at all, so keep the thinking control for those.
   const canThink = caps.length === 0 || caps.includes('thinking')
+  const elsewhere = dataInfo && !dataInfo.models_on_this_computer ? dataInfo.model_host : '' // another computer
   const activeConv = activeId ? conversations.find(c => c.id === activeId) : null
   const activeProject = activeConv?.project_id ? projects.find(p => p.id === activeConv.project_id) : null
 
@@ -117,7 +119,9 @@ export default function App() {
     if (el && stickToBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'instant' })
   }, [messages, streaming, progress])
 
-  async function loadModels() {
+  /** `moved`: the models come from another server, so the selected one may not be there. */
+  async function loadModels(moved = false) {
+    void api.dataInfo().then(setDataInfo).catch(() => {})
     // An Ollama with known flaws is pointed out; it does not stop the chat.
     void api.health().then(({ ollama }) => setOllamaWarning(ollama?.outdated
       ? `Ollama ${ollama.version} has known security flaws. Update it to ${ollama.minimum} or newer.`
@@ -126,8 +130,9 @@ export default function App() {
       const ms = await api.models()
       setModels(ms)
       setModelsError(null)
-      setModel(prev => prev || ms[0]?.name || '')
+      setModel(prev => (prev && (!moved || ms.some(m => m.name === prev)) ? prev : ms[0]?.name || ''))
     } catch (e: any) {
+      if (moved) setModels([]) // the old server's
       setModelsError(e.message)
     }
   }
@@ -278,7 +283,7 @@ export default function App() {
     if (a) setArtifact({ msgId: msg.id, a })
   }
 
-  function openSettings(tab: 'prefs' | 'skills') {
+  function openSettings(tab: SettingsTab) {
     setSettingsTab(tab)
     setShowSettings(true)
   }
@@ -635,24 +640,27 @@ export default function App() {
                 title={conversations.find(c => c.id === activeId)?.title || 'Conversation'}
               />
             )}
-            <div className="model-select-wrap">
-              <span className={`dot ${modelsError || !model ? 'off' : ''}`} />
-              <select
-                aria-label="Model"
-                className="model-select"
-                value={model}
-                onChange={e => setModelForAll(e.target.value)}
-              >
-                {/* A chat's model may no longer be installed; still show which one it is. */}
-                {!currentModel && <option value={model}>{model || 'no model'}</option>}
-                {models.map(m => (
-                  <option key={m.name} value={m.name}>
-                    {m.name}
-                    {m.parameter_size ? ` · ${m.parameter_size}` : ''}
-                  </option>
-                ))}
-              </select>
-              <span className="chev">▾</span>
+            <div className="model-pick">
+              <div className="model-select-wrap">
+                <span className={`dot ${modelsError || !model ? 'off' : ''}`} />
+                <select
+                  aria-label="Model"
+                  className="model-select"
+                  value={model}
+                  onChange={e => setModelForAll(e.target.value)}
+                >
+                  {/* A chat's model may no longer be installed; still show which one it is. */}
+                  {!currentModel && <option value={model}>{model || 'no model'}</option>}
+                  {models.map(m => (
+                    <option key={m.name} value={m.name}>
+                      {m.name}
+                      {m.parameter_size ? ` · ${m.parameter_size}` : ''}
+                    </option>
+                  ))}
+                </select>
+                <span className="chev">▾</span>
+              </div>
+              {elsewhere && <div className="model-host" title={`Models on ${elsewhere}`}>Models on {elsewhere}</div>}
             </div>
           </div>
         </div>
@@ -661,8 +669,9 @@ export default function App() {
         <div className="chat-col">
         {modelsError && (
           <div className="runtime-banner" role="alert">
-            <span>Can't reach Ollama, so messages can't be sent. Your chats are safe.</span>
-            <button className="btn btn-ghost" onClick={loadModels}>Retry</button>
+            <span>Can't reach Ollama{elsewhere && ` on ${elsewhere}`}, so messages can't be sent. Your chats are safe.</span>
+            {elsewhere && <button className="btn btn-ghost" onClick={() => openSettings('server')}>Model server…</button>}
+            <button className="btn btn-ghost" onClick={() => loadModels()}>Retry</button>
           </div>
         )}
         {ollamaWarning && (
@@ -683,7 +692,11 @@ export default function App() {
             <div className="empty">
               <div className="big-logo">A</div>
               <h1>How can I help today?</h1>
-              <p>Chat locally with {model || 'your models'} — fast, private, no cloud.</p>
+              <p>
+                {dataInfo?.models_on_this_computer && !dataInfo.cloud_models
+                  ? `Chat locally with ${model || 'your models'} — fast, private, no cloud.`
+                  : `Chat with ${model || 'your models'}.`}
+              </p>
               <div className="suggestions">
                 {SUGGESTIONS.map((s, i) => (
                   <button key={i} className="suggestion" onClick={() => handleSend(s.text, [])}>
@@ -766,6 +779,7 @@ export default function App() {
           initialTab={settingsTab}
           skills={skills}
           onSkillsChanged={refreshSkills}
+          onServerChanged={() => loadModels(true)}
           onError={m => setToast(m)}
         />
       )}
