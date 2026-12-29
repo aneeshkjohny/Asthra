@@ -425,6 +425,11 @@ export const api = {
     return follow(await fetch(`${BASE}/api/playground/runs`, { ...sending('POST', input), signal }), onEvent)
   },
 
+  /** Give the same input to another model. */
+  async addResult(run: string, model: string, onEvent: (event: ReplyEvent) => void, signal?: AbortSignal): Promise<void> {
+    return follow(await fetch(`${BASE}/api/playground/runs/${run}/results`, { ...sending('POST', { model }), signal }), onEvent)
+  },
+
   /** End the reply that is being written. What there is of it is saved. */
   stopReply(conversationId: string): Promise<void> {
     return fetch(`${BASE}/api/conversations/${conversationId}/stop`, { method: 'POST' }).then(ok)

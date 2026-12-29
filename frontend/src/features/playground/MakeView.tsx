@@ -14,7 +14,7 @@ export function MakeView({ result }: { result: Result }) {
   const coloured = useMemo(() => ({ __html: highlight(code, 'xml') }), [code])
   const box = useRef<HTMLPreElement>(null)
   const atEnd = useRef(true) // false while the reader is scrolled up
-  const writing = result.state === 'running', done = result.state === 'done'
+  const writing = result.state === 'running' || result.state === 'waiting', done = result.state === 'done'
 
   useEffect(() => {
     if (writing && atEnd.current && box.current) box.current.scrollTop = box.current.scrollHeight

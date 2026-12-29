@@ -8,11 +8,12 @@ interface Props {
   model: string // may no longer be installed: a chat keeps the one it was made with
   reachable: boolean
   icon?: IconName
+  disabled?: boolean
   onPick: (model: Model) => void
   onAdd: () => void
 }
 
-export function ModelMenu({ models, model, reachable, icon = 'chat', onPick, onAdd }: Props) {
+export function ModelMenu({ models, model, reachable, icon = 'chat', disabled, onPick, onAdd }: Props) {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -48,7 +49,7 @@ export function ModelMenu({ models, model, reachable, icon = 'chat', onPick, onA
   return (
     <div className="model-wrap">
       <button ref={buttonRef} className="model-btn" aria-label={`Model: ${model || 'No Model'}`}
-        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(o => !o)}>
         <span className={`dot ${reachable && model ? '' : 'off'}`} />
         <span className="model-name">{model || 'No Model'}</span>
         <Icon name="down" size={16} />

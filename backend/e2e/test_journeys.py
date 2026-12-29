@@ -570,6 +570,72 @@ def test_a_test_can_be_stopped_and_run_again(open_app):
     expect(page.frame_locator("iframe").get_by_text("Made by the model")).to_be_visible()
 
 
+def result_of(page, model):
+    return page.get_by_role("article", name=f"Result of {model}")
+
+
+def test_two_models_are_compared_one_after_the_other(open_app, ollama):
+    ollama.models = ["m1", "m2", "m3"]
+    page = open_app()
+    open_playground(page)
+    page.get_by_label("What to Build").fill("make me a page")
+    page.get_by_role("button", name="Compare").click()
+    page.get_by_role("button", name="Run Both").click()
+    for model in ("m1", "m2"):
+        made = result_of(page, model).frame_locator("iframe")
+        expect(made.get_by_text("Made by the model")).to_be_visible()
+    first, second = ollama.asked
+    assert (first["model"], second) == ("m1", {**first, "model": "m2"})
+
+    # Another model for the second place gets the same input. The first one is not asked again.
+    result_of(page, "m2").locator(".model-btn").click()
+    menu = page.get_by_role("menu", name="Models")
+    expect(menu.locator(".model-name")).to_have_text(["m2", "m3"])  # not the one it is compared with
+    menu.get_by_role("menuitemradio", name="m3").click()
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(result_of(page, "m3").locator("iframe")).to_be_visible()
+    assert [a["model"] for a in ollama.asked] == ["m1", "m2", "m3"]
+
+    result_of(page, "m3").get_by_role("button", name="Remove m3").click()
+    expect(page.get_by_role("article")).to_have_count(1)
+    expect(page.get_by_role("button", name="Compare")).to_have_attribute("aria-pressed", "false")
+
+
+def test_stopping_a_comparison_does_not_start_the_second_model(open_app, ollama):
+    ollama.models = ["m1", "m2"]
+    page = open_app()
+    open_playground(page)
+    page.get_by_label("What to Build").fill("write it slowly")
+    page.get_by_role("button", name="Compare").click()
+    page.get_by_role("button", name="Run Both").click()
+    expect(result_of(page, "m1")).to_contain_text("Writing…")
+    expect(result_of(page, "m2")).to_contain_text("Waits for the First Model")
+    page.get_by_role("button", name="Stop", exact=True).click()
+    expect(result_of(page, "m1")).to_contain_text("Stopped")
+    expect(result_of(page, "m1")).not_to_contain_text("There is no page")
+    expect(result_of(page, "m2")).not_to_contain_text("Waits")
+    page.wait_for_timeout(500)
+    assert [a["model"] for a in ollama.asked] == ["m1"]
+
+
+def test_the_second_model_gets_its_turn_when_the_first_one_fails(open_app, ollama):
+    ollama.models, ollama.broken = ["m1", "m2"], "m1"
+    page = open_app()
+    open_playground(page)
+    page.get_by_label("What to Build").fill("make me a page")
+    page.get_by_role("button", name="Compare").click()
+    page.get_by_role("button", name="Run Both").click()
+    expect(result_of(page, "m1").get_by_role("alert")).to_contain_text("out of memory")
+    expect(result_of(page, "m2").locator("iframe")).to_be_visible()
+
+
+def test_one_model_alone_cannot_be_compared(open_app):
+    page = open_app()
+    open_playground(page)
+    expect(page.locator(".pg .model-btn")).to_have_text("m1")  # the models have loaded
+    expect(page.get_by_role("button", name="Compare")).to_be_disabled()
+
+
 def test_the_playground_says_when_ollama_is_down(open_app):
     page = open_app(ollama_url="http://127.0.0.1:9")
     open_playground(page)
@@ -578,20 +644,28 @@ def test_the_playground_says_when_ollama_is_down(open_app):
     expect(page.get_by_role("button", name="Run", exact=True)).to_be_disabled()
 
 
-@pytest.mark.parametrize("width", [1280, 900, 390, 320])
-def test_the_playground_fits_into_the_window(open_app, width):
+@pytest.mark.parametrize("width", [1440, 1280, 900, 390, 320])
+def test_the_playground_fits_into_the_window(open_app, ollama, width):
+    ollama.models = ["m1", "a-model-with-quite-a-long-name:12b"]
     page = open_app(viewport={"width": width, "height": 800})
     open_playground(page)
     page.get_by_label("What to Build").fill("make me a page")
-    page.get_by_role("button", name="Run", exact=True).click()
-    expect(page.locator("iframe")).to_be_visible()
+    page.get_by_role("button", name="Compare").click()
+    page.get_by_role("button", name="Run Both").click()
+    expect(page.locator("iframe")).to_have_count(2)
+    one = page.locator(".pg-make").first.bounding_box()
+    other = page.get_by_role("article").nth(1).bounding_box()
+    if width > 1080:
+        assert one["x"] + one["width"] + 20 <= other["x"]
+    else:
+        assert one["x"] == other["x"] and one["y"] + one["height"] <= other["y"], "on top of each other"
     wide = page.evaluate("""() => [...document.querySelectorAll('.main, .main *')]
         .filter(e => e.checkVisibility() && !e.closest('pre'))
         .filter(e => e.getBoundingClientRect().right > innerWidth + 1)
         .map(e => e.className || e.tagName)""")
     assert wide == []
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    expect(page.locator(".pg .model-btn")).to_be_in_viewport()  # the result, also where it is below the input
+    expect(page.locator(".pg .model-btn").first).to_be_in_viewport()  # also where it is below the input
 
 
 def test_the_accent_colour_is_kept_and_stays_readable(open_app):
