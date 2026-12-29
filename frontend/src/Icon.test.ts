@@ -1,5 +1,10 @@
 /// <reference types="vite/client" />
 import { expect, test } from 'vitest'
+import page from '../index.html?raw'
+import file from '../../assets/logo.svg?raw'
+import { LOGO } from './Icon'
+import { ACCENTS } from './accent'
+import css from './styles.css?raw'
 
 const FILES = import.meta.glob<string>(['./**/*.{ts,tsx}', '!./**/*.test.ts'], { query: '?raw', import: 'default', eager: true })
 
@@ -12,4 +17,14 @@ test('no emoji or symbol stands in for an icon', () => {
   const found = Object.entries(FILES).flatMap(([file, source]) =>
     source.replace(IN_TEXT, '').split('\n').flatMap((line, i) => (line.match(SYMBOLS) ?? []).map(s => `${file}:${i + 1} ${s}`)))
   expect(found).toEqual([])
+})
+
+test('the logo is the same in the app, in the README and in the tab of the browser', () => {
+  const tab = decodeURIComponent(page)
+  for (const place of [file, tab]) {
+    expect(place).toContain(LOGO)
+    expect(place).toContain(ACCENTS[0].colour)
+    expect(place).toContain('#faf6f4')
+  }
+  expect(css).toContain('.logo rect { fill: #faf6f4;')
 })

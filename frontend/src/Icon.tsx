@@ -45,10 +45,14 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   )
 }
 
-export function Logo({ size = 26 }: { size?: number }) {
+/** The arrow of assets/logo.svg. Here it has the colour that was chosen. */
+export const LOGO = 'M64 24 98 104 64 82 30 104z'
+
+export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <svg className="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path d="m16 3 11 26-11-7-11 7z" />
+    <svg className="logo" width={size} height={size} viewBox="0 0 128 128" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="125" height="125" rx="29" />
+      <path d={LOGO} />
     </svg>
   )
 }

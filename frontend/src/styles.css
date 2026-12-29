@@ -3,7 +3,7 @@
    ============================================================ */
 :root {
   /* --accent (text, icons), --fill (behind white text), --fill-hover, --accent-soft and
-     --accent-soft-strong are set by useTheme.ts: people choose the colour, accent.ts works them out. */
+     --accent-soft-strong and --logo are set by useTheme.ts: people choose the colour, accent.ts works them out. */
 
   /* Surfaces (light) */
   --bg: #faf8f8;
@@ -88,7 +88,9 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .icon-more { stroke-width: 2.6; }
 .icon-stop { fill: currentColor; }
-.logo { flex: none; fill: var(--accent); }
+.logo { flex: none; }
+.logo rect { fill: #faf6f4; stroke: #e0d7d9; stroke-width: 3; }
+.logo path { fill: var(--logo); }
 ::selection { background: var(--accent-soft-strong); }
 
 /* Scrollbars */

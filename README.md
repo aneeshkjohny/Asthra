@@ -218,7 +218,7 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at
 ## 📁 Project layout
 
 ```
-assets/logo.svg        # the logo in this README
+assets/logo.svg        # the logo, as in the app and this README
 skills/                # bundled instruction skills (code-review, summarize, …)
 backend/
   main.py              # FastAPI entrypoint
