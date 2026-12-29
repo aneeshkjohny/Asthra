@@ -240,10 +240,11 @@ frontend/
   src/
     App.tsx            # the page: puts the features together
     api.ts             # typed API client (same-origin, no CORS)
+    workspaces.ts      # chat, detection, coding: which one a model opens in
     accent.ts          # works out readable shades from the chosen colour
     Icon.tsx           # all icons
     styles.css         # design tokens + component styles (light/dark)
-    features/          # chat, projects, skills and settings: the components and hooks of each
+    features/          # chat, workspaces, projects, skills and settings: the components and hooks of each
 start.sh               # interactive first-run setup + one-command launcher
 release.sh             # builds a release: see CONTRIBUTING.md
 ```

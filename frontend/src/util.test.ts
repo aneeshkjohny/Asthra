@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Message, Source } from './api'
-import { KIND_ICON, attachmentsOf, describeSources, fmtBytes } from './util'
+import { KIND_ICON, attachmentsOf, describeModel, describeSources, fmtBytes } from './util'
 
 const message = (parts: Partial<Message>): Message => ({
   id: 'm', conversation_id: 'c', role: 'user', content: '', images: [], created_at: '', ...parts,
@@ -37,6 +37,16 @@ test('every kind of attachment has an icon', () => {
   for (const kind of ['image', 'text', 'code', 'data', 'pdf', 'office', 'file'] as const) {
     expect(KIND_ICON[kind]).toBeTruthy()
   }
+})
+
+describe('describeModel', () => {
+  test.each([
+    ['its size and what it can do', '12B', ['completion', 'vision', 'tools', 'thinking'], '12B · Chat, pictures, tools, thinking'],
+    ['only the size, when Ollama does not say more', '3.2B', [], '3.2B'],
+    ['nothing about abilities that mean nothing to people', '', ['completion', 'insert'], 'Chat'],
+  ])('says %s', (_, parameter_size, capabilities, shown) => {
+    expect(describeModel({ parameter_size, capabilities })).toBe(shown)
+  })
 })
 
 describe('describeSources', () => {
