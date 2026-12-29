@@ -636,6 +636,71 @@ def test_one_model_alone_cannot_be_compared(open_app):
     expect(page.get_by_role("button", name="Compare")).to_be_disabled()
 
 
+def earlier_runs(page):
+    return page.get_by_role("group", name="Earlier Runs")
+
+
+def test_an_earlier_test_is_opened_again_with_its_results(open_app, ollama):
+    ollama.models = ["m1", "m2"]
+    page = open_app()
+    open_playground(page)
+    expect(earlier_runs(page)).to_contain_text("None yet")
+    page.get_by_label("What to Build").fill("make me a page")
+    page.get_by_label("Creativity").fill("0.9")
+    page.get_by_role("button", name="Compare").click()
+    page.get_by_role("button", name="Run Both").click()
+    expect(page.locator("iframe")).to_have_count(2)
+    expect(earlier_runs(page).get_by_role("button", name="Demo")).to_contain_text("2 Models")
+
+    ollama.models = ["m1"]
+    page.reload()
+    open_playground(page)
+    earlier_runs(page).get_by_role("button", name="Demo").focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_label("What to Build")).to_have_value("make me a page")
+    expect(page.get_by_label("Creativity")).to_have_value("0.9")
+    expect(result_of(page, "m1").frame_locator("iframe").get_by_text("Made by the model")).to_be_visible()
+    expect(result_of(page, "m2").locator("iframe")).to_be_visible()
+    expect(result_of(page, "m2")).to_contain_text("m2 is not installed, so it cannot be run again.")
+    expect(page.get_by_role("button", name="Run Both")).to_be_disabled()
+    assert len(ollama.asked) == 2  # nothing ran again by itself
+
+
+def test_deleting_an_earlier_test_asks_first(open_app):
+    page = open_app()
+    open_playground(page)
+    page.get_by_label("What to Build").fill("make me a page")
+    page.get_by_role("button", name="Run", exact=True).click()
+    run = earlier_runs(page).get_by_role("button", name="Demo")
+    expect(run).to_have_attribute("aria-current", "true")
+    earlier_runs(page).get_by_role("button", name="More").click()
+    page.get_by_role("button", name="Delete Run").click()
+    page.get_by_role("button", name="Cancel").click()
+    expect(run).to_be_visible()
+    page.get_by_role("button", name="Delete Run").click()
+    page.get_by_role("button", name="Delete", exact=True).click()
+    expect(run).to_have_count(0)
+    page.reload()
+    open_playground(page)
+    expect(earlier_runs(page)).to_contain_text("None yet")
+
+
+def test_opening_an_earlier_test_does_not_end_the_one_that_runs(open_app):
+    page = open_app()
+    open_playground(page)
+    page.get_by_label("What to Build").fill("make me a page")
+    page.get_by_role("button", name="Run", exact=True).click()
+    run = earlier_runs(page).get_by_role("button", name="Demo")
+    expect(run).to_be_visible()
+    page.get_by_label("What to Build").fill("write it slowly")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.get_by_text("Writing…")).to_be_visible()
+    run.click()
+    expect(page.locator(".toast")).to_contain_text("A test is running.")
+    expect(page.get_by_text("Writing…")).to_be_visible()
+    expect(page.get_by_label("What to Build")).to_have_value("write it slowly")
+
+
 def test_the_playground_says_when_ollama_is_down(open_app):
     page = open_app(ollama_url="http://127.0.0.1:9")
     open_playground(page)

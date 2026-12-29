@@ -39,3 +39,11 @@ export function describeTime(seconds: number): string {
   const whole = Math.round(seconds)
   return whole < 60 ? `${whole} s` : `${Math.floor(whole / 60)} min ${whole % 60} s`
 }
+
+/** The time for today, and the day for anything older. */
+export function describeWhen(time: string, now = new Date(), locale?: string): string {
+  const then = new Date(time)
+  return then.toDateString() === now.toDateString()
+    ? then.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+    : then.toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+}

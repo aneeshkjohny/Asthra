@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { describeTime, pageIn, suitedTo, taskOf } from './tasks'
+import { describeTime, describeWhen, pageIn, suitedTo, taskOf } from './tasks'
 
 const model = (name: string, ...capabilities: string[]) => ({ name, capabilities })
 
@@ -29,4 +29,10 @@ describe('pageIn', () => {
 
 test('times are easy to read', () => {
   expect([0.42, 9.94, 9.96, 59.4, 59.6, 125].map(describeTime)).toEqual(['0.4 s', '9.9 s', '10 s', '59 s', '1 min 0 s', '2 min 5 s'])
+})
+
+test('a test of today has a time, and an older one a date', () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 5)
+  const when = (time: Date) => describeWhen(time.toISOString(), at(29, 23), 'en-GB')
+  expect([at(29, 9), at(28, 23), at(1, 0)].map(when)).toEqual(['09:05', '28 Dec', '1 Dec'])
 })
