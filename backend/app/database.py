@@ -134,8 +134,29 @@ def _m003_extractions(c: sqlite3.Connection) -> None:
               " created_at TEXT NOT NULL)")
 
 
+def _m004_message_search(c: sqlite3.Connection) -> None:
+    """An index for the search in chats. It holds pieces of three characters, not words: that also
+    finds parts of words, and works for languages that are written without spaces.
+    """
+    # The index needs a number for each message, and VACUUM may change the one that SQLite gives.
+    c.execute("ALTER TABLE messages ADD COLUMN search_id INTEGER")
+    c.execute("UPDATE messages SET search_id = rowid")
+    c.execute("CREATE UNIQUE INDEX idx_messages_search ON messages(search_id)")
+    c.execute("CREATE VIRTUAL TABLE message_search USING fts5("
+              "content, content='messages', content_rowid='search_id', tokenize='trigram')")
+    c.execute("INSERT INTO message_search(message_search) VALUES ('rebuild')")
+    c.execute("CREATE TRIGGER message_added AFTER INSERT ON messages BEGIN"
+              " UPDATE messages SET search_id = (SELECT coalesce(max(search_id), 0) + 1 FROM messages)"
+              " WHERE id = new.id;"
+              " INSERT INTO message_search(rowid, content)"
+              " SELECT search_id, content FROM messages WHERE id = new.id; END")
+    c.execute("CREATE TRIGGER message_removed AFTER DELETE ON messages BEGIN"
+              " INSERT INTO message_search(message_search, rowid, content)"
+              " VALUES ('delete', old.search_id, old.content); END")
+
+
 # Append only. Never edit or reorder a migration that has been released.
-MIGRATIONS = [_m001_add_columns, _m002_remove_orphans, _m003_extractions]
+MIGRATIONS = [_m001_add_columns, _m002_remove_orphans, _m003_extractions, _m004_message_search]
 
 
 def _backup(version: int) -> None:

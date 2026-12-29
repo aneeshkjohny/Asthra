@@ -28,6 +28,8 @@ def delete_everything() -> None:
     with db.transaction() as t:
         for table in ("messages", "conversations", "project_files", "projects", "extractions"):
             t.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed table names
+        # Deleted words can stay in the index for a while.
+        t.execute("INSERT INTO message_search(message_search) VALUES ('delete-all')")
     # Files go only after the database change has been committed.
     for folder in (config.PROJECT_UPLOAD_DIR, config.UPLOAD_DIR):
         for name in os.listdir(folder):
