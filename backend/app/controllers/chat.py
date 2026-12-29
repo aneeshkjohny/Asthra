@@ -12,48 +12,23 @@ from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
-from .. import config, ingest, model_server
+from .. import config, ingest, model_server, providers
 from ..logging_setup import log, request_id, where
 from ..models import conversation as conversations
 from ..models import message as messages
+from ..providers.base import Unavailable
 from ..schemas import ChatRequest, PersistIn
 
 router = APIRouter()
 
-def _is_cloud_model(name: str, info: dict[str, Any]) -> bool:
-    tag = name.rsplit(":", 1)[-1]
-    return bool(info.get("remote_host") or info.get("remote_model")
-                or tag == "cloud" or tag.endswith("-cloud"))
-
-
-def usable_models(models: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Ollama's model list without the cloud models, unless those are switched on."""
-    return [m for m in models if config.ALLOW_CLOUD_MODELS or not _is_cloud_model(m["name"], m)]
-
 
 @router.get("/api/models")
 async def list_models() -> Any:
-    server = model_server.url()
-    async with httpx.AsyncClient(timeout=10) as client:
-        try:
-            r = await client.get(f"{server}/api/tags")
-            r.raise_for_status()
-        except httpx.HTTPError as e:
-            raise HTTPException(502, f"Ollama unreachable at {model_server.shown(server)} "
-                                     f"({type(e).__name__})") from e
-    data = r.json()
-    models = []
-    for m in usable_models(data.get("models", [])):
-        d = m.get("details", {})
-        models.append({
-            "name": m["name"],
-            "size": m.get("size", 0),
-            "family": d.get("family", ""),
-            "parameter_size": d.get("parameter_size", ""),
-            "quantization": d.get("quantization_level", ""),
-            "capabilities": m.get("capabilities", []),
-        })
-    return models
+    server = providers.current()
+    try:
+        return await server.list_models(timeout=10)
+    except Unavailable as e:
+        raise HTTPException(502, f"Ollama unreachable at {model_server.shown(server.address)}: {e}") from None
 
 
 # A layout marker at the start of a line: a known region label followed by 4 numbers.
@@ -467,7 +442,7 @@ def _log_reply(req: ChatRequest, msgs: list[dict[str, Any]], last: dict[str, Any
 
 @router.post("/api/chat")
 async def chat(req: ChatRequest) -> Any:
-    if not config.ALLOW_CLOUD_MODELS and _is_cloud_model(req.model, {}):
+    if not config.ALLOW_CLOUD_MODELS and providers.current().is_cloud_model(req.model):
         raise HTTPException(400, "Cloud models are disabled on this server")
     if req.conversation_id and not conversations.get(req.conversation_id):
         raise HTTPException(404, "Conversation not found")

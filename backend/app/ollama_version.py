@@ -1,11 +1,10 @@
 """Point out an Ollama with known security flaws. It is never refused."""
 import re
 
-import httpx
-
 from . import database as db
-from . import model_server
+from . import providers
 from .logging_setup import log
+from .providers.base import Unavailable
 
 # The newest release that fixed a known flaw: CVE-2026-103663, writing files outside the model folder.
 MINIMUM = "0.35.0"
@@ -30,11 +29,8 @@ async def status() -> dict:
     """The version Ollama reports and whether it is too old. Warns once for each old one."""
     version = None
     try:
-        async with httpx.AsyncClient(timeout=2) as client:
-            response = await client.get(f"{model_server.url()}/api/version")
-            response.raise_for_status()
-            version = str(response.json().get("version") or "") or None
-    except (httpx.HTTPError, db.Error, ValueError, AttributeError):
+        version = await providers.current().version(timeout=2)
+    except (Unavailable, db.Error):
         pass  # not reachable or not Ollama: listing the models reports that
     outdated = is_older(version)
     if outdated and version not in _warned:

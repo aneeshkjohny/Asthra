@@ -46,8 +46,8 @@ def create_app() -> FastAPI:
                 "ollama": await ollama_version.status()}
 
     @app.get("/api/ready")
-    def ready() -> JSONResponse:
-        checks = readiness.check()
+    async def ready() -> JSONResponse:
+        checks = await readiness.check()
         return JSONResponse({"checks": checks}, 200 if all(checks.values()) else 503)
 
     # Frontend (production build), if present
