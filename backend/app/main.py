@@ -30,7 +30,8 @@ async def lifespan(_: FastAPI):
 
 def create_app() -> FastAPI:
     logging_setup.setup()
-    app = FastAPI(title="Asthra", version=__version__, lifespan=lifespan)
+    # No pages about the API: they load scripts from the internet.
+    app = FastAPI(title="Asthra", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
     # No CORS: the UI is served from the same origin (dev mode goes through the Vite proxy).
     app.add_middleware(LocalOnlyGuard)
     app.add_middleware(logging_setup.RequestLog)  # added last, so it sees every request first
