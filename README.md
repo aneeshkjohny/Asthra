@@ -188,6 +188,7 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at
 - `GET|POST|PATCH|DELETE /api/projects[/{id}]` — projects (workspaces that group chats)
 - `POST /api/projects/{id}/files` · `GET /api/projects/{id}/files` · `DELETE …/files/{fid}` — shared project documents
 - `GET|POST|PUT|DELETE /api/skills[/{name}]` — skill management
+- `GET /api/data` — where everything is kept, and what the settings let leave this computer
 - `GET /api/export` — a zip of everything · `DELETE /api/data` with `{"confirm": "DELETE"}` — delete everything
 - `GET /api/health` — is the server up, and is Ollama recent enough
 - `GET /api/ready` — can it answer a chat: database, Ollama, a model, a writable data folder (503 if not)
@@ -224,3 +225,4 @@ start.sh               # interactive first-run setup + one-command launcher
 - There are no API keys and no telemetry: the server talks only to Ollama.
 - Installing downloads open-source libraries (`pip`, `npm`) and, only if you agree, Ollama and models.
 - The server only listens on `127.0.0.1` and rejects requests from other websites.
+- Asthra does not encrypt your chats and files. **Settings → Data** says where they are and what your settings let leave this computer.

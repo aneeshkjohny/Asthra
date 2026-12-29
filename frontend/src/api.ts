@@ -5,6 +5,17 @@ export interface Health {
   ollama?: { version: string | null; outdated: boolean; minimum: string }
 }
 
+/** Where everything is kept, and which settings let any of it leave this computer. */
+export interface DataInfo {
+  database: string
+  uploads: string
+  model_host: string
+  models_on_this_computer: boolean
+  cloud_models: boolean
+  python_tool: boolean
+  retention_days: number
+}
+
 export interface Model {
   name: string
   size: number
@@ -153,6 +164,10 @@ async function ok(res: Response): Promise<void> {
 }
 
 export const api = {
+  dataInfo(): Promise<DataInfo> {
+    return fetch(`${BASE}/api/data`).then(r => json<DataInfo>(r))
+  },
+
   exportAllUrl: `${BASE}/api/export`,
 
   deleteEverything(): Promise<void> {

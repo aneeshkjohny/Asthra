@@ -373,7 +373,8 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .suggestion .s-icon { color: var(--accent); font-size: 15px; display: block; margin-bottom: 4px; }
 
 /* ============ Composer ============ */
-.composer-wrap { flex-shrink: 0; padding: 8px 24px 20px; }
+.composer-wrap { flex-shrink: 0; padding: 8px 24px 10px; }
+.disclaimer { margin: 7px 0 0; font-size: 11.5px; color: var(--text-faint); text-align: center; }
 .composer-outer { max-width: 768px; margin: 0 auto; }
 .composer {
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: 16px;
@@ -523,6 +524,12 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .btn-danger { color: var(--danger); border: 1px solid var(--border); }
 .btn-danger:hover:not(:disabled) { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn-link { display: inline-block; text-decoration: none; }
+.about-data { font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+.about-data h3 { font-size: 13px; font-weight: 580; color: var(--text); margin-bottom: 7px; }
+.about-data dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0 0 8px; }
+.about-data dd { margin: 0; min-width: 0; }
+.about-data code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.about-data ul { margin: 0; padding-left: 18px; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 
 /* Tabs */

@@ -1,6 +1,7 @@
-"""Controller: take all your data out, or remove all of it."""
+"""Controller: where your data is, taking all of it out, and removing all of it."""
 import tempfile
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
@@ -10,9 +11,25 @@ from .. import config
 from ..logging_setup import log
 from ..models import conversation, data, message, project
 from ..schemas import DeleteEverything
+from ..security import LOOPBACK_HOSTS
 from ..views import export as views_export
 
 router = APIRouter()
+
+
+@router.get("/api/data")
+def about_data() -> dict:
+    """Where everything is kept, and which settings let any of it leave this computer."""
+    host = urlsplit(config.OLLAMA_URL).hostname or ""  # never the rest: it can hold a password
+    return {
+        "database": config.DB_PATH,
+        "uploads": config.UPLOAD_DIR,
+        "model_host": host,
+        "models_on_this_computer": host in LOOPBACK_HOSTS,
+        "cloud_models": config.ALLOW_CLOUD_MODELS,
+        "python_tool": config.ENABLE_PYTHON_TOOL,
+        "retention_days": config.RETENTION_DAYS,
+    }
 
 
 @router.get("/api/export")

@@ -23,6 +23,7 @@ def test_a_message_and_its_reply_are_still_there_after_a_reload(open_app):
     page = open_app()
     send(page, "hello there")
     expect(page.locator(".msg.assistant")).to_contain_text("Echo: hello there")
+    expect(page.get_by_text("can be wrong")).to_be_visible()
     page.reload()
     expect(page.locator(".msg.user")).to_contain_text("hello there")
     expect(page.locator(".msg.assistant")).to_contain_text("Echo: hello there")
@@ -119,6 +120,9 @@ def test_everything_can_be_exported_and_then_deleted(open_app):
     send(page, "remember me")
     page.get_by_role("button", name="Settings").click()
     page.get_by_role("button", name="Data", exact=True).click()
+    about = page.get_by_role("region", name="About your data")
+    expect(about).to_contain_text("asthra.db")
+    expect(about).to_contain_text("only to Ollama on this computer")
     with page.expect_download() as download:
         page.get_by_role("link", name="Export everything").click()
     assert download.value.suggested_filename.startswith("asthra-export-")
