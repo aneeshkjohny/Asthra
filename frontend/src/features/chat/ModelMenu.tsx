@@ -9,13 +9,14 @@ interface Props {
   model: string // may no longer be installed: a chat keeps the one it was made with
   reachable: boolean
   onPick: (model: Model) => void
+  onAdd: () => void
 }
 
-export function ModelMenu({ models, model, reachable, onPick }: Props) {
+export function ModelMenu({ models, model, reachable, onPick, onAdd }: Props) {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]') ?? [])
+  const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role^=menuitem]') ?? [])
 
   useEffect(() => {
     if (open) (items().find(i => i.getAttribute('aria-checked') === 'true') ?? items()[0] ?? menuRef.current)?.focus()
@@ -68,6 +69,9 @@ export function ModelMenu({ models, model, reachable, onPick }: Props) {
                 {m.name === model && <Icon name="check" size={16} />}
               </button>
             ))}
+            <button role="menuitem" className="model-add" tabIndex={-1} onClick={() => { close(); onAdd() }}>
+              <Icon name="plus" />Add Models…
+            </button>
           </div>
         </>
       )}

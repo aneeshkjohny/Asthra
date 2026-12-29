@@ -54,6 +54,7 @@ class FakeOllama:
         self.models = [model]
         self.capabilities = ["completion"]
         self.asked = []  # what the app sent for each reply
+        self.arrive = threading.Event()  # set: a download may come to its end
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -69,8 +70,33 @@ class FakeOllama:
                 self.end_headers()
                 self.wfile.write(data)
 
+            def do_HEAD(self):
+                self.send_response(404)
+                self.end_headers()
+
+            def do_DELETE(self):
+                fake.models.remove(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"])
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
             def do_POST(self):
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                sent = self.rfile.read(int(self.headers["Content-Length"]))
+                if self.path.startswith("/api/blobs/"):
+                    self.send_response(201)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                body = json.loads(sent)
+                if self.path in ("/api/pull", "/api/create"):
+                    self.send_response(200)
+                    self.end_headers()
+                    if self.path == "/api/pull":
+                        self.line({"digest": "sha256:a", "total": 4 * 1024 ** 3, "completed": 1024 ** 3})
+                        fake.arrive.wait(20)
+                    fake.models.append(body["model"])
+                    self.line({"status": "success"})
+                    return
                 question = body["messages"][-1]["content"]
                 fake.asked.append(body)
                 self.send_response(200)

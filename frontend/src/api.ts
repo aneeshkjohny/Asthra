@@ -1,5 +1,5 @@
-// Asthra API client — all calls go to the local FastAPI backend,
-// which proxies to Ollama on localhost. No external services.
+// Asthra API client — all calls go to the local FastAPI backend. It talks to Ollama, and to
+// Hugging Face when somebody searches for a model there.
 
 export interface Health {
   ollama?: { version: string | null; outdated: boolean; minimum: string }
@@ -33,6 +33,65 @@ export interface Model {
   quantization: string
   capabilities: string[]
   changed?: boolean // not the build that models.json describes
+}
+
+/** A model on its way to the model server. */
+export interface Download {
+  id: string
+  name: string
+  state: 'running' | 'done' | 'failed'
+  done: number // bytes
+  total: number // 0 until it is known
+  left: number | null // seconds
+  error: string
+}
+
+export interface SuggestedModel {
+  name: string
+  why: string
+  gb: number
+  capabilities: string[]
+  tests: string // "38 of 45" of Asthra's own, or nothing
+}
+
+export interface ModelVersion { name: string; label: string; size: number; balanced: boolean }
+
+/** A published result of a model, as a share of 100. */
+export interface Score { name: string; about: string; value: number; source: string }
+
+/** A model on Hugging Face. */
+export interface HubModel {
+  id: string
+  downloads: number
+  likes: number
+  restricted: boolean // its publisher has to agree first
+  capabilities: string[]
+  parameters: number // 0 if it is not known, as the next
+  context: number // tokens
+}
+
+/** What the computer has that the models run on. Nothing is known of another computer. */
+export interface Device {
+  here: boolean
+  memory: number // bytes
+  cards: { name: string; memory: number }[]
+  shared: boolean // its graphics part uses the same memory
+}
+
+export interface RepoVersions extends HubModel {
+  licence: string
+  scores: Score[]
+  scores_of: string // the original, which this is a smaller version of
+  split: number // versions that Ollama cannot download, because they are in several files
+  versions: ModelVersion[]
+}
+
+/** One of the three: a name that Ollama can try, a model on Hugging Face, or what a search found there. */
+export interface FoundModels {
+  // In the Ollama library, or not public on Hugging Face. What is not known is 0 or empty.
+  named: Pick<Model, 'name' | 'parameter_size' | 'capabilities'> & { size: number; tests: string } | null
+  repo: RepoVersions | null
+  models: HubModel[]
 }
 
 export interface Conversation {
@@ -223,6 +282,48 @@ export const api = {
 
   models(): Promise<Model[]> {
     return fetch(`${BASE}/api/models`).then(r => json<Model[]>(r))
+  },
+
+  removeModel(name: string): Promise<void> {
+    return fetch(`${BASE}/api/models?name=${encodeURIComponent(name)}`, { method: 'DELETE' }).then(ok)
+  },
+
+  suggestedModels(): Promise<SuggestedModel[]> {
+    return fetch(`${BASE}/api/models/suggested`).then(r => json<SuggestedModel[]>(r))
+  },
+
+  device(): Promise<Device> {
+    return fetch(`${BASE}/api/models/device`).then(r => json<Device>(r))
+  },
+
+  findModels(text: string): Promise<FoundModels> {
+    return fetch(`${BASE}/api/models/find?q=${encodeURIComponent(text)}`).then(r => json<FoundModels>(r))
+  },
+
+  downloads(): Promise<Download[]> {
+    return fetch(`${BASE}/api/models/downloads`).then(r => json<Download[]>(r))
+  },
+
+  download(name: string): Promise<void> {
+    return fetch(`${BASE}/api/models/downloads`, sending('POST', { name })).then(ok)
+  },
+
+  dropDownload(id: string): Promise<void> {
+    return fetch(`${BASE}/api/models/downloads/${id}`, { method: 'DELETE' }).then(ok)
+  },
+
+  /** Not with fetch, which cannot say how much of a file has been sent. */
+  addOwnModel(name: string, file: File, onProgress: (sent: number) => void, stop: AbortSignal): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest()
+      request.open('POST', `${BASE}/api/models/own?name=${encodeURIComponent(name)}`)
+      request.upload.onprogress = e => onProgress(e.loaded)
+      request.onload = () => ok(new Response(request.responseText, { status: request.status })).then(resolve, reject)
+      request.onerror = () => reject(new Error('The file could not be sent. Is Asthra still running?'))
+      request.onabort = () => reject(new Error('Cancelled'))
+      stop.addEventListener('abort', () => request.abort())
+      request.send(file)
+    })
   },
 
   conversations(): Promise<Conversation[]> {

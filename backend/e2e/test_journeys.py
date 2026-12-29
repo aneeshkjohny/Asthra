@@ -201,7 +201,8 @@ def test_models_on_another_computer(open_app, another_computer):
     page = open_app()
     expect(model_button(page)).to_have_text("m1")
     page.get_by_role("button", name="Settings", exact=True).click()
-    page.get_by_role("button", name="Model server").click()
+    page.get_by_role("button", name="Models", exact=True).click()
+    page.locator("summary", has_text="Model Server").click()
     page.get_by_label("Address of Ollama").fill(another_computer.url + "/")
     page.get_by_role("button", name="Test connection").click()
     expect(page.get_by_text("Connected: Ollama 0.41.0, 1 model.")).to_be_visible()
@@ -276,7 +277,7 @@ def test_the_settings_of_the_app_are_not_those_of_a_chat(open_app):
     page.get_by_role("button", name="Settings", exact=True).click()
     dialog = page.get_by_role("dialog", name="Settings", exact=True)
     tabs = dialog.locator(".modal-tabs button")
-    expect(tabs).to_have_text(["Appearance", "Skills", "Model Server", "Data"])
+    expect(tabs).to_have_text(["Appearance", "Models", "Skills", "Data"])
     width = dialog.evaluate("e => e.offsetWidth")
     for i in range(tabs.count()):
         tabs.nth(i).click()
@@ -313,6 +314,81 @@ def test_a_chat_remembers_whether_the_model_thinks_first(open_app, ollama):
     expect(thinking).to_have_attribute("aria-pressed", "true")
 
 
+def models_tab(page, ollama):
+    """By the way that somebody without a suitable model finds: from the list of models."""
+    expect(model_button(page)).to_have_text(ollama.models[0])
+    model_button(page).click()
+    page.get_by_role("menuitem", name="Add Models…").click()
+    return page.get_by_role("dialog", name="Settings", exact=True)
+
+
+def test_a_model_is_found_and_downloaded(open_app, ollama):
+    name = "hf.co/someone/Coder-GGUF:Q4_K_M"
+    model = {"id": "someone/Coder-GGUF", "downloads": 1587066, "likes": 1256, "restricted": False,
+             "capabilities": ["completion", "tools"], "parameters": 7_000_000_000, "context": 262144}
+    found = {"named": None, "repo": None, "models": [model]}
+    repo = {**model, "licence": "mit", "split": 0, "scores_of": "maker/Coder", "scores": [
+        {"name": "MMLU-Pro", "about": "knowledge", "value": 80.5, "source": "https://example.org"}],
+        "versions": [
+        {"name": name, "label": "Q4_K_M", "size": 4 * 1024 ** 3, "balanced": True},
+        {"name": name + "x", "label": "Q8_0", "size": 80 * 1024 ** 3, "balanced": False}]}
+    page = open_app()
+    page.route("**/api/models/device", lambda route: route.fulfill(json={
+        "here": True, "memory": 16 * 1024 ** 3, "shared": False,
+        "cards": [{"name": "Some Card", "memory": 8 * 1024 ** 3}]}))
+    page.route("**/api/models/find?*", lambda route: route.fulfill(  # in place of Hugging Face
+        json={**found, "models": [], "repo": repo} if "hf.co" in route.request.url else found))
+    tab = models_tab(page, ollama)
+    tab.get_by_label("Find a Model").fill("coder")
+    tab.get_by_label("Find a Model").press("Enter")
+    row = tab.get_by_role("button", name="someone/Coder-GGUF")
+    expect(row).to_contain_text("7.0B · Chat, tools")
+    expect(row).to_contain_text("Runs Well Here")
+    row.click()
+    tab.get_by_text("Other Versions (1)").click()
+    expect(tab.get_by_text("Too Large")).to_be_visible()
+    expect(tab.get_by_text("Some Card (8.0 GB), 16 GB of memory")).to_be_visible()
+    expect(tab.get_by_role("listitem").filter(has_text="MMLU-Pro")).to_contain_text("80.5%")
+    assert serious_findings(page) == [], "a model that was found"
+    tab.get_by_role("button", name="Back to the Results").click()
+    tab.get_by_role("button", name="someone/Coder-GGUF").click()
+    tab.get_by_role("button", name="Download Q4_K_M").click()
+    coming = tab.get_by_role("region", name="On Their Way")
+    expect(coming).to_contain_text("1.0 GB of 4.0 GB")
+    assert serious_findings(page) == [], "a download"
+
+    page.reload()  # it goes on without the page
+    expect(model_button(page)).to_have_text("m1")
+    ollama.arrive.set()
+    expect(page.get_by_text(f"{name} is ready.")).to_be_visible()
+    model_button(page).click()
+    expect(page.get_by_role("menuitemradio", name=name)).to_be_visible()
+
+
+def test_a_model_of_ones_own_is_added_and_removed_again(open_app, ollama):
+    page = open_app()
+    tab = models_tab(page, ollama)
+    tab.get_by_role("button", name="Add Your Own Model…").click()
+    add = tab.get_by_role("button", name="Add Model", exact=True)
+    tab.get_by_label("Model File").set_input_files(
+        {"name": "weights.gguf", "mimeType": "", "buffer": b"PK something else"})
+    expect(tab.get_by_text("This is not a GGUF file.")).to_be_visible()
+    expect(add).to_be_disabled()
+    tab.get_by_label("Model File").set_input_files(
+        {"name": "My Model.gguf", "mimeType": "", "buffer": b"GGUF" + bytes(3_000_000)})
+    expect(tab.get_by_label("Name")).to_have_value("my-model")
+    add.click()
+    installed = tab.get_by_role("region", name="Installed Models")
+    expect(installed).to_contain_text("my-model")
+
+    installed.get_by_role("button", name="Remove my-model").click()
+    installed.get_by_role("button", name="Keep").click()
+    installed.get_by_role("button", name="Remove my-model").click()
+    installed.get_by_role("button", name="Remove", exact=True).click()
+    expect(installed).not_to_contain_text("my-model")
+    assert ollama.models == ["m1"]
+
+
 def test_a_model_is_picked_with_the_keyboard(open_app, ollama):
     ollama.models = ["alpha", "beta-coder", "nu"]
     page = open_app()
@@ -334,7 +410,8 @@ def test_a_model_is_picked_with_the_keyboard(open_app, ollama):
     expect(button).to_be_focused()
     expect(button).to_have_text("alpha")
     button.press("Enter")
-    page.keyboard.press("End")
+    page.keyboard.press("End")  # to add a model
+    page.keyboard.press("ArrowUp")
     page.keyboard.press("Enter")
     expect(button).to_have_text("nu")
     expect(button).to_be_focused()
@@ -445,6 +522,9 @@ def test_no_serious_accessibility_findings(open_app):
     page.get_by_role("button", name="Settings", exact=True).click()
     expect(page.get_by_role("dialog")).to_be_visible()
     assert serious_findings(page) == [], "settings"
+    page.get_by_role("button", name="Models", exact=True).click()
+    page.get_by_role("button", name="Add Your Own Model…").click()
+    assert serious_findings(page) == [], "models"
     page.get_by_role("button", name="Data", exact=True).click()
     assert serious_findings(page) == [], "your data"
     page.get_by_role("button", name="Appearance").click()

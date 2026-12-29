@@ -39,11 +39,23 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 - **Skills** — reusable instruction bundles: pin them to a chat, or invoke any time with `/name`
 - **Artifacts** — a generated HTML or SVG page opens in an interactive side pane when you click it; the preview is sandboxed
 - **Search & export** — find any message across all chats; download a conversation as Markdown or HTML
-- **Multiple models** — switch between any Ollama model on the fly, on this computer or on another one (**Settings → Model Server**)
+- **Multiple models** — switch between any Ollama model on the fly, on this computer or on another one
+- **Get models in the app** (**Settings → Models**) — search Hugging Face or paste a link, take one from the Ollama library, or add a model of your own: see [Models](#-models)
 - **Conversations** — sidebar history, auto-titled, persisted in SQLite, rename/delete
 - **Projects** — group related chats, each group with its own instructions, default skills, and shared documents the model draws on; move any existing chat in or out from the menu beside its name
 - **Stop, regenerate, edit** — stop a running reply, redo the last answer, or edit your last question
 - **Light & dark themes and your own colour** (**Settings → Appearance**), keyboard-first (Enter to send, Shift+Enter for newline, **Ctrl/⌘+K** or **N** for a new chat)
+
+## 🧠 Models
+
+**Settings → Models** lists the models that are installed, and adds and removes them.
+
+- **From Hugging Face:** search, or paste the link of a model. Asthra shows what the model can do (pictures, tools, thinking), the scores that were published for it, and the versions that Ollama can download, with their sizes. It leaves out those that are split into several files. For a private model of your own, or one whose publisher wants to be asked first, [give Hugging Face the key of your Ollama](https://huggingface.co/docs/hub/ollama#run-private-ggufs-from-the-hugging-face-hub) and enter its name with a version, such as `hf.co/you/your-model:Q4_K_M`.
+- **Does it fit?** Asthra compares each version with the memory of this computer and its graphics card (from NVIDIA, on Linux also from AMD, or a Mac with an Apple chip). It is an estimate, and it does not know what else is running. If your models are on another computer, Asthra cannot tell.
+- **From the Ollama library:** enter a name with its version, such as `gemma4:12b`.
+- **Your own:** a GGUF file with the whole model. After training, convert it with [`convert_hf_to_gguf.py`](https://github.com/ggml-org/llama.cpp) of llama.cpp, and join a separate adapter (LoRA) with its model first. Asthra needs as much free space as the file is large, for a copy that it deletes afterwards. Models that read pictures from a second file (`mmproj`) can only be added through Hugging Face.
+
+A download goes on when you close the window, but not when Asthra stops. Start it again then, and it goes on from where it was. Models are made by many people, and Asthra was only tried with the few it suggests: read what the publisher says before you rely on one.
 
 ## 📎 Attachments
 
@@ -153,7 +165,7 @@ CI runs these, and checks for known vulnerabilities, on every pull request. [CON
 
 | Env var | Default | Purpose |
 |---|---|---|
-| `OLLAMA_URL` | `http://localhost:11434` | Where the backend finds Ollama. An address saved in the app (**Settings → Model Server**) wins over it |
+| `OLLAMA_URL` | `http://localhost:11434` | Where the backend finds Ollama. An address saved in the app (**Settings → Models**, under Model Server) wins over it |
 | `ASTHRA_PORT` | `8787` | Port for the FastAPI server |
 | `ASTHRA_HOST` | `127.0.0.1` | Bind address. Loopback only: there is no authentication |
 | `ASTHRA_DATA_DIR` | `backend/` | Where the database and uploaded files are kept |
@@ -198,7 +210,11 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at
 
 ## 🔌 API (If You Want to Script Against It)
 
-- `GET /api/models` — list Ollama models + capabilities
+- `GET|DELETE /api/models` — list Ollama models + capabilities, or remove one (`?name=`)
+- `GET /api/models/find?q=` — search Hugging Face, or see what a model there can do, its scores and versions
+- `GET /api/models/device` — the memory and graphics cards of the computer that the models run on
+- `GET|POST /api/models/downloads`, `DELETE /api/models/downloads/{id}` — download a model, see how far it is, cancel it
+- `POST /api/models/own?name=` — add a model; the body is a GGUF file
 - `POST /api/conversations/{id}/turns` with `{"content", "attachments", "model", "think", "tools"}` — add a message and stream the reply (SSE). Asthra saves both. `{"regenerate": true}` answers the last message again, and `"replaces": "<message id>"` puts the message in the place of an earlier one. [The events](docs/reply-stream.md) are described separately. A chat gets one reply at a time: 409 while it is being written
 - `POST /api/conversations/{id}/stop` — end the reply that is being written; what there is of it is saved
 - `GET /api/search?q=` — full-text search across all conversations
@@ -251,9 +267,9 @@ release.sh             # builds a release: see CONTRIBUTING.md
 
 ## 🔒 Privacy
 
-- **Chats and files stay on your computer**, in a local SQLite file and folder, as long as the models run on this computer and cloud models stay off (both are the defaults). If you set another computer's address in **Settings → Model Server** or `OLLAMA_URL`, chats and attached documents are sent there, unencrypted unless the address is `https` or your network encrypts it.
-- There are no API keys and no telemetry: the server talks only to Ollama.
-- Installing downloads open-source libraries (`pip`, `npm`) and, only if you agree, Ollama and models.
+- **Chats and files stay on your computer**, in a local SQLite file and folder, as long as the models run on this computer and cloud models stay off (both are the defaults). If you set another computer's address in **Settings → Models** or `OLLAMA_URL`, chats and attached documents are sent there, unencrypted unless the address is `https` or your network encrypts it.
+- There are no API keys and no telemetry: the server talks only to Ollama, and to Hugging Face or the Ollama library when you look for a model there. They then get what you typed and your internet address, and nothing from your chats.
+- Installing downloads open-source libraries (`pip`, `npm`) and, only if you agree, Ollama and models. Models that you add in the app are downloaded by Ollama, from Hugging Face or its own library.
 - The server only listens on `127.0.0.1` and rejects requests from other websites.
 - Only your account can open the data folder (on macOS and Linux), but Asthra does not encrypt it: turn on full-disk encryption to protect it if the computer is lost. **Settings → Data** says where it is and what your settings let leave this computer.
 
