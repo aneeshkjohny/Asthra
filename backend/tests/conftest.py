@@ -23,6 +23,7 @@ class FakeOllama:
         # Each item is one NDJSON line. A callable(body) -> list is also allowed.
         self.chat_lines = [{"message": {"content": "hello"}}, {"done": True, "done_reason": "stop"}]
         self.ocr_text = ""
+        self.ocr_status = 200
         self.redirect_to = ""  # answer every GET with a redirect to this address
         self.url = ""
 
@@ -60,7 +61,7 @@ def _handler(fake):
                 return
             fake.requests.append(body)
             if not body.get("stream", True):  # the OCR call
-                self._send(200, json.dumps({"message": {"content": fake.ocr_text}}).encode())
+                self._send(fake.ocr_status, json.dumps({"message": {"content": fake.ocr_text}}).encode())
                 return
             lines = fake.chat_lines(body) if callable(fake.chat_lines) else fake.chat_lines
             data = "".join(json.dumps(line) + "\n" for line in lines).encode()
@@ -144,3 +145,24 @@ def sse_events(text):
 def new_chat(client, **fields):
     body = {"title": "New chat", "model": "m1", **fields}
     return client.post("/api/conversations", json=body).json()["id"]
+
+
+def make_pdf(*pages):
+    """A PDF with this text on each page. A page without text is like a scan."""
+    kids = " ".join(f"{4 + 2 * i} 0 R" for i in range(len(pages)))
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>",
+               f"<< /Type /Pages /Count {len(pages)} /Kids [{kids}] >>",
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    for i, text in enumerate(pages):
+        content = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET"
+        objects += [f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {5 + 2 * i} 0 R "
+                    "/Resources << /Font << /F1 3 0 R >> >> >>",
+                    f"<< /Length {len(content)} >>\nstream\n{content}\nendstream"]
+    out, starts = "%PDF-1.4\n", []
+    for number, body in enumerate(objects, start=1):
+        starts.append(len(out))
+        out += f"{number} 0 obj\n{body}\nendobj\n"
+    table = "".join(f"{start:010} 00000 n \n" for start in starts)
+    out += (f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}"
+            f"trailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{len(out)}\n%%EOF\n")
+    return out.encode()

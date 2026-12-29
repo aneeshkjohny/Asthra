@@ -57,6 +57,8 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 
 Uploads over 100 MB are refused. Only the first 20,000 characters of a file and its first 6 scanned pages are read, and the app says when something was left out. All three limits are settings, listed under Configuration.
 
+Each file is read once and its text is kept in the database until the file is deleted. Reading also stops after 500 PDF pages, 1,000,000 spreadsheet cells or 30 seconds, and a Word or Excel file that unpacks to more than 200 MB is refused.
+
 ## 🚀 Getting started
 
 **Prerequisites**
@@ -212,11 +214,11 @@ backend/
   app/
     models/            # data access + migrations (conversations, projects, skills, …)
     controllers/       # routers (chat, conversations, projects, skills, uploads)
-    services/          # a reply, with its rounds of tools
+    services/          # a reply with its rounds of tools, what fits the model, the text of files
     providers/         # the model server: one interface, and Ollama behind it
     views/             # serializers + export (md / html)
     tools.py           # local tool functions (calculator, clock, optional Python)
-    ingest.py          # text / PDF / OCR extraction
+    ingest.py          # reads the text of a file, within limits
 frontend/
   src/
     App.tsx            # state, chat loop, streaming

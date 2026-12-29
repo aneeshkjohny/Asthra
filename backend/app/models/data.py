@@ -26,7 +26,7 @@ def _remove(path: str) -> None:
 def delete_everything() -> None:
     """Remove every chat, project and uploaded file, and the copies the app made of them."""
     with db.transaction() as t:
-        for table in ("messages", "conversations", "project_files", "projects"):
+        for table in ("messages", "conversations", "project_files", "projects", "extractions"):
             t.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed table names
     # Files go only after the database change has been committed.
     for folder in (config.PROJECT_UPLOAD_DIR, config.UPLOAD_DIR):

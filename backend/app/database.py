@@ -127,8 +127,15 @@ def _m002_remove_orphans(c: sqlite3.Connection) -> None:
     c.execute("DELETE FROM project_files WHERE project_id NOT IN (SELECT id FROM projects)")
 
 
+def _m003_extractions(c: sqlite3.Connection) -> None:
+    """The text of attached files, so that each is read once (models/extraction.py)."""
+    c.execute("CREATE TABLE extractions (file_id TEXT PRIMARY KEY, extractor TEXT NOT NULL,"
+              " text TEXT NOT NULL, notes TEXT NOT NULL, readable INTEGER NOT NULL,"
+              " created_at TEXT NOT NULL)")
+
+
 # Append only. Never edit or reorder a migration that has been released.
-MIGRATIONS = [_m001_add_columns, _m002_remove_orphans]
+MIGRATIONS = [_m001_add_columns, _m002_remove_orphans, _m003_extractions]
 
 
 def _backup(version: int) -> None:
