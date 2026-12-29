@@ -210,6 +210,8 @@ backend/
   app/
     models/            # data access + migrations (conversations, projects, skills, …)
     controllers/       # routers (chat, conversations, projects, skills, uploads)
+    services/          # a reply, with its rounds of tools
+    providers/         # the model server: one interface, and Ollama behind it
     views/             # serializers + export (md / html)
     tools.py           # local tool functions (calculator, clock, optional Python)
     ingest.py          # text / PDF / OCR extraction
