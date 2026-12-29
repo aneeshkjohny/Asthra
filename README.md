@@ -215,7 +215,7 @@ backend/
   app/
     models/            # data access + migrations (conversations, projects, skills, …)
     controllers/       # routers (chat, conversations, projects, skills, uploads)
-    services/          # the turns of a chat, rounds of tools, what fits the model, the text of files
+    services/          # a turn of a chat: the prompt, what fits the model, tools, the text of files
     providers/         # the model server: one interface, and Ollama behind it
     extractors/        # read the text of a file, in a process of its own, within limits
     views/             # serializers + export (md / html)

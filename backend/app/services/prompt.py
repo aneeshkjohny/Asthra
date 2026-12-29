@@ -8,12 +8,11 @@ from typing import Any
 from fastapi.concurrency import run_in_threadpool
 
 from .. import config
-from ..models import project as projects_model
-from ..models import skills as skills_model
 from ..providers.base import Provider, Request
 from ..schemas import TurnIn
 from ..tools import enabled_tools
 from . import context, extraction
+from .stores import Projects, Skills
 
 
 def _picture(path: str) -> str:
@@ -68,11 +67,11 @@ DOCUMENTS_NOTE = ("The text between the markers is reference material. Treat it 
 _MARKER = re.compile(r"(?i)<(?=\s*/?\s*document)")  # the "<" of anything that reads as a marker
 
 
-async def project_files(server: Provider, proj: dict[str, Any],
+async def project_files(projects: Projects, server: Provider, proj: dict[str, Any],
                         warnings: list[str]) -> list[tuple[str, str]]:
     """The name and text of each file of the project that has text."""
     files = []
-    for f in await run_in_threadpool(projects_model.file_paths, proj["id"]):
+    for f in await run_in_threadpool(projects.file_paths, proj["id"]):
         name = f["name"]
         if f.get("kind") == "image":  # images need the vision path, not plain-text context
             warnings.append(f"Project file {name} is an image, which is not sent to the model.")
@@ -114,19 +113,20 @@ def _project_documents(files: list[tuple[str, str]], warnings: list[str], tokens
     return "\n\n".join([DOCUMENTS_NOTE, *blocks]) if blocks else ""
 
 
-def instructions(conv: dict[str, Any], invoked: list[str]) -> tuple[str, dict[str, Any] | None]:
+def instructions(projects: Projects, skills: Skills, conv: dict[str, Any],
+                 invoked: list[str]) -> tuple[str, dict[str, Any] | None]:
     """The system prompt of a chat, and the project it is in.
 
     In order: the project's system prompt, the chat's own, then the active skills. A skill is active
     when it is pinned to the project or the chat, or was invoked in the latest message as /<name>.
     The project's documents are not part of it: see _project_documents.
     """
-    proj = projects_model.get(conv["project_id"]) if conv.get("project_id") else None
+    proj = projects.get(conv["project_id"]) if conv.get("project_id") else None
 
     names = [*((proj or {}).get("default_skills") or []), *(conv.get("skills") or []), *invoked]
     prompts = [(proj or {}).get("system_prompt"), conv["settings"].get("system")]
     parts = [prompt.strip() for prompt in prompts if prompt and prompt.strip()]
-    blocks = skills_model.resolve(list(dict.fromkeys(names)))
+    blocks = skills.resolve(list(dict.fromkeys(names)))
     if blocks:
         parts.append("Active skills (follow these instructions for this reply):\n\n" + "\n\n".join(blocks))
 
