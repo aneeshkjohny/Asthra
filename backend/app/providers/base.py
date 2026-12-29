@@ -1,7 +1,7 @@
 """What the app needs from a model server."""
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, BinaryIO, Protocol
 
 
 class Unavailable(Exception):
@@ -83,6 +83,7 @@ class Failed:
 
 
 Event = Delta | ToolCalls | Done | Failed
+Report = Callable[[int, int], None]  # how many bytes have arrived, and of how many
 
 
 class Provider(Protocol):
@@ -105,3 +106,12 @@ class Provider(Protocol):
 
     def is_cloud_model(self, name: str) -> bool:
         """Whether the model of this name would run on somebody else's computers."""
+
+    async def pull(self, name: str, report: Report) -> None:
+        """Have the server download a model. Unavailable says why it could not."""
+
+    async def add_file(self, name: str, file: BinaryIO, size: int, sha256: str, report: Report) -> None:
+        """Give the server a model from a GGUF file."""
+
+    async def remove(self, name: str) -> bool:
+        """Delete a model from the server. False if it was not there."""

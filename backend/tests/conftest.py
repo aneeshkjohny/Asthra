@@ -29,6 +29,11 @@ class FakeOllama:
         self.ocr_text = ""
         self.ocr_done = "stop"
         self.ocr_status = 200
+        self.pulls = []  # the names it was asked to download
+        self.pull_lines = [{"status": "pulling manifest"}, {"status": "success"}]  # as chat_lines
+        self.pull_fails = []  # sent instead, until it was given a file
+        self.blobs = {}  # files it was given: digest -> content
+        self.created = []  # JSON bodies POSTed to /api/create
         self.redirect_to = ""  # answer every GET with a redirect to this address
         self.url = ""
 
@@ -58,8 +63,41 @@ def _handler(fake):
                 body = {"models": fake.models}
             self._send(200, json.dumps(body).encode())
 
+        def do_HEAD(self):
+            self._send(200 if self.path.rsplit("/", 1)[-1] in fake.blobs else 404, b"")
+
+        def do_DELETE(self):
+            name = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]
+            there = [m for m in fake.models if m["name"] == name]
+            fake.models = [m for m in fake.models if m not in there]
+            self._send(200 if there else 404, b"{}")
+
+        def _stream(self, lines):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.end_headers()
+            with suppress(BrokenPipeError, ConnectionResetError):  # the app hung up
+                for line in lines:
+                    if callable(line):
+                        line()
+                    else:
+                        self.wfile.write(json.dumps(line).encode() + b"\n")
+
         def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            sent = self.rfile.read(int(self.headers["Content-Length"]))
+            if self.path.startswith("/api/blobs/"):
+                fake.blobs[self.path.rsplit("/", 1)[-1]] = sent
+                self._send(201, b"")
+                return
+            body = json.loads(sent)
+            if self.path == "/api/pull":
+                fake.pulls.append(body["model"])
+                self._stream(fake.pull_lines if fake.blobs or not fake.pull_fails else fake.pull_fails)
+                return
+            if self.path == "/api/create":
+                fake.created.append(body)
+                self._stream([{"status": "parsing GGUF"}, {"status": "success"}])
+                return
             if self.path == "/api/show":
                 model = next((m for m in fake.models if m["name"] == body["model"]), {})
                 if "ocr" in body["model"] and fake.ocr_status != 200:
@@ -155,8 +193,10 @@ def running_app():
     forget_app()
     from fastapi.testclient import TestClient
 
+    from app import hugging_face, ollama_library
     from app.main import app
 
+    hugging_face.ADDRESS = ollama_library.ADDRESS = "http://127.0.0.1:1"  # never the real ones
     with TestClient(app, base_url="http://localhost:8787") as test_client:
         yield test_client
 
@@ -205,3 +245,36 @@ def send(client, chat=None, content="hi", **options):
     reply = post_turn(client, chat, content, **options)
     assert reply.status_code == 200, reply.text
     return sse_events(reply.text)
+
+
+@pytest.fixture()
+def hub(client, monkeypatch):
+    """A stand-in for huggingface.co and the Ollama library. Set `answers`; read `asked`."""
+    from app import hugging_face, ollama_library
+
+    class Hub:
+        answers: dict = {}  # path -> (status, body)
+        asked: list = []
+
+    Hub.answers, Hub.asked = {}, []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            Hub.asked.append(self.path)
+            status, body = Hub.answers.get(self.path, Hub.answers.get("*", (404, {"error": "?"})))
+            data = body if isinstance(body, bytes) else json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+    for library in (hugging_face, ollama_library):
+        monkeypatch.setattr(library, "ADDRESS", f"http://127.0.0.1:{server.server_address[1]}")
+    yield Hub
+    server.shutdown()
+    server.server_close()

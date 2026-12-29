@@ -9,6 +9,7 @@
       "capabilities": ["chat", "tools"],
       "licence": "Llama 3.2 Community License, with an acceptable use policy",
       "evaluated": "2026-12-29",
+      "tests": "38 of 45",
       "suggested": {"why": "light & fast, runs almost anywhere", "download_gb": 2}
     },
     {

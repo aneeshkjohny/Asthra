@@ -1,30 +1,20 @@
-"""Controller: the list of models, and the turns of a chat."""
+"""Controller: the turns of a chat."""
 import json
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
-from .. import model_server, providers
+from .. import providers
 from ..models import conversation, message, project, skills
-from ..providers.base import Unavailable
 from ..schemas import TurnIn
 from ..services import turns
 from ..services.chat import Chats, NotAllowed
 
 router = APIRouter()
 PROTOCOL = 1  # see docs/reply-stream.md for when this changes
-
-
-@router.get("/api/models")
-async def list_models() -> Any:
-    server = providers.current()
-    try:
-        return await server.list_models(timeout=10)
-    except Unavailable as e:
-        raise HTTPException(502, f"Ollama unreachable at {model_server.shown(server.address)}: {e}") from None
 
 
 async def _as_sse(events: AsyncGenerator[turns.Event | None]) -> AsyncIterator[str]:

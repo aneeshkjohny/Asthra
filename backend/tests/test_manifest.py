@@ -13,7 +13,7 @@ def test_every_entry_is_complete():
     names = [m["name"] for m in MANIFEST["models"]]
     assert MANIFEST["version"] == 1 and len(set(names)) == len(names)
     for m in MANIFEST["models"]:
-        assert set(m) - {"ocr_prompt"} == {
+        assert set(m) - {"ocr_prompt", "tests"} == {
             "name", "digest", "context", "capabilities", "licence", "evaluated", "suggested"}
         assert ("ocr_prompt" in m) == ("ocr" in m["capabilities"])
         assert re.fullmatch(r"[0-9a-f]{64}", m["digest"])
@@ -23,6 +23,13 @@ def test_every_entry_is_complete():
     assert sum("ocr" in m["capabilities"] for m in MANIFEST["models"]) == 1
     sizes = [m["suggested"]["download_gb"] for m in MANIFEST["models"] if m["suggested"]]
     assert sizes == sorted(sizes)  # the launcher's default is the first, and the smallest
+
+
+def test_the_results_shown_are_those_of_the_evaluation():
+    shown = {m["name"]: m["tests"] for m in MANIFEST["models"] if "tests" in m}
+    results = [json.loads(file.read_text()) for file in (BACKEND / "evals" / "results").glob("*.json")]
+    passed = {r["model"]: [case["passed"] for case in r["cases"]] for r in results}
+    assert shown == {model: f"{sum(cases)} of {len(cases)}" for model, cases in passed.items()}
 
 
 def test_the_readme_gives_the_same_licences():

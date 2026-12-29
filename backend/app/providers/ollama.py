@@ -3,17 +3,51 @@ import json
 import re
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
-from typing import Any
+from typing import Any, BinaryIO
 
 import httpx
+from fastapi.concurrency import run_in_threadpool
 
-from .. import config, manifest
+from .. import config, hugging_face, manifest, model_names
 from ..logging_setup import log
 from ..model_server import shown
-from .base import Delta, Details, Done, Event, Failed, Model, Request, ToolCalls, TooLong, Unavailable, Usage
+from .base import (
+    Delta,
+    Details,
+    Done,
+    Event,
+    Failed,
+    Model,
+    Report,
+    Request,
+    ToolCalls,
+    TooLong,
+    Unavailable,
+    Usage,
+)
 
 _CANNOT_SEE = ("This model cannot see pictures. That includes scanned pages that nothing could read as text. "
                "Choose a model with vision.")
+# What Ollama says when it cannot get a model, and what that means. The first that fits counts.
+_NO_MODEL = [(re.compile(says, re.I), meaning) for says, meaning in (
+    ("no Location header",
+     "This Ollama cannot download all files of this model. A newer one may be able to."),
+    ("sharded", "This version is split into several files, which Ollama cannot download. Choose another."),
+    ("not a valid quantization", "There is no such version of this model."),
+    (r"newer version|\b412\b", "This model needs a newer Ollama. Update it, then try again."),
+    ("no space", "There is not enough space on the disk of the model server."),
+    ("no such host|dial tcp|unreachable|i/o timeout|connection re",
+     "The model server could not reach the internet, or lost the connection. Try again to go on from here."),
+    (r"does not match original host|\b40[13]\b|restricted",
+     "Hugging Face has no such model, or it is not public."),
+)]
+_PIECE = 4 * 1024 * 1024
+
+
+class _Stuck(Unavailable):
+    """At a small file that Hugging Face sends at once, instead of saying where it is."""
+
+
 _TOO_LONG = re.compile(r"request \((\d+) tokens\) exceeds the available context size")
 
 
@@ -121,6 +155,15 @@ def _finalize_tool_calls(tool_calls: list[dict[str, Any]]) -> list[dict[str, Any
     return out
 
 
+def _why_not(name: str, says: str) -> Unavailable:
+    for pattern, meaning in _NO_MODEL:
+        if pattern.search(says):
+            return (_Stuck if "no Location header" in says else Unavailable)(meaning)
+    if "does not exist" in says and not name.startswith(model_names.HUB):
+        return Unavailable("The Ollama library has no model of this name.")
+    return Unavailable(f"Ollama says: {says[:300]}")
+
+
 def _usage(chunk: dict[str, Any]) -> Usage:
     return Usage(total_ns=chunk.get("total_duration") or 0, reply_tokens=chunk.get("eval_count") or 0,
                  reply_ns=chunk.get("eval_duration") or 0, prompt_tokens=chunk.get("prompt_eval_count") or 0)
@@ -179,6 +222,84 @@ class Ollama:
 
     def is_cloud_model(self, name: str) -> bool:
         return _is_cloud(name, {})
+
+    async def _steps(self, path: str, body: dict[str, Any]) -> AsyncGenerator[dict[str, Any]]:
+        """What Ollama reports while it gets a model, to its successful end."""
+        name = body["model"]
+        try:
+            # It checks a file after the last byte of it, which can take minutes and is done silently.
+            async with (httpx.AsyncClient(timeout=httpx.Timeout(900, connect=10)) as client,
+                        client.stream("POST", self.address + path, json=body) as response):
+                async for line in response.aiter_lines():
+                    step = json.loads(line or "{}")
+                    if step.get("error"):
+                        raise _why_not(name, str(step["error"]))
+                    if step.get("status") == "success":
+                        return
+                    yield step
+        except httpx.HTTPError:
+            raise Unavailable("Lost the connection to Ollama. Try again to go on from here.") from None
+        except (ValueError, AttributeError):
+            raise Unavailable("Something answered, but it is not Ollama.") from None
+        raise Unavailable("Ollama stopped before the model was complete. Try again to go on from here.")
+
+    async def pull(self, name: str, report: Report) -> None:
+        try:
+            await self._pull(name, report)
+        except _Stuck as stuck:
+            if not name.startswith(model_names.HUB):
+                raise
+            try:
+                small = await hugging_face.small_files(name)
+                async with httpx.AsyncClient(timeout=60) as client:
+                    for digest, content in small:  # Ollama checks that they are the right ones
+                        await client.post(f"{self.address}/api/blobs/{digest}", content=content)
+            except (Unavailable, httpx.HTTPError):
+                raise stuck from None
+            await self._pull(name, report)  # it does not download what it has
+
+    async def _pull(self, name: str, report: Report) -> None:
+        files: dict[str, tuple[int, int]] = {}  # a model has several
+        async with aclosing(self._steps("/api/pull", {"model": name})) as steps:
+            async for step in steps:
+                if step.get("digest") and step.get("total"):
+                    files[step["digest"]] = step.get("completed") or 0, step["total"]
+                    report(sum(done for done, _ in files.values()), sum(total for _, total in files.values()))
+
+    async def add_file(self, name: str, file: BinaryIO, size: int, sha256: str, report: Report) -> None:
+        async def pieces() -> AsyncGenerator[bytes]:
+            sent = 0
+            while piece := await run_in_threadpool(file.read, _PIECE):
+                yield piece
+                sent += len(piece)
+                report(sent, size)
+
+        blob = f"{self.address}/api/blobs/sha256:{sha256}"
+        report(0, size)
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(900, connect=10)) as client:
+                if (await client.head(blob)).status_code != 200:  # else it has the file already
+                    length = {"Content-Length": str(size)}
+                    response = await client.post(blob, content=pieces(), headers=length)
+                    if response.status_code not in (200, 201):
+                        raise _why_not(name, response.text)
+        except httpx.HTTPError:
+            raise Unavailable("Lost the connection to Ollama.") from None
+        report(size, size)
+        body = {"model": name, "files": {f"{name.split(':')[0]}.gguf": f"sha256:{sha256}"}}
+        async with aclosing(self._steps("/api/create", body)) as steps:
+            async for _ in steps:
+                pass
+
+    async def remove(self, name: str) -> bool:
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.request("DELETE", f"{self.address}/api/delete", json={"model": name})
+        except httpx.HTTPError:
+            raise Unavailable("Could not connect to Ollama.") from None
+        if response.status_code not in (200, 404):
+            raise Unavailable(f"Ollama answered with an error (status {response.status_code}).")
+        return response.status_code == 200
 
     async def stream_chat(self, request: Request) -> AsyncGenerator[Event]:
         try:

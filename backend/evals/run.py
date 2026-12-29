@@ -139,7 +139,7 @@ def main() -> int:
             "model": args.model, "digest": installed[args.model]["digest"], "context": context,
             "date": time.strftime("%Y-%m-%d"), "totals": totals, "cases": results,
         }, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        print(f"Saved in {path}. Put the date into models.json too.")
+        print(f"Saved in {path}. Put the date and the result into models.json too.")
         return 0
     lost = judge.worse(before["totals"], totals) if before else []
     if lost:
