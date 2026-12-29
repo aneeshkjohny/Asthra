@@ -6,7 +6,8 @@ from typing import Any
 
 import httpx
 
-from .. import config
+from .. import config, manifest
+from ..logging_setup import log
 from ..model_server import shown
 from .base import Delta, Done, Event, Failed, Model, Request, ToolCalls, Unavailable, Usage
 
@@ -15,6 +16,18 @@ def _is_cloud(name: str, info: dict[str, Any]) -> bool:
     tag = name.rsplit(":", 1)[-1]
     return bool(info.get("remote_host") or info.get("remote_model")
                 or tag == "cloud" or tag.endswith("-cloud"))
+
+
+_warned: set[str] = set()
+
+
+def _changed(name: str, digest: str | None) -> bool:
+    if not manifest.differs(name, digest):
+        return False
+    if name not in _warned:
+        _warned.add(name)
+        log.warning("%s is not the build that models.json describes, so it may behave differently", name)
+    return True
 
 
 def _model(info: dict[str, Any]) -> Model:
@@ -26,6 +39,7 @@ def _model(info: dict[str, Any]) -> Model:
         parameter_size=details.get("parameter_size", ""),
         quantization=details.get("quantization_level", ""),
         capabilities=info.get("capabilities") or [],
+        changed=_changed(info["name"], info.get("digest")),
     )
 
 

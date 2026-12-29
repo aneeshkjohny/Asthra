@@ -1,6 +1,8 @@
 """Every setting of the backend, read from the environment here and nowhere else."""
 import os
 
+from . import manifest
+
 
 def _number(name: str, default: int, lowest: int, highest: int) -> int:
     """A whole number from the environment, or stop and say what is wrong with it."""
@@ -42,7 +44,7 @@ MAX_EXTRACT_CHARS = _number("ASTHRA_MAX_EXTRACT_CHARS", 20_000, 1, 10_000_000)  
 PROJECT_DOCS_LIMIT = _number("ASTHRA_PROJECT_DOCS_LIMIT", 120_000, 0, 10_000_000)  # characters
 
 # Scanned PDF pages: the local model that reads them, and how many are read per file.
-OCR_MODEL = os.environ.get("ASTHRA_OCR_MODEL", "hf.co/sahilchachra/Unlimited-OCR-GGUF:Q4_K_M")
+OCR_MODEL = os.environ.get("ASTHRA_OCR_MODEL", manifest.OCR_MODEL)
 MAX_OCR_PAGES = _number("ASTHRA_MAX_OCR_PAGES", 6, 0, 1000)
 
 # Chats not updated for this many days are removed at startup. 0 keeps them until you delete them.

@@ -179,22 +179,31 @@ pull_model() {
   fi
 }
 
+# The models backend/models.json suggests, smallest first: name, size in GB and what it is good at.
+suggested_models() {
+  python3 - backend/models.json <<'PY'
+import json, sys
+for m in json.load(open(sys.argv[1], encoding="utf-8"))["models"]:
+    if m["suggested"]:
+        print(m["name"], m["suggested"]["download_gb"], m["suggested"]["why"], sep="\t")
+PY
+}
+suggested() { suggested_models | sed -n "$1p" | cut -f "$2"; }  # suggested LINE FIELD
+
 choose_and_pull() {
   info "Pick a model to download (or type a custom Ollama model name):"
-  printf '   %s 1)%s  llama3.2:3b   light & fast, runs almost anywhere   (~2 GB)\n' "$B" "$Z"
-  printf '   %s 2)%s  gemma4:12b    balanced quality and size            (~8 GB)\n' "$B" "$Z"
-  printf '   %s 3)%s  qwen3.8       Asthra all-rounder, tools + vision   (~19 GB)\n' "$B" "$Z"
-  printf '   %s 4)%s  custom…       e.g. mistral, phi3, llama3.1\n' "$B" "$Z"
-  printf '   Choose [1-4, default 1]: '
+  suggested_models | awk -F '\t' -v b="$B" -v z="$Z" \
+    '{ printf "   %s %d)%s  %-15s %-36s (~%s GB)\n", b, NR, z, $1, $3, $2 }'
+  custom=$(($(suggested_models | wc -l) + 1))
+  printf '   %s %d)%s  %-15s %s\n' "$B" "$custom" "$Z" "custom…" "e.g. mistral, phi3, llama3.1"
+  printf '   Choose [1-%d, default 1]: ' "$custom"
   if ! read -r choice; then
     warn "Nothing chosen — nothing downloaded."
     return 1
   fi
   case "$choice" in
-    "" | 1) target="llama3.2:3b" ;;
-    2) target="gemma4:12b" ;;
-    3) target="qwen3.8" ;;
-    4)
+    "") target="$(suggested 1 1)" ;;
+    "$custom")
       printf '   Model name: '
       read -r target || target=""
       if [ -z "$target" ]; then
@@ -202,8 +211,13 @@ choose_and_pull() {
         return 1
       fi
       ;;
+    [1-9]) target="$(suggested "$choice" 1)" ;;
     *) target="$choice" ;;
   esac
+  if [ -z "$target" ]; then
+    warn "There is no choice $choice — nothing pulled."
+    return 1
+  fi
   pull_model "$target"
 }
 
@@ -372,12 +386,12 @@ elif [ "${count:-0}" -ge 1 ] 2>/dev/null; then
   done
   info "You can switch models anytime in the app (top-right corner)."
 elif [ "$OURS" = 0 ]; then
-  warn "There are no models at $MODEL_SERVER yet. Get one there with:  ollama pull llama3.2:3b"
+  warn "There are no models at $MODEL_SERVER yet. Get one there with:  ollama pull $(suggested 1 1)"
 else
   warn "No models are installed yet — you'll need at least one to chat."
   if [ "$ASSUME_YES" = 1 ]; then
-    info "Downloading llama3.2:3b, the smallest suggested model (about 2 GB)."
-    pull_model llama3.2:3b
+    info "Downloading $(suggested 1 1), the smallest suggested model (about $(suggested 1 2) GB)."
+    pull_model "$(suggested 1 1)"
   elif [ "$INTERACTIVE" = 1 ]; then
     choose_and_pull
   else
@@ -453,7 +467,7 @@ PY
             else
               info "Ollama is not answering at $MODEL_SERVER. Start it there, or $CHANGE_IT"
             fi ;;
-          model) info "There is no model to chat with. Get one with: ollama pull llama3.2:3b" ;;
+          model) info "There is no model to chat with. Get one with: ollama pull $(suggested 1 1)" ;;
           database) info "The database cannot be read. See 'Backup and recovery' in README.md" ;;
           data_folder) info "The data folder cannot be written to" ;;
           *) info "$check" ;;

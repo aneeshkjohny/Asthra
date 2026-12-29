@@ -142,7 +142,7 @@ CI runs these, and checks for known vulnerabilities, on every pull request.
 | `ASTHRA_HOST` | `127.0.0.1` | Bind address. Loopback only: there is no authentication |
 | `ASTHRA_DATA_DIR` | `backend/` | Where the database and uploaded files are kept |
 | `ASTHRA_SKILLS_DIR` | `skills/` | Where skills are kept |
-| `ASTHRA_OCR_MODEL` | `hf.co/sahilchachra/Unlimited-OCR-GGUF:Q4_K_M` | Model that reads scanned PDF pages |
+| `ASTHRA_OCR_MODEL` | the one in `backend/models.json` | Model that reads scanned PDF pages |
 | `ASTHRA_MAX_OCR_PAGES` | `6` | Scanned pages read per PDF |
 | `ASTHRA_MAX_EXTRACT_CHARS` | `20000` | Characters read from each file |
 | `ASTHRA_PROJECT_DOCS_LIMIT` | `120000` | Characters of project documents sent with a message |
@@ -207,6 +207,7 @@ backend/
   cleanup.py           # remove uploads no chat refers to
   asthra.db            # SQLite (created at first run; a copy, asthra.db.bak-vN, is made before an upgrade)
   uploads/             # uploaded files (created at first run)
+  models.json          # the models Asthra suggests or relies on: build, context, licence
   app/
     models/            # data access + migrations (conversations, projects, skills, …)
     controllers/       # routers (chat, conversations, projects, skills, uploads)

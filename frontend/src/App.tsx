@@ -661,6 +661,11 @@ export default function App() {
                 <span className="chev">▾</span>
               </div>
               {elsewhere && <div className="model-host" title={`Models on ${elsewhere}`}>Models on {elsewhere}</div>}
+              {!elsewhere && currentModel?.changed && (
+                <div className="model-host" title={`${model} was changed by its publisher since Asthra listed it, so it may behave differently.`}>
+                  Changed since listed
+                </div>
+              )}
             </div>
           </div>
         </div>
