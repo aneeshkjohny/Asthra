@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Icon } from '../../Icon'
-import { withPreviewPolicy, type Artifact } from './artifact'
+import type { Artifact } from './artifact'
+import { PageFrame } from './PageFrame'
 
 interface Props {
   artifact: Artifact
@@ -57,12 +58,7 @@ export function ArtifactPane({ artifact, onClose }: Props) {
 
       <div className="artifact-body">
         {renderable ? (
-          <iframe
-            className="artifact-frame"
-            title={artifact.title}
-            sandbox="allow-scripts allow-forms"
-            srcDoc={withPreviewPolicy(artifact.html)}
-          />
+          <PageFrame title={artifact.title} html={artifact.html} />
         ) : (
           <div className="artifact-nopreview">
             <p>

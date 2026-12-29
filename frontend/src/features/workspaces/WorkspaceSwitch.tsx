@@ -5,8 +5,7 @@ export function WorkspaceSwitch({ current, onSwitch }: { current: WorkspaceId; o
   return (
     <div className="ws-switch" role="group" aria-label="Workspace">
       {WORKSPACES.map(w => (
-        <button key={w.id} aria-label={w.name} aria-pressed={w.id === current}
-          title={w.ready ? w.name : `${w.name} (Not Ready Yet)`} onClick={() => onSwitch(w.id)}>
+        <button key={w.id} aria-label={w.name} aria-pressed={w.id === current} title={w.name} onClick={() => onSwitch(w.id)}>
           <Icon name={w.icon} size={19} />
         </button>
       ))}

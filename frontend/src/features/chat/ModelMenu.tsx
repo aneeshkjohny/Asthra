@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Model } from '../../api'
-import { Icon } from '../../Icon'
+import { Icon, type IconName } from '../../Icon'
 import { describeModel, readsPages } from '../../util'
-import { WORKSPACES, workspaceFor } from '../../workspaces'
 
 interface Props {
   models: Model[]
   model: string // may no longer be installed: a chat keeps the one it was made with
   reachable: boolean
+  icon?: IconName
   onPick: (model: Model) => void
   onAdd: () => void
 }
 
-export function ModelMenu({ models, model, reachable, onPick, onAdd }: Props) {
+export function ModelMenu({ models, model, reachable, icon = 'chat', onPick, onAdd }: Props) {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -61,7 +61,7 @@ export function ModelMenu({ models, model, reachable, onPick, onAdd }: Props) {
             {models.map(m => (
               <button key={m.name} role="menuitemradio" aria-checked={m.name === model} tabIndex={-1}
                 onClick={() => { onPick(m); close() }}>
-                <Icon name={readsPages(m) ? 'text' : WORKSPACES.find(w => w.id === workspaceFor(m))!.icon} />
+                <Icon name={readsPages(m) ? 'text' : icon} />
                 <span className="model-text">
                   <span className="model-name">{m.name}</span>
                   <span className="model-about">{describeModel(m)}</span>
