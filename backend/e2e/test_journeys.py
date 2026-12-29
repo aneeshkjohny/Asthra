@@ -281,6 +281,8 @@ def test_a_model_that_goes_round_in_circles_is_stopped(open_app):
 def test_a_workspace_can_be_looked_at_while_a_reply_is_written(open_app):
     page = open_app()
     switch = page.get_by_role("group", name="Workspace")
+    expect(switch).to_have_text("")  # only icons, which have names for screen readers and a tip for the mouse
+    expect(switch.get_by_title("Chat")).to_be_visible()
     ask(page, "tell it slowly")
     expect(page.locator(".msg.assistant")).to_contain_text("The first words")
     page.get_by_label("Message").fill("half a thought")
