@@ -1,4 +1,5 @@
 """A test in the playground: one input for one model, without anything from the chats."""
+import base64
 import io
 import json
 import threading
@@ -58,6 +59,28 @@ def test_only_a_review_has_a_fixed_form(client, ollama):
     assert not {"format", "think"} & set(ollama.requests[0])
 
 
+def upload(client, name="cat.png"):
+    return client.post("/api/upload", files={"file": (name, b"\x89PNG and so on", "image/png")}).json()
+
+
+def picture(client, **changes):
+    return upload(client, **changes)["id"]
+
+
+def test_a_picture_goes_to_the_model_with_the_question(client, ollama):
+    run(client, task="picture", text="What is this?", picture=picture(client, name="CAT.JPG"))
+    [asked] = ollama.requests
+    assert asked["messages"][1] == {
+        "role": "user", "content": "What is this?",
+        "images": [base64.b64encode(b"\x89PNG and so on").decode()]}
+
+
+def test_a_picture_that_is_gone_says_so(client, ollama):
+    last = run(client, task="picture", picture="0" * 32 + ".png")[-1]
+    assert (last["type"], last["code"]) == ("error", "no_picture") and "Choose it again" in last["text"]
+    assert ollama.requests == []
+
+
 def test_the_temperature_can_be_set(client, ollama):
     run(client, temperature=1.1)
     assert ollama.requests[0]["options"]["temperature"] == 1.1
@@ -65,7 +88,8 @@ def test_the_temperature_can_be_set(client, ollama):
 
 @pytest.mark.parametrize("wrong", [
     {"task": "dance"}, {"model": ""}, {"text": " \n"}, {"text": "x" * 200_001}, {"temperature": 3},
-    {"attachments": []}])
+    {"attachments": []}, {"task": "picture"}, {"picture": "0" * 32 + ".png"},
+    {"task": "picture", "picture": "../asthra.db"}, {"task": "picture", "picture": "0" * 32 + ".svg"}])
 def test_a_wrong_request_is_refused(client, ollama, wrong):
     assert post_run(client, **wrong).status_code == 422
     assert ollama.requests == []
@@ -201,9 +225,10 @@ def test_a_review_is_called_like_the_first_line_of_the_code(client, ollama):
     assert client.get(RUNS).json()[0]["title"] == "def average(prices):"
 
 
-@pytest.mark.parametrize("task", ["make", "review"])
+@pytest.mark.parametrize("task", ["make", "review", "picture"])
 def test_another_model_gets_the_same_input_and_settings(client, ollama, task):
-    first = run_page(client, ollama, task=task, temperature=0.9)
+    more = {"picture": picture(client)} if task == "picture" else {}
+    first = run_page(client, ollama, task=task, temperature=0.9, **more)
     response = add_result(client, first)
     assert sse_events(response.text)[-1]["run"] == first
     one, other = ollama.requests
@@ -219,6 +244,29 @@ def test_a_run_that_is_gone_is_not_found(client, ollama):
     assert [client.get(f"{RUNS}/{first}").status_code, client.delete(f"{RUNS}/{first}").status_code,
             add_result(client, first).status_code] == [404, 404, 404]
     assert add_result(client, run_page(client, ollama), "big:cloud").status_code == 400
+
+
+def there(client, picture):
+    return client.get(f"/api/uploads/{picture}").status_code == 200
+
+
+def test_a_picture_is_deleted_with_the_last_run_that_has_it(client, ollama):
+    shared = picture(client)
+    first, second = (run_page(client, ollama, task="picture", picture=shared) for _ in range(2))
+    assert client.delete(f"{RUNS}/{first}").is_success and there(client, shared)
+    assert client.delete(f"{RUNS}/{second}").is_success and not there(client, shared)
+
+
+@pytest.mark.parametrize("chat_first", [True, False])
+def test_a_picture_that_is_also_in_a_chat_is_deleted_with_the_last_of_them(client, ollama, chat_first):
+    shared, chat = upload(client), new_chat(client)
+    client.post(f"/api/conversations/{chat}/messages",
+                json={"role": "user", "content": "x", "attachments": [shared]})
+    of_chat = f"/api/conversations/{chat}"
+    of_run = f"{RUNS}/{run_page(client, ollama, task='picture', picture=shared['id'])}"
+    first, last = (of_chat, of_run) if chat_first else (of_run, of_chat)
+    assert client.delete(first).is_success and there(client, shared["id"])
+    assert client.delete(last).is_success and not there(client, shared["id"])
 
 
 def test_the_latest_runs_come_first(client, ollama):
@@ -259,16 +307,18 @@ def test_deleting_everything_leaves_nothing_of_a_run_in_the_database(client, oll
         assert not path.exists() or b"SECRET-CANARY" not in path.read_bytes()
 
 
-def test_the_export_has_the_runs(client, ollama):
-    first = run_page(client, ollama)
+def test_the_export_has_the_runs_and_their_pictures(client, ollama):
+    first = run_page(client, ollama, task="picture", picture=picture(client))
     archive = zipfile.ZipFile(io.BytesIO(client.get("/api/export").content))
-    exported = json.loads(archive.read(f"playground/make-{first}.json"))
+    exported = json.loads(archive.read(f"playground/picture-{first}.json"))
     assert exported == client.get(f"{RUNS}/{first}").json()
+    assert archive.read(f"files/{exported['input']['picture']}") == b"\x89PNG and so on"
 
 
 def test_runs_expire_only_if_a_limit_is_set(dirs, ollama, monkeypatch, caplog):
     with running_app() as client:
-        old, used_again, new = (run_page(client, ollama, text=t) for t in ("old", "used again", "new"))
+        pictures = [picture(client) for _ in range(3)]
+        old, used_again, new = (run_page(client, ollama, task="picture", picture=p) for p in pictures)
         from app import database
 
         long_ago = "2020-01-01T00:00:00+00:00"
@@ -282,4 +332,5 @@ def test_runs_expire_only_if_a_limit_is_set(dirs, ollama, monkeypatch, caplog):
     with running_app() as client:
         assert {r["id"] for r in client.get(RUNS).json()} == {used_again, new}
         assert client.get(f"{RUNS}/{old}").status_code == 404
+        assert [there(client, p) for p in pictures] == [False, True, True]
     assert "Removed 1 test run(s) not used for 30 days" in caplog.text

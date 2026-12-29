@@ -81,6 +81,22 @@ def find_user(name):
       ],
     },
   },
+  {
+    id: 'picture', name: 'Ask About a Picture', icon: 'image', group: 'Understand',
+    needs: 'vision', lacking: 'None of your models can look at pictures.',
+    input: 'Question', placeholder: 'What is in this picture?',
+    creativity: 'Low for sober answers, high for more imaginative ones (the temperature).',
+    start: {
+      title: 'See What a Model Sees',
+      about: 'Choose a picture and ask something about it. The answer appears beside the picture.',
+      examples: sentences(
+        'What is in this picture? List everything you can see.',
+        'Write down all the text in this picture.',
+        'How many people are in this picture?',
+        'What does this chart show, and what are its highest and lowest values?',
+      ),
+    },
+  },
 ]
 
 export const taskOf = (id: TaskId): Task => TASKS.find(t => t.id === id)!

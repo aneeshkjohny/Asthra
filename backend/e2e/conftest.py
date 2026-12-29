@@ -123,6 +123,9 @@ class FakeOllama:
                         answer = {"comments": []} if "good code" in question else REVIEW
                         for part in json.dumps(answer).partition('"line": 1,'):  # in the middle of a comment
                             self.line({"message": {"content": part}})
+                    elif pictures := body["messages"][-1].get("images"):
+                        answer = f"**{len(pictures)} picture**. You asked: {question}"
+                        self.line({"message": {"content": answer}})
                     else:
                         reply = {"make me a page": PAGE, "show me a picture": PICTURE}.get(question)
                         self.line({"message": {"content": reply or f"Echo: {question}"}})

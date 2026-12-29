@@ -1,14 +1,13 @@
 """Conversation model: data access (CRUD). Controllers raise HTTP errors;
 this layer returns data or None and stays HTTP-agnostic."""
 import json
-import os
 import uuid
 from typing import Any
 
-from .. import config, timestamps
 from .. import database as db
+from .. import timestamps
 from ..views.serializers import row_to_conversation
-from . import extraction
+from . import upload
 
 
 def create(title: str, model: str, settings: dict[str, Any],
@@ -63,28 +62,12 @@ def delete(conv_id: str) -> None:
 def delete_many(conv_ids: list[str]) -> None:
     used: set[str] = set()
     for conv_id in conv_ids:
-        used |= referenced_files("WHERE conversation_id=?", (conv_id,))
+        used |= upload.of_messages("WHERE conversation_id=?", (conv_id,))
     with db.transaction() as t:
         for conv_id in conv_ids:
             t.execute("DELETE FROM messages WHERE conversation_id=?", (conv_id,))
             t.execute("DELETE FROM conversations WHERE id=?", (conv_id,))
-    # Remove files that no other message still refers to.
-    unused = used - referenced_files()
-    extraction.forget(unused)
-    for file_id in unused:
-        path = os.path.join(config.UPLOAD_DIR, os.path.basename(file_id))
-        if os.path.isfile(path):
-            os.remove(path)
-
-
-def referenced_files(where: str = "", params: tuple = ()) -> set:
-    """Stored file names referred to by the matching messages."""
-    ids: set[str] = set()
-    query = f"SELECT attachments, images FROM messages {where}"  # noqa: S608 - callers pass fixed text
-    for row in db.get_all(query, params):
-        ids.update(a["id"] for a in json.loads(row["attachments"] or "[]") if a.get("id"))
-        ids.update(json.loads(row["images"] or "[]"))  # rows from before attachments existed
-    return ids
+    upload.remove_unused(used)
 
 
 def set_title_if_default(conv_id: str, title: str) -> None:

@@ -38,7 +38,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 - **Tools** — models that support tools can use a calculator and a clock. A Python tool exists but is off by default because it is not sandboxed (`ASTHRA_ENABLE_PYTHON_TOOL=1`)
 - **Skills** — reusable instruction bundles: pin them to a chat, or invoke any time with `/name`
 - **Artifacts** — a generated HTML or SVG page opens in an interactive side pane when you click it; the preview is sandboxed
-- **Playground** (the flask at the top) — test a model with one input, outside of any chat: describe a page and use it right there, or let the model review your code and read its comments at the lines. Compare two models side by side, and open earlier tests again
+- **Playground** (the flask at the top) — test a model with one input, outside of any chat: describe a page and use it right there, let the model review your code and read its comments at the lines, or ask about a picture. Compare two models side by side, and open earlier tests again
 - **Search & export** — find any message across all chats; download a conversation as Markdown or HTML
 - **Multiple models** — switch between any Ollama model on the fly, on this computer or on another one
 - **Get models in the app** (**Settings → Models**) — search Hugging Face or paste a link, take one from the Ollama library, or add a model of your own: see [Models](#-models)
@@ -191,7 +191,7 @@ python3 backend/backup.py backup  ~/asthra-backup    # safe while Asthra is runn
 python3 backend/backup.py restore ~/asthra-backup    # stop Asthra first
 ```
 
-Files that were attached but never sent stay in `uploads/`. `python3 backend/cleanup.py` lists the ones no chat refers to, and `--delete` removes them.
+Files that were attached but never sent, and pictures of tests that were not saved, stay in `uploads/`. `python3 backend/cleanup.py` lists the files that no chat or test run refers to, and `--delete` removes them.
 
 A backup holds the database, uploaded files and skills, with a checksum of each. **It contains your chats, test runs and files**: keep it as carefully as the originals, outside the project folder. Restoring checks every file first and deletes nothing: what it replaces is moved to `backend/replaced-<date>`.
 
@@ -218,7 +218,7 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated and test runs not used for t
 - `POST /api/models/own?name=` — add a model; the body is a GGUF file
 - `POST /api/conversations/{id}/turns` with `{"content", "attachments", "model", "think", "tools"}` — add a message and stream the reply (SSE). Asthra saves both. `{"regenerate": true}` answers the last message again, and `"replaces": "<message id>"` puts the message in the place of an earlier one. [The events](docs/reply-stream.md) are described separately. A chat gets one reply at a time: 409 while it is being written
 - `POST /api/conversations/{id}/stop` — end the reply that is being written; what there is of it is saved
-- `POST /api/playground/runs` with `{"task", "model", "text", "temperature"}` — give one input to a model, outside of any chat, and stream the result (SSE). The task `make` asks for a web page. `review` asks for comments on the code in `text`, as JSON: `{"comments": [{"line", "kind", "comment", "fix"}]}`. A complete result is saved, and `done` has the ID of its run
+- `POST /api/playground/runs` with `{"task", "model", "text", "temperature"}` — give one input to a model, outside of any chat, and stream the result (SSE). The task `make` asks for a web page. `review` asks for comments on the code in `text`, as JSON: `{"comments": [{"line", "kind", "comment", "fix"}]}`. `picture` asks the question in `text` about an uploaded picture, whose ID is in `"picture"`. A complete result is saved, and `done` has the ID of its run
 - `POST /api/playground/runs/{id}/results` with `{"model"}` — give the same input to another model · `GET /api/playground/runs` — the latest 50 · `GET|DELETE /api/playground/runs/{id}`
 - `GET /api/search?q=` — full-text search across all conversations
 - `POST /api/upload` — multipart file upload (images / documents / PDFs) · `GET /api/uploads/{name}`
@@ -242,7 +242,7 @@ skills/                # bundled instruction skills (code-review, summarize, …
 backend/
   main.py              # FastAPI entrypoint
   backup.py            # back up and restore your data
-  cleanup.py           # remove uploads no chat refers to
+  cleanup.py           # remove uploads that no chat or test run refers to
   asthra.db            # SQLite (created at first run; a copy, asthra.db.bak-vN, is made before an upgrade)
   uploads/             # uploaded files (created at first run)
   models.json          # the models Asthra suggests or relies on: build, context, licence

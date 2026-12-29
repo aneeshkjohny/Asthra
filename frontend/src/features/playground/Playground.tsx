@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Model, RunInput, TestRunDetails } from '../../api'
 import { Icon } from '../../Icon'
+import { Markdown } from '../chat/Markdown'
 import { ModelMenu } from '../chat/ModelMenu'
 import { MakeView } from './MakeView'
+import { PictureField } from './PictureField'
 import { ReviewView } from './ReviewView'
 import { describeTime, suitedTo, taskOf, type Task, type TaskId } from './tasks'
 import { useRun, type Result } from './useRun'
@@ -45,7 +47,10 @@ function Start({ task: { icon, lacking, start }, possible, onExample, onAddModel
 
 /** What a model made of the input, in the form that suits the kind of test. */
 function Made({ from, result }: { from: RunInput; result: Result }) {
-  return from.task === 'review' ? <ReviewView result={result} code={from.text} /> : <MakeView result={result} />
+  if (from.task === 'make') return <MakeView result={result} />
+  if (from.task === 'review') return <ReviewView result={result} code={from.text} />
+  if (result.state === 'done' && !result.content.trim()) return <p className="pg-note">The model gave no answer.</p>
+  return <Markdown text={result.content} streaming={result.state === 'running' && !!result.content} />
 }
 
 interface Props {
@@ -68,6 +73,7 @@ export function Playground({
   task: id, hidden, models, preferred, reachable, elsewhere, opened, saved, onSaved, onError, onRetry, onAddModels,
 }: Props) {
   const [text, setText] = useState('')
+  const [picture, setPicture] = useState<string>()
   const [temperature, setTemperature] = useState(0.2)
   const [picked, setPicked] = useState<string[]>([]) // one model, or two to compare
   const { results, madeFrom, running, missing, run, stop, show } = useRun(saved, onSaved)
@@ -80,17 +86,20 @@ export function Playground({
   const other = suited.find(m => !names.includes(m.name))?.name
   const comparing = names.length > 1
 
-  const input: RunInput = { task: id, text, temperature }
+  const input: RunInput = { task: id, text, picture, temperature }
   const left = missing(input, names)
   const installed = (name: string) => suited.some(m => m.name === name)
-  const ready = !!text.trim() && names.every(installed) && reachable && !running
+  const complete = !!text.trim() && (id !== 'picture' || !!picture)
+  const ready = complete && names.every(installed) && reachable && !running
   const shown = names.map(name => results.find(r => r.model === name))
   const changed = shown.some(Boolean) && left.length === names.length && shown.every(r => r?.state !== 'stopped' && r?.state !== 'failed')
+  const pictured = shown.some(Boolean) ? madeFrom?.picture : picture // the one that the answers are about
 
   useEffect(() => {
     if (!opened) return
     if (running) return onError('A test is running. Stop it, or wait until it is done.')
     setText(opened.input.text)
+    setPicture(opened.input.picture)
     setTemperature(opened.settings.temperature)
     setPicked([...new Set(opened.results.map(r => r.model))].slice(0, 2))
     show({ task: opened.task, ...opened.input, ...opened.settings }, opened)
@@ -108,6 +117,7 @@ export function Playground({
     <div className="pg" hidden={hidden}>
       <section className="pg-setup" aria-label="Input and Settings">
         <h2>Input</h2>
+        {id === 'picture' && <PictureField picture={picture} onPick={setPicture} onError={onError} />}
         <div className="field">
           <label htmlFor={`pg-text-${id}`}>{task.input}</label>
           <textarea id={`pg-text-${id}`} rows={id === 'review' ? 14 : 7} maxLength={200_000} value={text} placeholder={task.placeholder}
@@ -150,7 +160,8 @@ export function Playground({
             <button className="btn btn-ghost" onClick={onRetry}>Retry</button>
           </div>
         )}
-        <div className={`pg-results ${comparing ? 'both' : ''}`}>
+        <div className={`pg-results ${comparing ? 'both' : ''} ${pictured ? 'pictured' : ''}`}>
+          {pictured && <img className="pg-picture" src={`/api/uploads/${pictured}`} alt="What the question is about" />}
           {names.map((name, i) => {
             const result = shown[i]
             return (

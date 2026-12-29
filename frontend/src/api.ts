@@ -218,9 +218,11 @@ export type ReplyEvent =
 
 /** What is given to a model in the playground. */
 export interface RunInput {
-  task: 'make' | 'review'
-  /** What to make, or the code to review. */
+  task: 'make' | 'review' | 'picture'
+  /** What to make, the code to review, or the question about the picture. */
   text: string
+  /** The ID of an uploaded one. */
+  picture?: string
   temperature: number
 }
 
@@ -234,7 +236,7 @@ export interface TestRun {
 }
 
 export interface TestRunDetails extends Omit<TestRun, 'models'> {
-  input: Pick<RunInput, 'text'>
+  input: Pick<RunInput, 'text' | 'picture'>
   settings: Pick<RunInput, 'temperature'>
   results: { id: string; model: string; content: string; stats: Partial<Stats> & { reason: string }; created_at: string }[]
 }
