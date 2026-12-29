@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS project_files (
     FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_project_files ON project_files(project_id);
+CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 

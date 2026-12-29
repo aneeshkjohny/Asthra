@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
-from .. import config, ingest
+from .. import config, ingest, model_server
 from ..logging_setup import log, request_id, where
 from ..models import conversation as conversations
 from ..models import message as messages
@@ -33,12 +33,14 @@ def usable_models(models: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 @router.get("/api/models")
 async def list_models() -> Any:
+    server = model_server.url()
     async with httpx.AsyncClient(timeout=10) as client:
         try:
-            r = await client.get(f"{config.OLLAMA_URL}/api/tags")
+            r = await client.get(f"{server}/api/tags")
             r.raise_for_status()
         except httpx.HTTPError as e:
-            raise HTTPException(502, f"Ollama unreachable at {config.OLLAMA_URL}: {e}") from e
+            raise HTTPException(502, f"Ollama unreachable at {model_server.shown(server)} "
+                                     f"({type(e).__name__})") from e
     data = r.json()
     models = []
     for m in usable_models(data.get("models", [])):
@@ -68,7 +70,7 @@ def _clean_ocr(text: str) -> str:
 
 
 async def _ocr_page(client: httpx.AsyncClient, b64: str) -> str:
-    """OCR one page image with the dedicated local OCR model -> cleaned text."""
+    """OCR one page image with the dedicated OCR model -> cleaned text. `client` knows the server."""
     payload = {
         "model": config.OCR_MODEL,
         "stream": False,
@@ -77,7 +79,7 @@ async def _ocr_page(client: httpx.AsyncClient, b64: str) -> str:
                   "transcribed text, nothing else.",
         "messages": [{"role": "user", "content": "OCR:", "images": [b64]}],
     }
-    r = await client.post(f"{config.OLLAMA_URL}/api/chat", json=payload)
+    r = await client.post("/api/chat", json=payload)
     r.raise_for_status()
     return _clean_ocr(r.json().get("message", {}).get("content", ""))
 
@@ -295,11 +297,11 @@ def _apply_context(req: ChatRequest,
     return "\n\n".join(parts), msgs, documents
 
 
-async def _ollama_body(req: ChatRequest, system: str, msgs_in: list[dict[str, Any]],
+async def _ollama_body(server: str, req: ChatRequest, system: str, msgs_in: list[dict[str, Any]],
                        warnings: list[str] | None = None, documents: str = "") -> dict[str, Any]:
     """Translate our request into Ollama's /api/chat body (M -> C translation)."""
     msgs: list[dict[str, Any]] = []
-    async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15)) as client:
+    async with httpx.AsyncClient(base_url=server, timeout=httpx.Timeout(180, connect=15)) as client:
         for m in msgs_in:
             msgs.append(await _build_entry(m, client, warnings))
 
@@ -374,7 +376,7 @@ def _finalize_tool_calls(tool_calls: list[dict[str, Any]]) -> list[dict[str, Any
     return out
 
 
-async def _generate(req: ChatRequest, base_body: dict[str, Any]):
+async def _generate(server: str, req: ChatRequest, base_body: dict[str, Any]):
     """Run the model (and any tool rounds), yielding event dicts."""
     from .. import tools as tools_module
     work_msgs: list[dict[str, Any]] = list(base_body["messages"])
@@ -387,7 +389,7 @@ async def _generate(req: ChatRequest, base_body: dict[str, Any]):
         completed = False
         tool_calls: list[dict[str, Any]] = []
         async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10)) as client:
-            async with client.stream("POST", f"{config.OLLAMA_URL}/api/chat", json=body) as r:
+            async with client.stream("POST", f"{server}/api/chat", json=body) as r:
                 if r.status_code != 200:
                     err = (await r.aread()).decode("utf-8", "replace")
                     yield {"error": err, "status": r.status_code, "code": "model_error"}
@@ -469,6 +471,7 @@ async def chat(req: ChatRequest) -> Any:
         raise HTTPException(400, "Cloud models are disabled on this server")
     if req.conversation_id and not conversations.get(req.conversation_id):
         raise HTTPException(404, "Conversation not found")
+    server = model_server.url()  # read once: a reply stays on the server it started on
     warnings: list[str] = []  # what the model will not get to see
     system, msgs, documents = await run_in_threadpool(_apply_context, req, warnings)
 
@@ -484,14 +487,14 @@ async def chat(req: ChatRequest) -> Any:
             # the response has started and the reader can be told about it.
             if any(m.get("attachments") for m in msgs):
                 yield f"data: {json.dumps({'progress': 'Reading attachments…'})}\n\n"
-            base_body = await _ollama_body(req, system, msgs, warnings, documents)
+            base_body = await _ollama_body(server, req, system, msgs, warnings, documents)
             if req.tools:
                 from .. import tools as tools_module
                 base_body["tools"] = tools_module.enabled_tools()
             for warning in dict.fromkeys(warnings):  # history is read again, so a file can repeat
                 yield f"data: {json.dumps({'warning': warning})}\n\n"
             yield f"data: {json.dumps({'progress': 'Waiting for the model…'})}\n\n"
-            async for event in _generate(req, base_body):
+            async for event in _generate(server, req, base_body):
                 if "done" in event or "error" in event:
                     last = event
                 yield f"data: {json.dumps(event)}\n\n"
@@ -499,7 +502,7 @@ async def chat(req: ChatRequest) -> Any:
             last = {"error": "The model took too long to respond.", "code": "timeout"}
             yield f"data: {json.dumps(last)}\n\n"
         except httpx.HTTPError:
-            last = {"error": f"Lost the connection to Ollama at {config.OLLAMA_URL}. Is it running?",
+            last = {"error": f"Lost the connection to Ollama at {model_server.shown(server)}. Is it running?",
                     "code": "runtime_unavailable"}
             yield f"data: {json.dumps(last)}\n\n"
         except Exception as e:

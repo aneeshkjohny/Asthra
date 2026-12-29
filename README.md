@@ -39,7 +39,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 - **Skills** — reusable instruction bundles: pin them to a chat, or invoke any time with `/name`
 - **Artifacts** — a generated HTML or SVG page opens in an interactive side pane when you click it; the preview is sandboxed
 - **Search & export** — find any message across all chats; download a conversation as Markdown or HTML
-- **Multiple models** — switch between any Ollama model on the fly
+- **Multiple models** — switch between any Ollama model on the fly, on this computer or on another one (**Settings → Model server**)
 - **Conversations** — sidebar history, auto-titled, persisted in SQLite, rename/delete
 - **Projects** — group related chats under a workspace, each with its own system prompt, default skills, and shared documents the model draws on; move any existing chat in or out from its ⋯ menu
 - **Stop, regenerate, edit** — stop a running reply, redo the last answer, or edit your last question
@@ -137,7 +137,7 @@ CI runs these, and checks for known vulnerabilities, on every pull request.
 
 | Env var | Default | Purpose |
 |---|---|---|
-| `OLLAMA_URL` | `http://localhost:11434` | Where the backend finds Ollama |
+| `OLLAMA_URL` | `http://localhost:11434` | Where the backend finds Ollama. An address saved in the app (**Settings → Model server**) wins over it |
 | `ASTHRA_PORT` | `8787` | Port for the FastAPI server |
 | `ASTHRA_HOST` | `127.0.0.1` | Bind address. Loopback only: there is no authentication |
 | `ASTHRA_DATA_DIR` | `backend/` | Where the database and uploaded files are kept |
@@ -173,7 +173,7 @@ If something goes wrong:
 
 ## 🧹 Export, delete and retention
 
-**Settings → Data** downloads a zip of every chat (readable and JSON), project and attached file, or deletes all of them. Deleting also removes the copies kept from upgrades and restores; your skills, and backups you saved elsewhere, stay.
+**Settings → Data** downloads a zip of every chat (readable and JSON), project and attached file, or deletes all of them. Deleting also removes the copies kept from upgrades and restores; your skills, the model server address, and backups you saved elsewhere, stay.
 
 With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at startup, and the log says how many. Backups and the copies kept from upgrades and restores still hold them.
 
@@ -190,6 +190,7 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at
 - `GET|POST|PATCH|DELETE /api/projects[/{id}]` — projects (workspaces that group chats)
 - `POST /api/projects/{id}/files` · `GET /api/projects/{id}/files` · `DELETE …/files/{fid}` — shared project documents
 - `GET|POST|PUT|DELETE /api/skills[/{name}]` — skill management
+- `GET|PUT|DELETE /api/model-server` with `{"url"}` — which Ollama is used · `POST /api/model-server/test` — try an address without saving it
 - `GET /api/data` — where everything is kept, and what the settings let leave this computer
 - `GET /api/export` — a zip of everything · `DELETE /api/data` with `{"confirm": "DELETE"}` — delete everything
 - `GET /api/health` — is the server up, and is Ollama recent enough
@@ -223,7 +224,7 @@ start.sh               # interactive first-run setup + one-command launcher
 
 ## 🔒 Privacy
 
-- **Chats and files stay on your computer**, in a local SQLite file and folder, as long as `OLLAMA_URL` points to this computer and cloud models stay off (both are the defaults).
+- **Chats and files stay on your computer**, in a local SQLite file and folder, as long as the models run on this computer and cloud models stay off (both are the defaults). If you set another computer's address in **Settings → Model server** or `OLLAMA_URL`, chats and attached documents are sent there, unencrypted unless the address is `https` or your network encrypts it.
 - There are no API keys and no telemetry: the server talks only to Ollama.
 - Installing downloads open-source libraries (`pip`, `npm`) and, only if you agree, Ollama and models.
 - The server only listens on `127.0.0.1` and rejects requests from other websites.

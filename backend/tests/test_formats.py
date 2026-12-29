@@ -15,6 +15,14 @@ def test_unknown_binary_is_not_read_as_text(client, dirs):
     assert ingest.extract_text(str(path), "blob.bin").startswith("[could not extract")
 
 
+def test_the_model_is_not_told_where_a_file_is(client, dirs):
+    from app import ingest
+
+    for name in ("gone.txt", "gone.docx", "gone.xlsx", "gone.pdf"):
+        told = ingest.extract_text(str(dirs["root"] / name), name)
+        assert told.startswith("[could not extract") and str(dirs["root"]) not in told
+
+
 @pytest.mark.parametrize("bom, codec", [(b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")])
 def test_utf16_text_is_still_read(client, dirs, bom, codec):
     from app import ingest

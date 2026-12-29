@@ -74,8 +74,33 @@ confirm() {
 }
 
 # -------------------------------------------------- Ollama helpers ---------
+# The address saved in the app (Settings, Model server), which the app uses before OLLAMA_URL.
+saved_model_server() {
+  python3 - "${ASTHRA_DATA_DIR:-backend}/asthra.db" <<'PY' 2>/dev/null
+import pathlib, sqlite3, sys
+try:
+    database = pathlib.Path(sys.argv[1]).resolve().as_uri() + "?mode=ro"
+    row = sqlite3.connect(database, uri=True).execute(
+        "SELECT value FROM app_settings WHERE key='model_server'").fetchone()
+    print(row[0] if row else "")
+except sqlite3.Error:
+    pass  # no database or table yet: nothing is saved
+PY
+}
+
+# Whether MODEL_SERVER is the Ollama that 'ollama serve' and 'ollama pull' would reach. It is not on
+# another computer, nor on a saved port of its own, which can be an SSH tunnel to one.
+model_server_is_ours() {
+  python3 - "$MODEL_SERVER" "$OLLAMA_URL" <<'PY' 2>/dev/null
+import sys
+from urllib.parse import urlsplit
+used, default = (urlsplit(address) for address in sys.argv[1:])
+sys.exit(used.hostname not in ("localhost", "127.0.0.1", "::1") or used.port != default.port)
+PY
+}
+
 ollama_server_up() {
-  python3 - "$OLLAMA_URL" <<'PY' 2>/dev/null
+  python3 - "$MODEL_SERVER" <<'PY' 2>/dev/null
 import sys, urllib.request
 try:
     urllib.request.urlopen(sys.argv[1].rstrip('/') + '/api/version', timeout=3)
@@ -87,7 +112,7 @@ PY
 ollama_installed() { command -v ollama >/dev/null 2>&1; }
 
 model_names() {
-  python3 - "$OLLAMA_URL" <<'PY' 2>/dev/null
+  python3 - "$MODEL_SERVER" <<'PY' 2>/dev/null
 import sys, json, urllib.request
 try:
     d = json.load(urllib.request.urlopen(sys.argv[1].rstrip('/') + '/api/tags', timeout=5))
@@ -293,8 +318,15 @@ fi
 
 # ----------------------------------------------------------- 3. ollama =====
 step "3/5  Ollama (local model runtime)"
+SAVED_SERVER="$(saved_model_server)"
+MODEL_SERVER="${SAVED_SERVER:-$OLLAMA_URL}"
+OURS=0
+model_server_is_ours && OURS=1
+CHANGE_IT="change the address in the app: Settings, Model server."
 if ollama_server_up; then
-  ok "Ollama is running at $OLLAMA_URL"
+  ok "Ollama is running at $MODEL_SERVER"
+elif [ "$OURS" = 0 ]; then
+  : # nothing here can start it
 elif ollama_installed; then
   info "Ollama is installed but not running — starting it (local prerequisite)…"
   if start_ollama; then
@@ -314,16 +346,24 @@ else
   fi
 fi
 
+UP=1
 if ! ollama_server_up; then
-  err "Ollama is not reachable at $OLLAMA_URL."
-  info "Start it ('ollama serve') or point OLLAMA_URL at a running instance, then re-run."
-  exit 1
+  UP=0
+  if [ "$OURS" = 1 ] && [ -z "$SAVED_SERVER" ]; then
+    err "Ollama is not reachable at $MODEL_SERVER."
+    info "Start it ('ollama serve') or point OLLAMA_URL at a running instance, then re-run."
+    exit 1
+  fi
+  warn "Ollama does not answer at $MODEL_SERVER. Starting Asthra anyway."
+  info "Start Ollama there, or $CHANGE_IT"
 fi
 
 # ---------------------------------------------------------------- 4. model =
 step "4/5  Model"
 count="$(model_names | grep -c . || true)"
-if [ "${count:-0}" -ge 1 ] 2>/dev/null; then
+if [ "$UP" = 0 ]; then
+  warn "Skipped: Ollama does not answer."
+elif [ "${count:-0}" -ge 1 ] 2>/dev/null; then
   ok "Found $count model(s) you can chat with:"
   model_names | while IFS= read -r n; do
     if [ -n "$n" ]; then
@@ -331,6 +371,8 @@ if [ "${count:-0}" -ge 1 ] 2>/dev/null; then
     fi
   done
   info "You can switch models anytime in the app (top-right corner)."
+elif [ "$OURS" = 0 ]; then
+  warn "There are no models at $MODEL_SERVER yet. Get one there with:  ollama pull llama3.2:3b"
 else
   warn "No models are installed yet — you'll need at least one to chat."
   if [ "$ASSUME_YES" = 1 ]; then
@@ -405,7 +447,12 @@ PY
       warn "Asthra is running, but cannot answer yet:"
       for check in $missing; do
         case "$check" in
-          ollama) info "Ollama is not answering. Start it with: ollama serve" ;;
+          ollama)
+            if [ "$OURS" = 1 ]; then
+              info "Ollama is not answering. Start it with: ollama serve"
+            else
+              info "Ollama is not answering at $MODEL_SERVER. Start it there, or $CHANGE_IT"
+            fi ;;
           model) info "There is no model to chat with. Get one with: ollama pull llama3.2:3b" ;;
           database) info "The database cannot be read. See 'Backup and recovery' in README.md" ;;
           data_folder) info "The data folder cannot be written to" ;;

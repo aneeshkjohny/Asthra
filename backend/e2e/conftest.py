@@ -49,7 +49,7 @@ def free_port():
 class FakeOllama:
     """Replies according to the question. "slowly" keeps the reply going until it is stopped."""
 
-    def __init__(self):
+    def __init__(self, host="127.0.0.1", model="m1"):
         self.version = "0.40.0"
         fake = self
 
@@ -58,7 +58,7 @@ class FakeOllama:
                 pass
 
             def do_GET(self):
-                models = [{"name": "m1", "details": {}, "capabilities": ["completion"]}]
+                models = [{"name": model, "details": {}, "capabilities": ["completion"]}]
                 body = {"version": fake.version} if self.path == "/api/version" else {"models": models}
                 data = json.dumps(body).encode()
                 self.send_response(200)
@@ -89,17 +89,29 @@ class FakeOllama:
                 self.wfile.write((json.dumps(chunk) + "\n").encode())
                 self.wfile.flush()
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = ThreadingHTTPServer((host, 0), Handler)
         threading.Thread(target=self.server.serve_forever, args=(0.05,), daemon=True).start()
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self.url = f"http://{host}:{self.server.server_address[1]}"
+
+    def stop(self):
+        self.server.shutdown()
+        self.server.server_close()
 
 
 @pytest.fixture()
 def ollama():
     fake = FakeOllama()
     yield fake
-    fake.server.shutdown()
-    fake.server.server_close()
+    fake.stop()
+
+
+@pytest.fixture()
+def another_computer():
+    """A second Ollama, at an address the app does not count as this computer."""
+    fake = FakeOllama(host="127.0.0.2", model="m2")
+    fake.version = "0.41.0"
+    yield fake
+    fake.stop()
 
 
 @pytest.fixture(scope="session")

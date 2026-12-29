@@ -3,7 +3,8 @@ import re
 
 import httpx
 
-from . import config
+from . import database as db
+from . import model_server
 from .logging_setup import log
 
 # The newest release that fixed a known flaw: CVE-2026-103663, writing files outside the model folder.
@@ -30,10 +31,10 @@ async def status() -> dict:
     version = None
     try:
         async with httpx.AsyncClient(timeout=2) as client:
-            response = await client.get(f"{config.OLLAMA_URL}/api/version")
+            response = await client.get(f"{model_server.url()}/api/version")
             response.raise_for_status()
             version = str(response.json().get("version") or "") or None
-    except (httpx.HTTPError, ValueError, AttributeError):
+    except (httpx.HTTPError, db.Error, ValueError, AttributeError):
         pass  # not reachable or not Ollama: listing the models reports that
     outdated = is_older(version)
     if outdated and version not in _warned:

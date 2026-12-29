@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import type { Settings as S, Skill } from '../api'
 import { DataSettings } from './DataSettings'
+import { ModelServerSettings } from './ModelServerSettings'
 import { SkillsManager } from './SkillsManager'
 import { useDialog } from '../useDialog'
 
-type Tab = 'prefs' | 'skills' | 'data'
+export type Tab = 'prefs' | 'skills' | 'server' | 'data'
 
-const TITLES: Record<Tab, string> = { prefs: 'Chat settings', skills: 'Skills', data: 'Your data' }
+const TITLES: Record<Tab, string> = {
+  prefs: 'Chat settings', skills: 'Skills', server: 'Model server', data: 'Your data',
+}
 
 interface Props {
   initial: S
@@ -16,6 +19,7 @@ interface Props {
   initialTab?: Tab
   skills?: Skill[]
   onSkillsChanged?: () => void
+  onServerChanged?: () => void
   onError?: (msg: string) => void
 }
 
@@ -57,6 +61,7 @@ export function SettingsModal(p: Props) {
         <div className="modal-tabs">
           <button className={`tab ${tab === 'prefs' ? 'on' : ''}`} onClick={() => setTab('prefs')}>Preferences</button>
           <button className={`tab ${tab === 'skills' ? 'on' : ''}`} onClick={() => setTab('skills')}>Skills</button>
+          <button className={`tab ${tab === 'server' ? 'on' : ''}`} onClick={() => setTab('server')}>Model server</button>
           <button className={`tab ${tab === 'data' ? 'on' : ''}`} onClick={() => setTab('data')}>Data</button>
         </div>
         <div className="modal-body">
@@ -118,6 +123,8 @@ export function SettingsModal(p: Props) {
             <button className="btn btn-primary" onClick={save}>Save</button>
           </div>
           </>
+          ) : tab === 'server' ? (
+            <ModelServerSettings onChanged={p.onServerChanged} />
           ) : tab === 'data' ? (
             <DataSettings onError={p.onError} />
           ) : (

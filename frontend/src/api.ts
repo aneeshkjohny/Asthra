@@ -16,6 +16,15 @@ export interface DataInfo {
   retention_days: number
 }
 
+export interface ModelServer {
+  url: string
+  default_url: string
+  saved: boolean
+  this_computer: boolean
+}
+
+export type ModelServerTest = { ok: true; version: string | null; models: number } | { ok: false; error: string }
+
 export interface Model {
   name: string
   size: number
@@ -163,7 +172,26 @@ async function ok(res: Response): Promise<void> {
   }
 }
 
+const sending = (method: string, body: unknown): RequestInit =>
+  ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
 export const api = {
+  modelServer(): Promise<ModelServer> {
+    return fetch(`${BASE}/api/model-server`).then(r => json<ModelServer>(r))
+  },
+
+  setModelServer(url: string): Promise<ModelServer> {
+    return fetch(`${BASE}/api/model-server`, sending('PUT', { url })).then(r => json<ModelServer>(r))
+  },
+
+  forgetModelServer(): Promise<ModelServer> {
+    return fetch(`${BASE}/api/model-server`, { method: 'DELETE' }).then(r => json<ModelServer>(r))
+  },
+
+  testModelServer(url: string): Promise<ModelServerTest> {
+    return fetch(`${BASE}/api/model-server/test`, sending('POST', { url })).then(r => json<ModelServerTest>(r))
+  },
+
   dataInfo(): Promise<DataInfo> {
     return fetch(`${BASE}/api/data`).then(r => json<DataInfo>(r))
   },

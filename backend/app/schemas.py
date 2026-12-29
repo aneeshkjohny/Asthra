@@ -55,6 +55,11 @@ class MessageIn(BaseModel):
     thinking: str | None = None
 
 
+class ModelServer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(max_length=2000)
+
+
 class DeleteEverything(BaseModel):
     model_config = ConfigDict(extra="forbid")
     confirm: Literal["DELETE"]

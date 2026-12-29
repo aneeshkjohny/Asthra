@@ -3,7 +3,7 @@ import tempfile
 
 import httpx
 
-from . import config
+from . import config, model_server
 from . import database as db
 from .controllers.chat import usable_models
 
@@ -19,10 +19,10 @@ def _database() -> bool:
 def _models() -> list | None:
     """The models that may be used, or None if Ollama does not answer."""
     try:
-        response = httpx.get(f"{config.OLLAMA_URL}/api/tags", timeout=3)
+        response = httpx.get(f"{model_server.url()}/api/tags", timeout=3)
         response.raise_for_status()
         return usable_models(response.json().get("models", []))
-    except (httpx.HTTPError, ValueError, AttributeError, KeyError):
+    except (httpx.HTTPError, db.Error, ValueError, AttributeError, KeyError):
         return None
 
 
