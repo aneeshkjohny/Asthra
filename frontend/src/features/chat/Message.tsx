@@ -1,7 +1,7 @@
 import { memo, useState } from 'react'
 import { Markdown } from './Markdown'
-import type { Attachment, Message as Msg, ToolCall } from '../api'
-import { KIND_ICON, attachmentsOf, fmtBytes } from '../util'
+import type { Attachment, Message as Msg, ToolCall } from '../../api'
+import { KIND_ICON, attachmentsOf, fmtBytes } from '../../util'
 
 function formatArgs(args?: Record<string, unknown>): string {
   if (!args) return ''

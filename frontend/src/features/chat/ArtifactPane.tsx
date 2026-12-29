@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { withPreviewPolicy, type Artifact } from '../artifact'
+import { withPreviewPolicy, type Artifact } from './artifact'
 
 interface Props {
   artifact: Artifact

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Attachment, Skill } from '../api'
-import { KIND_ICON, fmtBytes } from '../util'
+import type { Attachment, Skill } from '../../api'
+import { KIND_ICON, fmtBytes } from '../../util'
 
 export interface PendingFile extends Attachment {
   uploading: boolean

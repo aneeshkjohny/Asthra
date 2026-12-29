@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { type Conversation, type SearchResult, type Project } from '../api'
+import { type Conversation, type SearchResult, type Project } from '../../api'
 
 interface Props {
   collapsed: boolean

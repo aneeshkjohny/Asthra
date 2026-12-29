@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type DataInfo } from '../api'
+import { api, type DataInfo } from '../../api'
 
 function AboutData({ info }: { info: DataInfo }) {
   return (

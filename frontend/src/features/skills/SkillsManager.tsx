@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type Skill } from '../api'
+import { api, type Skill } from '../../api'
 
 interface Props {
   skills: Skill[]
