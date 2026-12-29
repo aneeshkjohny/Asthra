@@ -53,6 +53,7 @@ class FakeOllama:
         self.version = "0.40.0"
         self.models = [model]
         self.capabilities = ["completion"]
+        self.broken = None  # a model that fails
         self.asked = []  # what the app sent for each reply
         self.arrive = threading.Event()  # set: a download may come to its end
         fake = self
@@ -103,7 +104,9 @@ class FakeOllama:
                 self.send_header("Content-Type", "application/x-ndjson")
                 self.end_headers()
                 try:
-                    if "in circles" in question:
+                    if body["model"] == fake.broken:
+                        self.line({"error": "out of memory"})
+                    elif "in circles" in question:
                         for _ in range(20_000):  # until the app hangs up
                             self.line({"message": {"content": "Round and round it goes. "}})
                     elif "slowly" in question:

@@ -17,15 +17,30 @@ const NOTES: Record<string, string> = {
   repetition: 'Stopped: the model kept repeating itself.',
 }
 
-function Facts({ result }: { result: Result | null }) {
+function Facts({ result }: { result?: Result }) {
   const { state, about, stats } = result ?? {}
   const speed = stats && stats.eval_duration_s > 0 ? Math.round(stats.eval_count / stats.eval_duration_s) : 0
   return (
     <span className="pg-facts" role="status">
-      {state === 'running' ? about : state === 'stopped' ? 'Stopped' : state === 'failed' ? 'Failed' : (
+      {state === 'failed' ? 'Failed' : state !== 'done' ? about : (
         <>{stats && describeTime(stats.duration_s)}{speed > 0 && <><i />{speed} tokens/s</>}</>
       )}
     </span>
+  )
+}
+
+function Start({ onExample }: { onExample: (text: string) => void }) {
+  return (
+    <div className="empty">
+      <span className="empty-icon"><Icon name="code" size={28} /></span>
+      <h2>See What a Model Builds</h2>
+      <p>Describe a small page. The model writes its code, and the page opens here for you to try.</p>
+      <div className="suggestions">
+        {EXAMPLES.map(example => (
+          <button key={example} className="suggestion" onClick={() => onExample(example)}>{example}</button>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -40,28 +55,31 @@ interface Props {
   onAddModels: () => void
 }
 
-/** Where a model is tested: the input on the left, and what the model made of it on the right. */
+/** Where models are tested: the input on the left, and what they made of it on the right. */
 export function Playground({ task: id, hidden, models, preferred, reachable, elsewhere, onRetry, onAddModels }: Props) {
   const [text, setText] = useState('')
   const [temperature, setTemperature] = useState(0.2)
-  const [picked, setPicked] = useState('')
-  const [used, setUsed] = useState('') // the input that the result on screen was made from
-  const { result, run, stop } = useRun()
+  const [picked, setPicked] = useState<string[]>([]) // one model, or two to compare
+  const { results, running, missing, run, stop } = useRun()
   const stage = useRef<HTMLElement>(null)
 
   const task = taskOf(id)
   const suited = suitedTo(task, models)
-  const model = picked || (suited.find(m => m.name === preferred) ?? suited[0])?.name || ''
+  const first = (suited.find(m => m.name === preferred) ?? suited[0])?.name ?? ''
+  const names = picked.length ? picked : [first]
+  const other = suited.find(m => !names.includes(m.name))?.name
+  const comparing = names.length > 1
+
   const input = { task: id, text, temperature }
-  const running = result?.state === 'running'
-  const ready = !!text.trim() && !!model && reachable && !running
-  const shown = result?.model === model ? result : null
+  const left = missing(input, names)
+  const ready = !!text.trim() && !!names[0] && reachable && !running
+  const shown = names.map(name => results.find(r => r.model === name))
+  const changed = shown.some(Boolean) && left.length === names.length && shown.every(r => r?.state !== 'stopped' && r?.state !== 'failed')
 
   function start() {
     if (!ready) return
-    setPicked(model) // from now on, another choice in the chat does not change it here
-    setUsed(JSON.stringify(input))
-    void run(input, model)
+    setPicked(names) // from now on, another choice in the chat does not change it here
+    void run(input, names)
     if (window.innerWidth <= 860) stage.current?.scrollIntoView() // there it is below the input
   }
 
@@ -86,11 +104,20 @@ export function Playground({ task: id, hidden, models, preferred, reachable, els
           <div className="hint">Low for code that works, high for more surprising pages (the temperature).</div>
         </div>
         <div className="pg-run">
-          {shown && !running && used !== JSON.stringify(input) && <p className="hint">Run again to use what you changed.</p>}
+          {changed && !running && <p className="hint">Run again to use what you changed.</p>}
           {elsewhere && <p className="hint">Models on {elsewhere}</p>}
           {running
             ? <button className="btn btn-ghost" onClick={stop}><Icon name="stop" size={16} />Stop</button>
-            : <button className="btn btn-primary" disabled={!ready} onClick={start} title="Run (Ctrl/⌘+Enter)"><Icon name="play" size={16} />Run</button>}
+            : (
+              <button className="btn btn-primary" disabled={!ready} onClick={start} title="Run (Ctrl/⌘+Enter)">
+                <Icon name="play" size={16} />{comparing && left.length !== 1 ? 'Run Both' : 'Run'}
+              </button>
+            )}
+          <button className="btn btn-ghost" aria-pressed={comparing} disabled={running || (!comparing && !other)}
+            title={comparing ? 'Show One Model' : 'Compare Two Models'}
+            onClick={() => setPicked(comparing ? names.slice(0, 1) : [...names, other!])}>
+            <Icon name="compare" size={16} />Compare
+          </button>
         </div>
       </section>
 
@@ -101,29 +128,35 @@ export function Playground({ task: id, hidden, models, preferred, reachable, els
             <button className="btn btn-ghost" onClick={onRetry}>Retry</button>
           </div>
         )}
-        <article className="pg-result" aria-label={`Result of ${model || 'No Model'}`}>
-          <header>
-            <ModelMenu models={suited} model={model} reachable={reachable} icon={task.icon}
-              onPick={m => setPicked(m.name)} onAdd={onAddModels} />
-            <Facts result={shown} />
-          </header>
-          {shown?.state === 'failed' && <p className="pg-note" role="alert">{shown.about}</p>}
-          {shown?.reason && NOTES[shown.reason] && <p className="pg-note">{NOTES[shown.reason]}</p>}
-          <div className="pg-body">
-            {shown ? (shown.state !== 'failed' || shown.content) && <MakeView result={shown} /> : (
-              <div className="empty">
-                <span className="empty-icon"><Icon name={task.icon} size={28} /></span>
-                <h2>See What a Model Builds</h2>
-                <p>Describe a small page. The model writes its code, and the page opens here for you to try.</p>
-                <div className="suggestions">
-                  {EXAMPLES.map(example => (
-                    <button key={example} className="suggestion" onClick={() => setText(example)}>{example}</button>
-                  ))}
+        <div className={`pg-results ${comparing ? 'both' : ''}`}>
+          {names.map((name, i) => {
+            const result = shown[i]
+            return (
+              <article key={i} className="pg-result" aria-label={`Result of ${name || 'No Model'}`}>
+                <header>
+                  <ModelMenu models={suited.filter(m => m.name === name || !names.includes(m.name))} model={name}
+                    reachable={reachable} icon={task.icon} disabled={running} onAdd={onAddModels}
+                    onPick={m => setPicked(names.map((n, at) => (at === i ? m.name : n)))} />
+                  <Facts result={result} />
+                  {i > 0 && !running && (
+                    <button className="icon-btn" title="Remove" aria-label={`Remove ${name}`} onClick={() => setPicked(names.slice(0, 1))}>
+                      <Icon name="close" size={16} />
+                    </button>
+                  )}
+                </header>
+                {result?.state === 'failed' && <p className="pg-note" role="alert">{result.about}</p>}
+                {result?.reason && NOTES[result.reason] && <p className="pg-note">{NOTES[result.reason]}</p>}
+                <div className="pg-body">
+                  {result
+                    ? (result.state !== 'failed' || result.content) && <MakeView key={name} result={result} />
+                    : shown.some(Boolean) || i > 0
+                      ? <p className="pg-wait">Run the test to see what {name} makes of it.</p>
+                      : <Start onExample={setText} />}
                 </div>
-              </div>
-            )}
-          </div>
-        </article>
+              </article>
+            )
+          })}
+        </div>
       </section>
     </div>
   )

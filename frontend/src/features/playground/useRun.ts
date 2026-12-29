@@ -1,45 +1,70 @@
 import { useRef, useState } from 'react'
-import { api, type RunInput, type Stats } from '../../api'
+import { api, type ReplyEvent, type RunInput, type Stats } from '../../api'
 
 export interface Result {
   model: string
-  state: 'running' | 'done' | 'stopped' | 'failed'
+  state: 'waiting' | 'running' | 'done' | 'stopped' | 'failed'
   about: string // what is happening, or what went wrong
   content: string
   reason?: string // why it ended, in the words of docs/reply-stream.md
   stats?: Stats
 }
 
-/** Running a test and following its result. */
+/** Running a test with one or more models and following the results. */
 export function useRun() {
-  const [result, setResult] = useState<Result | null>(null)
+  const [results, setResults] = useState<Result[]>([]) // of one input, and one for each model
+  const [made, setMade] = useState<{ from?: string; run?: string }>({}) // that input, and where they are saved
   const connection = useRef<AbortController | null>(null)
 
-  async function run(input: RunInput, model: string) {
+  /** The models that have no result for this input yet. */
+  const missing = (input: RunInput, models: string[]) => JSON.stringify(input) !== made.from ? models
+    : models.filter(m => !results.some(r => r.model === m && r.state === 'done'))
+
+  /** One after the other: together they would share the graphics card, and the times would say nothing. */
+  async function run(input: RunInput, models: string[]) {
     const { signal } = (connection.current = new AbortController())
-    const change = (part: Partial<Result>) => {
-      if (!signal.aborted) setResult(r => r && { ...r, ...part })
-    }
-    setResult({ model, state: 'running', about: 'Waiting for the model…', content: '' })
-    let content = ''
-    try {
-      await api.run({ ...input, model }, event => {
+    const left = missing(input, models)
+    const from = JSON.stringify(input)
+    const more = from === made.from && left.length > 0 // for the results that are there already
+    const todo = left.length ? left : models
+    let saved = more ? made.run : undefined
+    setMade({ from, run: saved })
+    setResults(all => [
+      ...(more ? all.filter(r => !todo.includes(r.model)) : []),
+      ...todo.map((model): Result => ({ model, state: 'waiting', about: 'Waits for the First Model', content: '' })),
+    ])
+
+    for (const model of todo) {
+      if (signal.aborted) return
+      const change = (part: Partial<Result>) => {
+        if (!signal.aborted) setResults(all => all.map(r => (r.model === model ? { ...r, ...part } : r)))
+      }
+      let content = ''
+      const follow = (event: ReplyEvent) => {
         if (event.type === 'status') change({ about: event.text })
         else if (event.type === 'thinking') change({ about: 'Thinking…' })
         else if (event.type === 'delta') change({ about: 'Writing…', content: (content += event.text) })
         else if (event.type === 'error') change({ state: 'failed', about: event.text })
-        else if (event.type === 'done') change({ state: 'done', about: '', reason: event.reason, stats: event.stats })
-      }, signal)
-    } catch (e) {
-      change({ state: 'failed', about: e instanceof Error ? e.message : String(e) })
+        else if (event.type === 'done') {
+          change({ state: 'done', about: '', reason: event.reason, stats: event.stats })
+          saved = event.run ?? saved
+        }
+      }
+      change({ state: 'running', about: 'Waiting for the model…' })
+      try {
+        await (saved ? api.addResult(saved, model, follow, signal) : api.run({ ...input, model }, follow, signal))
+      } catch (e) {
+        change({ state: 'failed', about: e instanceof Error ? e.message : String(e) })
+      }
+      if (!signal.aborted) setMade({ from, run: saved })
     }
   }
 
-  /** Hang up. The server then ends the test. */
+  /** Hang up. The server then ends the test, and those that wait are not started. */
   function stop() {
     connection.current?.abort()
-    setResult(r => r && { ...r, state: 'stopped', about: 'Stopped' })
+    setResults(all => all.filter(r => r.state !== 'waiting').map(r => (r.state === 'running' ? { ...r, state: 'stopped', about: 'Stopped' } : r)))
   }
 
-  return { result, run, stop }
+  return { results, running: results.some(r => r.state === 'running' || r.state === 'waiting'), missing, run, stop }
 }
