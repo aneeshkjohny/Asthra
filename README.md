@@ -109,6 +109,8 @@ Both halves install exact, checksummed versions.
 
 - **Frontend:** `frontend/package-lock.json` is the lock, installed with `npm ci`. Change a version with `npm install <package>@<version>` in `frontend/` and commit both files. For `vitest`, npm 10 stops with `Cannot read properties of null`; use `npx npm@11 install ...` for that one.
 
+After adding or changing a package, update the lists in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md); it says how.
+
 ### Checks
 
 ```bash
@@ -226,3 +228,14 @@ start.sh               # interactive first-run setup + one-command launcher
 - Installing downloads open-source libraries (`pip`, `npm`) and, only if you agree, Ollama and models.
 - The server only listens on `127.0.0.1` and rejects requests from other websites.
 - Only your account can open the data folder (on macOS and Linux), but Asthra does not encrypt it: turn on full-disk encryption to protect it if the computer is lost. **Settings → Data** says where it is and what your settings let leave this computer.
+
+## 📜 Licences of what Asthra uses
+
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists the packages Asthra uses. Models are not part of Asthra: you download them, and each has its own licence. These are the ones Asthra suggests or uses, as their pages said on 28 December 2026:
+
+| Model | Licence |
+|---|---|
+| [`llama3.2:3b`](https://ollama.com/library/llama3.2:3b) | Llama 3.2 Community License, with an acceptable use policy |
+| [`gemma4:12b`](https://ollama.com/library/gemma4:12b) | Apache 2.0 |
+| [`qwen3.8`](https://ollama.com/library/qwen3.8:latest) | Apache 2.0 |
+| [`Unlimited-OCR-GGUF`](https://huggingface.co/sahilchachra/Unlimited-OCR-GGUF), for scanned pages | MIT |
