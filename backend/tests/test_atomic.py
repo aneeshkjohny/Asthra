@@ -1,7 +1,7 @@
 import sqlite3
 
 import pytest
-from conftest import new_chat
+from conftest import new_chat, send
 
 
 def _block_delete(table):
@@ -38,7 +38,5 @@ def test_failed_regenerate_save_keeps_the_old_reply(client):
     message.add(conv, "user", "question")
     message.add(conv, "assistant", "old answer")
     database.execute("CREATE TRIGGER boom BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'boom'); END")
-    response = client.post("/api/chat/persist",
-                           json={"conversation_id": conv, "content": "new answer", "replace_last": True})
-    assert response.status_code == 500
+    assert send(client, conv, "", regenerate=True)[-1]["code"] == "not_saved"
     assert [m["content"] for m in message.list_for(conv)] == ["question", "old answer"]

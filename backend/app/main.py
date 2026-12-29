@@ -12,6 +12,7 @@ from . import database as db
 from .controllers import chat, conversations, data, model_server, projects, skills, uploads
 from .models import extraction
 from .security import LOOPBACK_HOSTS, LocalOnlyGuard
+from .services import turns
 
 
 @asynccontextmanager
@@ -24,6 +25,7 @@ async def lifespan(_: FastAPI):
             retention.remove_older_than(config.RETENTION_DAYS)
         await ollama_version.status()  # logs a warning if Ollama is out of date
         yield
+        await turns.stop_all("interrupted")
 
 
 def create_app() -> FastAPI:

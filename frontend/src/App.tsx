@@ -86,7 +86,7 @@ export default function App() {
   const [showProjects, setShowProjects] = useState(false)
   const [projectsInitialId, setProjectsInitialId] = useState<string | null>(null)
   const [newChatProjectId, setNewChatProjectId] = useState<string | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
+  const replyRef = useRef<{ chat: string; connection: AbortController } | null>(null) // being written
   const wrapRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true) // false while the reader is scrolled up
   const loadedConv = useRef<string | null>(null)
@@ -274,7 +274,8 @@ export default function App() {
   function saveSettings(s: Settings) {
     setSettings(s)
     if (activeId) {
-      api.updateConversation(activeId, { settings: s }).then(() => refreshConversations()).catch(() => {})
+      api.updateConversation(activeId, { settings: s }).then(() => refreshConversations())
+        .catch(e => setToast(`Error: ${e.message}`)) // the reply would use the old ones
     }
   }
 
@@ -323,8 +324,10 @@ export default function App() {
     }
   }
 
+  /** The server ends the reply, and with it the stream. If it cannot be reached, hang up. */
   function stopStreaming() {
-    abortRef.current?.abort()
+    const reply = replyRef.current
+    if (reply) api.stopReply(reply.chat).catch(() => reply.connection.abort())
   }
 
   function doSearch(q: string) {
@@ -353,34 +356,13 @@ export default function App() {
     setEditing(({ [chat]: _, ...others }) => others)
   }
 
-  async function editMessage(msg: Message) {
+  function editMessage(msg: Message) {
     const chat = msg.conversation_id
-    try {
-      const files = await Promise.all(attachmentsOf(msg).map(a => api.withImageData(a)))
-      if (loadedConv.current !== chat) return // another chat was opened while images loaded
-      setEditRequest({ chat, text: msg.content, files: files.map(f => ({ ...f, uploading: false })) })
-      setEditing(e => ({ ...e, [chat]: msg.id }))
-    } catch (e: any) {
-      setToast(`Error: ${e.message}`)
-    }
+    setEditRequest({ chat, text: msg.content, files: attachmentsOf(msg).map(f => ({ ...f, uploading: false })) })
+    setEditing(e => ({ ...e, [chat]: msg.id }))
   }
 
-  // A stopped or failed reply is not reloaded, so its question still has a temporary ID.
-  // Take the saved one: a message cannot be edited without it.
-  async function adoptSavedIds(chat: string) {
-    const saved = ((await api.conversation(chat)).messages ?? []).filter(m => m.role === 'user')
-    setMessages(prev => {
-      // Not all of them were saved, or another chat is on screen: leave things as they are.
-      if (prev[0]?.conversation_id !== chat || prev.filter(m => m.role === 'user').length !== saved.length) return prev
-      let n = 0
-      return prev.map(m => {
-        const match = m.role === 'user' ? saved[n++] : undefined
-        return match ? { ...m, id: match.id } : m
-      })
-    })
-  }
-
-  // With `regenerate`, resend the history as it is and replace the last reply.
+  // With `regenerate`, the last message is answered again and the new reply replaces the old one.
   async function handleSend(text: string, files: PendingFile[], regenerate = false) {
     const textToSend = text.trim()
     if (!regenerate && !textToSend && files.length === 0) return
@@ -390,10 +372,7 @@ export default function App() {
       return false
     }
 
-    let convId = activeId
-    let conv = convId
-      ? conversations.find(c => c.id === convId)
-      : null
+    let conv = activeId ? conversations.find(c => c.id === activeId) : null
 
     // Create conversation if needed (optionally inside a project)
     if (!conv) {
@@ -403,47 +382,40 @@ export default function App() {
         setToast(`Error: ${e.message}`)
         return false // nothing was sent: the composer puts the text back
       }
-      convId = conv.id
       setNewChatProjectId(null)
       setActiveId(conv.id)
       loadedConv.current = conv.id
       await refreshConversations()
     }
 
-    // Replacing the last question: it and its reply go only now that it is sent again.
-    const replacing = !regenerate && convId ? editing[convId] : undefined
+    const chat = conv.id
+    const onScreen = () => loadedConv.current === chat // another one may be opened meanwhile
+
+    // Replacing the last question: the server removes it and its reply when it takes the new one.
+    const replacing = regenerate ? undefined : editing[chat]
+    const before = messages
     let kept = messages
     if (replacing) {
-      try {
-        await api.deleteMessagesFrom(convId!, replacing)
-      } catch (e: any) {
-        setToast(`Error: ${e.message}`)
-        return false // nothing was changed: the composer puts the text back
-      }
-      stopEditing(convId!)
+      stopEditing(chat)
       setArtifact(null)
       const at = messages.findIndex(m => m.id === replacing)
       if (at >= 0) kept = messages.slice(0, at)
     }
 
-    // Local optimistic user message
+    // On screen at once, before the server has saved it.
     const userMsg: Message = {
       id: 'tmp-' + Date.now(),
-      conversation_id: convId!,
+      conversation_id: chat,
       role: 'user',
       content: textToSend,
-      attachments: files.map(f => ({
-        id: f.id, name: f.name, kind: f.kind, mime: f.mime, size: f.size,
-        url: f.url, data_url: f.data_url, b64: f.b64,
-      })),
+      attachments: files,
       images: files.filter(f => f.kind === 'image').map(f => f.name),
       created_at: new Date().toISOString(),
     }
-    const history = regenerate
-      ? messages.filter((m, i) => !(i === messages.length - 1 && m.role === 'assistant'))
-      : [...kept, userMsg]
     stickToBottom.current = true // sending a message jumps to the bottom
-    setMessages(history)
+    setMessages(regenerate
+      ? messages.filter((m, i) => !(i === messages.length - 1 && m.role === 'assistant'))
+      : [...kept, userMsg])
     setStats(null)
     setProgress('')
     setWarnings(null)
@@ -451,120 +423,86 @@ export default function App() {
 
     let acc = ''
     let accThink = ''
-    let accTools: ToolCall[] = []
-    let failed = false
-    let reloaded = false
+    const accTools: ToolCall[] = []
+    let failed = ''
 
-    const upsertAssistant = (patch: Partial<Message>) => {
+    const showReply = () => {
+      const reply = { content: acc, thinking: accThink || undefined, tools: accTools.length ? [...accTools] : undefined }
       setMessages(prev => {
         const last = prev[prev.length - 1]
         if (last && last.id === 'streaming') {
-          return [...prev.slice(0, -1), { ...last, ...patch }]
+          return [...prev.slice(0, -1), { ...last, ...reply }]
         }
         return [...prev, {
-          id: 'streaming', conversation_id: convId!, role: 'assistant',
-          content: '', images: [], created_at: new Date().toISOString(), ...patch,
+          id: 'streaming', conversation_id: chat, role: 'assistant',
+          images: [], created_at: new Date().toISOString(), ...reply,
         }]
       })
     }
 
-    // A retry that fails must not cost the reader the answer they already had. It is
-    // still saved, so put it back, unless another chat is on screen by now.
-    const keepOldReply = () =>
-      setMessages(prev => (prev[0]?.conversation_id === convId ? messages : prev))
-
-    const controller = new AbortController()
-    abortRef.current = controller
+    const connection = new AbortController()
+    replyRef.current = { chat, connection }
 
     try {
-      const apiMessages = history
-        .filter(m => m.role !== 'system')
-        .map(m => ({
-          role: m.role,
-          content: m.content,
-          attachments: m.attachments && m.attachments.length ? m.attachments : undefined,
-        }))
-
-      const finalStats = await api.chat(
+      await api.turn(
+        chat,
         {
+          ...(regenerate ? { regenerate } : {
+            content: textToSend,
+            attachments: files.map(({ id, name, kind, mime, size, url }) => ({ id, name, kind, mime, size, url })),
+            replaces: replacing,
+          }),
           model,
-          messages: apiMessages,
-          system: settings.system,
-          temperature: settings.temperature ?? 0.7,
-          max_tokens: settings.max_tokens,
           think: canThink && (settings.think ?? false),
           tools: caps.includes('tools'),
-          conversation_id: convId!,
-          regenerate,
         },
         chunk => {
-          if (chunk.progress) {
-            setProgress(chunk.progress)
-            return
-          }
           if (chunk.warning) {
             const item = chunk.warning
-            setWarnings(w => ({ chat: convId!, items: [...(w?.chat === convId ? w.items : []), item] }))
+            setWarnings(w => ({ chat, items: [...(w?.chat === chat ? w.items : []), item] }))
             return
           }
           if (chunk.error) {
-            failed = true
+            failed = chunk.code ?? 'error'
             setToast(`Error: ${chunk.error}`)
             return
           }
-          if (chunk.stats) {
-            setStats(chunk.stats)
-            return
-          }
-          if (chunk.tool) {
-            accTools.push(chunk.tool)
-            upsertAssistant({ content: acc, thinking: accThink || undefined, tools: [...accTools] })
-            return
-          }
+          if (chunk.tool) accTools.push(chunk.tool)
           if (chunk.thinking) accThink += chunk.thinking
           if (chunk.content) acc += chunk.content
-          if (chunk.thinking || chunk.content) {
-            upsertAssistant({
-              content: acc, thinking: accThink || undefined,
-              tools: accTools.length ? [...accTools] : undefined,
-            })
-          }
+          if (!onScreen()) return
+          if (chunk.progress) setProgress(chunk.progress)
+          if (chunk.stats) setStats(chunk.stats)
+          if (chunk.tool || chunk.thinking || chunk.content) showReply()
         },
-        controller.signal,
+        connection.signal,
       )
-
-      // Persist assistant turn server-side
-      if (regenerate && (failed || !(acc || accThink || accTools.length))) {
-        keepOldReply()
-      } else if (acc || accThink || accTools.length) {
-        // A failed reply is saved too, but marked so it is not mistaken for a complete one.
-        const saved = failed ? `${acc}\n\n*(Reply interrupted.)*`.trim() : acc
-        await api.persistAssistant(convId!, saved, accThink || null, accTools.length ? accTools : null, regenerate)
-        const fresh = await api.conversation(convId!)
-        setMessages(fresh.messages ?? [])
-        reloaded = true
-      }
-      void finalStats
-      await refreshConversations()
     } catch (e: any) {
-      if (e.name !== 'AbortError') setToast(`Error: ${e.message}`)
-      if (e.name === 'AbortError' && acc) {
-        // The user pressed Stop: keep what they already saw.
-        api.persistAssistant(convId!, `${acc}\n\n*(Stopped.)*`, accThink || null,
-          accTools.length ? accTools : null, regenerate)
-          .then(() => refreshConversations())
-          .catch(err => setToast(`Error: ${err.message}`))
-      } else if (regenerate) {
-        keepOldReply() // nothing was saved, so the old answer stands
-      }
-    } finally {
-      if (!reloaded) adoptSavedIds(convId!).catch(() => {}) // the next reload gets them too
-      setProgress('')
+      // The server did not take the message, so nothing has changed: the composer puts the text back.
+      setToast(`Error: ${e.message}`)
+      if (onScreen()) setMessages(before)
+      if (replacing) setEditing(others => ({ ...others, [chat]: replacing }))
       setStreaming(false)
-      abortRef.current = null
-      // Replace the temporary streaming id with the persisted one (already reloaded above)
-      setMessages(prev => prev.map(m => (m.id === 'streaming' ? { ...m, id: 'assistant-' + Date.now() } : m)))
+      replyRef.current = null
+      return false
     }
+
+    // Show what was saved. If that is not possible, what is on the screen stays there, but a
+    // new reply that failed gives way to the old one.
+    let saved: Message[] | null = null
+    if (failed !== 'not_saved') {
+      try {
+        saved = (await api.conversation(chat)).messages ?? []
+        await refreshConversations()
+      } catch { /* the message about the reply says enough */ }
+    }
+    if (onScreen()) {
+      setMessages(prev => saved
+        ?? (failed && regenerate ? before : prev.map(m => (m.id === 'streaming' ? { ...m, id: 'assistant-' + Date.now() } : m))))
+    }
+    setProgress('')
+    setStreaming(false)
+    replyRef.current = null
   }
 
   async function handleUpload(file: File): Promise<PendingFile> {

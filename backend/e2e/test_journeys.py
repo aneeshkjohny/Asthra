@@ -57,11 +57,53 @@ def test_stop_keeps_what_was_already_written(open_app):
     page = open_app()
     ask(page, "tell it slowly")
     expect(page.locator(".msg.assistant")).to_contain_text("The first words")
-    with page.expect_response("**/api/chat/persist"):
-        page.get_by_title("Stop generating").click()
+    page.get_by_title("Stop generating").click()
+    expect(page.get_by_role("button", name="Regenerate")).to_be_visible()
     page.reload()
     expect(page.locator(".msg.assistant")).to_contain_text("The first words")
     expect(page.locator(".msg.assistant")).to_contain_text("(Stopped.)")
+
+
+def test_a_reply_is_kept_when_the_page_is_closed(open_app):
+    page = open_app()
+    ask(page, "tell it slowly")
+    expect(page.locator(".msg.assistant")).to_contain_text("The first words")
+    page.reload()
+    expect(page.locator(".msg.user")).to_contain_text("tell it slowly")
+    page.reload()  # by now it has been saved
+    expect(page.locator(".msg.assistant")).to_contain_text("The first words")
+    expect(page.locator(".msg.assistant")).to_contain_text("(Reply interrupted.)")
+
+
+def test_another_chat_can_be_opened_while_a_reply_is_written(open_app):
+    page = open_app()
+    send(page, "first chat")
+    page.get_by_role("button", name="New chat").first.click()
+    ask(page, "tell it slowly")
+    expect(page.locator(".msg.assistant")).to_contain_text("The first words")
+    page.locator(".conv-item", has_text="first chat").click()
+    expect(page.locator(".msg")).to_have_count(2)
+    expect(page.locator(".msg.assistant")).to_contain_text("Echo: first chat")
+    send(page, "and go on")
+    expect(page.locator(".msg")).to_have_count(4)
+    page.locator(".conv-item", has_text="tell it slowly").click()
+    expect(page.locator(".msg")).to_have_count(2)
+    expect(page.locator(".msg.assistant")).to_contain_text("(Stopped.)")
+
+
+def test_the_last_question_can_be_changed_and_answered_again(open_app):
+    page = open_app()
+    send(page, "helo")
+    page.get_by_role("button", name="Edit").click()
+    expect(page.get_by_label("Message")).to_have_value("helo")
+    send(page, "hello")
+    expect(page.locator(".msg.user .user-content")).to_have_text(["hello"])
+    page.get_by_role("button", name="Regenerate").click()
+    expect(page.locator(".msg.assistant")).to_have_count(1)
+    expect(page.get_by_role("button", name="Regenerate")).to_be_visible()
+    page.reload()
+    expect(page.locator(".msg.user .user-content")).to_have_text(["hello"])
+    expect(page.locator(".msg.assistant")).to_have_count(1)
 
 
 def test_deleting_a_chat_asks_first(open_app):

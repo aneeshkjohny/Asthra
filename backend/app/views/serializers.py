@@ -71,5 +71,5 @@ def row_to_message(row) -> dict[str, Any]:
 
 def to_attachment(a: dict[str, Any]) -> dict[str, Any]:
     """Normalize an attachment dict to a stable key set."""
-    keep = ("id", "name", "kind", "mime", "size", "url", "b64", "data_url", "text")
+    keep = ("id", "name", "kind", "mime", "size", "url", "data_url", "text")
     return {k: a[k] for k in keep if a.get(k) not in (None, "")}

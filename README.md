@@ -49,7 +49,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 
 | Files | What the model gets |
 |---|---|
-| Images | The picture, for models with vision, with the message you attach it to |
+| Images | The picture, for models with vision |
 | Text and code files, CSV | Their text |
 | PDF | Its text. Scanned pages are read by the OCR model; if that fails and the PDF has next to no text, a vision model gets the pages as pictures |
 | Word (`.docx`), Excel (`.xlsx`) | Their text and tables |
@@ -183,13 +183,13 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at
 ## 🔌 API (if you want to script against it)
 
 - `GET /api/models` — list Ollama models + capabilities
-- `POST /api/chat` — SSE stream: `{model, messages, system, temperature, max_tokens, think, tools, conversation_id}`. Events carry `progress`, `warning`, `content`, `thinking` or `tool`, and the last one `done` or `error`
-- `POST /api/chat/persist` — save the assistant turn after streaming
+- `POST /api/conversations/{id}/turns` with `{"content", "attachments", "model", "think", "tools"}` — add a message and stream the reply (SSE). Asthra saves both. `{"regenerate": true}` answers the last message again, and `"replaces": "<message id>"` puts the message in the place of an earlier one. Events carry `progress`, `warning`, `content`, `thinking` or `tool`, and the last one `done` or `error`. A chat gets one reply at a time: 409 while it is being written
+- `POST /api/conversations/{id}/stop` — end the reply that is being written; what there is of it is saved
 - `GET /api/search?q=` — full-text search across all conversations
 - `POST /api/upload` — multipart file upload (images / documents / PDFs) · `GET /api/uploads/{name}`
 - `GET /api/conversations/{id}/export?format=md|html` — download a conversation
 - `GET|POST|PATCH|DELETE /api/conversations[/{id}]` — conversation CRUD
-- `POST /api/conversations/{id}/messages` · `DELETE …/messages/{message_id}` — add a message, or remove one and all after it
+- `POST /api/conversations/{id}/messages` · `DELETE …/messages/{message_id}` — add a message of yours without asking for a reply, or remove one and all after it
 - `GET|POST|PATCH|DELETE /api/projects[/{id}]` — projects (workspaces that group chats)
 - `POST /api/projects/{id}/files` · `GET /api/projects/{id}/files` · `DELETE …/files/{fid}` — shared project documents
 - `GET|POST|PUT|DELETE /api/skills[/{name}]` — skill management
@@ -214,7 +214,7 @@ backend/
   app/
     models/            # data access + migrations (conversations, projects, skills, …)
     controllers/       # routers (chat, conversations, projects, skills, uploads)
-    services/          # a reply with its rounds of tools, what fits the model, the text of files
+    services/          # the turns of a chat, rounds of tools, what fits the model, the text of files
     providers/         # the model server: one interface, and Ollama behind it
     views/             # serializers + export (md / html)
     tools.py           # local tool functions (calculator, clock, optional Python)

@@ -1,6 +1,6 @@
 """The address of the model server can be set in the app, for models on another computer."""
 import pytest
-from conftest import new_chat, running_app, running_ollama, sse_events
+from conftest import post_turn, running_app, running_ollama, send
 
 
 @pytest.fixture()
@@ -16,11 +16,6 @@ def models(client):
     return [m["name"] for m in client.get("/api/models").json()]
 
 
-def ask(client, **fields):
-    body = {"model": "m1", "messages": [{"role": "user", "content": "hi"}], **fields}
-    return sse_events(client.post("/api/chat", json=body).text)
-
-
 def test_the_default_is_the_environment(client, ollama):
     assert client.get("/api/model-server").json() == {
         "url": ollama.url, "default_url": ollama.url, "saved": False, "this_computer": True}
@@ -32,12 +27,12 @@ def test_everything_uses_the_saved_server_until_it_is_forgotten(client, ollama, 
     assert answer.json() == client.get("/api/model-server").json() == {
         "url": other.url, "default_url": ollama.url, "saved": True, "this_computer": True}
     assert models(client) == ["m2"] and client.get("/api/health").json()["ollama"]["version"] == "0.41.0"
-    assert ask(client)[-1]["done"] and len(other.requests) == 1 and ollama.requests == []
+    assert send(client)[-1]["done"] and len(other.requests) == 1 and ollama.requests == []
     other.models = []
     assert client.get("/api/ready").json()["checks"]["model"] is False
 
     assert client.delete("/api/model-server").json()["saved"] is False
-    assert models(client) == ["m1"] and ask(client)[-1]["done"] and len(ollama.requests) == 1
+    assert models(client) == ["m1"] and send(client)[-1]["done"] and len(ollama.requests) == 1
 
 
 def test_the_address_outlives_a_restart(dirs, ollama, other):
@@ -52,8 +47,7 @@ def test_nothing_is_sent_when_the_saved_address_cannot_be_read(client, ollama, o
 
     client.put("/api/model-server", json={"url": other.url})
     database.execute("ALTER TABLE app_settings RENAME TO gone")
-    answer = client.post("/api/chat", json={"model": "m1", "messages": [{"role": "user", "content": "hi"}]})
-    assert answer.status_code == 500
+    assert post_turn(client).status_code == 500
     assert ollama.requests == [] and other.requests == []
     assert client.get("/api/health").json()["ollama"]["version"] is None  # and these still answer
     checks = client.get("/api/ready").json()["checks"]
@@ -71,7 +65,7 @@ def test_a_reply_in_progress_stays_on_its_server(client, ollama, other):
         return [{"message": {"tool_calls": [call]}}, {"done": True}]
 
     ollama.chat_lines = lines
-    assert ask(client, tools=True)[-1]["done"]
+    assert send(client, tools=True)[-1]["done"]
     assert len(ollama.requests) == 2 and other.requests == []
 
 
@@ -126,5 +120,5 @@ def test_a_password_in_the_environment_is_never_shown(dirs, monkeypatch):
     monkeypatch.setenv("OLLAMA_URL", "http://someone:hunter2@127.0.0.1:1")
     with running_app() as client:
         answers = [client.get("/api/model-server"), client.get("/api/models")]
-        text = "".join(a.text for a in answers) + str(ask(client, conversation_id=new_chat(client)))
+        text = "".join(a.text for a in answers) + str(send(client))
     assert "127.0.0.1:1" in text and "hunter2" not in text

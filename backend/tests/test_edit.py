@@ -1,17 +1,13 @@
-"""Editing a question removes it and what followed it, and nothing else."""
+"""Editing a question replaces it and what followed it, and nothing else."""
 import pytest
-from conftest import new_chat
+from conftest import add_history, new_chat, post_turn, saved, send
 
 ALL = ["one", "two", "three", "four"]
 
 
 def _chat_of_four(client):
     chat = new_chat(client)
-    ids = []
-    for role, content in zip(["user", "assistant"] * 2, ALL, strict=True):
-        reply = client.post(f"/api/conversations/{chat}/messages", json={"role": role, "content": content})
-        ids.append(reply.json()["id"])
-    return chat, ids
+    return chat, add_history(chat, *ALL)
 
 
 def _contents(client, chat):
@@ -50,3 +46,19 @@ def test_attached_files_stay_so_that_they_can_be_sent_again(client, dirs):
                           json={"role": "user", "content": "q", "attachments": [attachment]}).json()
     assert client.delete(f"/api/conversations/{chat}/messages/{message['id']}").status_code == 200
     assert (dirs["data"] / "uploads" / attachment["id"]).is_file()
+
+
+def test_an_edited_question_takes_the_place_of_the_old_one(client, ollama):
+    chat, ids = _chat_of_four(client)
+    send(client, chat, "three, better", replaces=ids[2])
+    assert saved(client, chat) == [("user", "one"), ("assistant", "two"), ("user", "three, better"),
+                                   ("assistant", "hello")]
+    assert [m["content"] for m in ollama.requests[-1]["messages"]] == ["one", "two", "three, better"]
+
+
+def test_a_question_that_cannot_be_replaced_is_not_sent(client, ollama):
+    chat, _ = _chat_of_four(client)
+    _, others = _chat_of_four(client)
+    assert post_turn(client, chat, "x", replaces=others[2]).status_code == 404
+    assert _contents(client, chat) == ALL and ollama.requests == []
+    assert send(client, chat)[-1]["done"]  # and the chat is free for the next message

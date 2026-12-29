@@ -3,7 +3,7 @@ import json
 import os
 import sys
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -20,7 +20,8 @@ class FakeOllama:
         self.chat_status = 200
         self.version = "0.40.0"  # None: Ollama does not say
         self.context_length = 131072  # what every model was made for
-        # Each item is one NDJSON line. A callable(body) -> list is also allowed.
+        # Each item is one NDJSON line, or a function to call before the next one, such as an
+        # Event's wait. A callable(body) -> list is also allowed.
         self.chat_lines = [{"message": {"content": "hello"}}, {"done": True, "done_reason": "stop"}]
         self.ocr_text = ""
         self.ocr_status = 200
@@ -56,16 +57,26 @@ def _handler(fake):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if self.path == "/api/show":
-                self._send(200, json.dumps({"model_info": {
-                    "general.architecture": "fake", "fake.context_length": fake.context_length}}).encode())
+                model = next((m for m in fake.models if m["name"] == body["model"]), {})
+                self._send(200, json.dumps({
+                    "capabilities": model.get("capabilities", []),
+                    "model_info": {"general.architecture": "fake",
+                                   "fake.context_length": fake.context_length}}).encode())
                 return
             fake.requests.append(body)
             if not body.get("stream", True):  # the OCR call
                 self._send(fake.ocr_status, json.dumps({"message": {"content": fake.ocr_text}}).encode())
                 return
             lines = fake.chat_lines(body) if callable(fake.chat_lines) else fake.chat_lines
-            data = "".join(json.dumps(line) + "\n" for line in lines).encode()
-            self._send(fake.chat_status, data, "application/x-ndjson")
+            self.send_response(fake.chat_status)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.end_headers()
+            with suppress(BrokenPipeError, ConnectionResetError):  # the app hung up
+                for line in lines:
+                    if callable(line):
+                        line()
+                    else:
+                        self.wfile.write(json.dumps(line).encode() + b"\n")
 
     return Handler
 
@@ -145,6 +156,30 @@ def sse_events(text):
 def new_chat(client, **fields):
     body = {"title": "New chat", "model": "m1", **fields}
     return client.post("/api/conversations", json=body).json()["id"]
+
+
+def add_history(chat, *texts):
+    """Earlier messages of a chat, by the user and the assistant in turn. Gives their IDs."""
+    from app.models import message
+
+    return [message.add(chat, ("user", "assistant")[i % 2], text)["id"] for i, text in enumerate(texts)]
+
+
+def saved(client, chat):
+    return [(m["role"], m["content"]) for m in client.get(f"/api/conversations/{chat}").json()["messages"]]
+
+
+def post_turn(client, chat=None, content="hi", **options):
+    """Send a message to a chat, by default a new one."""
+    return client.post(f"/api/conversations/{chat or new_chat(client)}/turns",
+                       json={"content": content, **options})
+
+
+def send(client, chat=None, content="hi", **options):
+    """Send a message and give the events of its reply."""
+    reply = post_turn(client, chat, content, **options)
+    assert reply.status_code == 200, reply.text
+    return sse_events(reply.text)
 
 
 def make_pdf(*pages):

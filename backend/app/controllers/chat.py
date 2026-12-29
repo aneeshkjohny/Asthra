@@ -1,10 +1,11 @@
-"""Controller: model listing, streaming chat (proxy to Ollama), and
-persistence of the assistant's turn."""
+"""Controller: the list of models, and the turns of a chat."""
+import base64
 import html
 import json
 import os
 import re
-import time
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import aclosing
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -12,15 +13,13 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
 from .. import config, model_server, providers
-from ..logging_setup import log, request_id, where
 from ..models import conversation as conversations
-from ..models import message as messages
 from ..models import project as projects_model
 from ..models import skills as skills_model
 from ..providers.base import Provider, Request, Unavailable
-from ..schemas import ChatRequest, PersistIn
+from ..schemas import TurnIn
 from ..services import chat as chat_service
-from ..services import context, extraction
+from ..services import context, extraction, turns
 from ..tools import enabled_tools
 
 router = APIRouter()
@@ -35,21 +34,29 @@ async def list_models() -> Any:
         raise HTTPException(502, f"Ollama unreachable at {model_server.shown(server.address)}: {e}") from None
 
 
-async def _build_entry(m: dict[str, Any], server: Provider, warnings: list[str]) -> dict[str, Any]:
-    """Build one message for the model: images as they are, and the text of every other attachment."""
-    atts = m.get("attachments") or []
-    entry: dict[str, Any] = {"role": m.get("role", "user"), "content": m.get("content", "")}
-    blocks: list[str] = []
-    images: list[str] = [a["b64"] for a in atts if a.get("kind") == "image" and a.get("b64")]
+def _picture(path: str) -> str:
+    with open(path, "rb") as f:
+        return base64.b64encode(f.read()).decode()
 
-    for a in atts:
-        if a.get("kind") == "image":
+
+async def _build_entry(m: dict[str, Any], server: Provider, warnings: list[str],
+                       with_pictures: bool) -> dict[str, Any]:
+    """Build one message for the model: images as they are, and the text of every other attachment."""
+    entry: dict[str, Any] = {"role": m["role"], "content": m["content"]}
+    blocks: list[str] = []
+    images: list[str] = []
+
+    for a in m.get("attachments") or []:
+        if a.get("kind") == "image" and not with_pictures:
             continue
         name = a.get("name") or a.get("id") or "file"
         fid = a.get("id") or os.path.basename(a.get("url") or name)
         path = os.path.join(config.UPLOAD_DIR, os.path.basename(fid))
         if not os.path.isfile(path):
             warnings.append(f"{name}: the stored file is missing, so it was not read.")
+            continue
+        if a.get("kind") == "image":
+            images.append(await run_in_threadpool(_picture, path))
             continue
         file = await extraction.read(server, path, name, a.get("kind") or "")
         warnings += [f"{name}: {note}" for note in file.notes]
@@ -64,13 +71,11 @@ async def _build_entry(m: dict[str, Any], server: Provider, warnings: list[str])
         blocks.append(f"[File: {name}]\n" + "\n".join(parts))
 
     if blocks:
-        base = (m.get("content") or "").strip()
+        base = m["content"].strip()
         contents = "Attached file contents:\n\n" + "\n\n".join(blocks)
         entry["content"] = (base + "\n\n" if base else "") + contents
     if images:
         entry["images"] = images
-    elif m.get("images"):
-        entry["images"] = m["images"]  # legacy back-compat
     return entry
 
 
@@ -127,70 +132,40 @@ def _project_documents(files: list[tuple[str, str]], warnings: list[str], tokens
     return "\n\n".join([DOCUMENTS_NOTE, *blocks]) if blocks else ""
 
 
-def _apply_context(req: ChatRequest) -> tuple[str, list[dict[str, Any]], dict[str, Any] | None]:
-    """Build the effective system prompt for a turn.
+def _instructions(conv: dict[str, Any], invoked: list[str]) -> tuple[str, dict[str, Any] | None]:
+    """The system prompt of a chat, and the project it is in.
 
-    Layers, in order:
-      - the conversation's project system prompt (base, if the chat is in a project)
-      - the conversation's own system prompt (req.system) — augments the project base
-      - skills: the project's default skills + the chat's pinned skills + any /name invoked
-
-    A skill is active when pinned to the project, pinned to the conversation, or
-    invoked in the latest user message via /<name>.
-    The project's documents are not part of the system prompt: see _project_documents.
-    Returns (effective_system_prompt, cleaned_messages, project).
+    In order: the project's system prompt, the chat's own, then the active skills. A skill is active
+    when it is pinned to the project or the chat, or was invoked in the latest message as /<name>.
+    The project's documents are not part of it: see _project_documents.
     """
+    proj = projects_model.get(conv["project_id"]) if conv.get("project_id") else None
 
-    conv = conversations.get(req.conversation_id) if req.conversation_id else None
-    proj = None
-    if conv and conv.get("project_id"):
-        proj = projects_model.get(conv["project_id"])
-
-    # --- active skill names (ordered, deduped) ---
-    names: list[str] = []
-    for n in (proj or {}).get("default_skills") or []:
-        if n not in names:
-            names.append(n)
-    for n in (conv or {}).get("skills") or []:
-        if n not in names:
-            names.append(n)
-
-    msgs = [m.model_dump(exclude_none=True) for m in req.messages]
-    for i in range(len(msgs) - 1, -1, -1):
-        if msgs[i].get("role") == "user":
-            text = msgs[i].get("content") or ""
-            text, invoked = skills_model.extract_invocations(text)
-            msgs[i]["content"] = text
-            for n in invoked:
-                if n not in names:
-                    names.append(n)
-            break
-
-    # --- assemble the system prompt ---
-    parts: list[str] = []
-    base = ((proj or {}).get("system_prompt") or "").strip()
-    conv_system = (req.system or "").strip()
-    if base and conv_system:
-        parts.append(base + "\n\n" + conv_system)
-    elif base or conv_system:
-        parts.append(base or conv_system)
-
-    blocks = skills_model.resolve(names)
+    names = [*((proj or {}).get("default_skills") or []), *(conv.get("skills") or []), *invoked]
+    prompts = [(proj or {}).get("system_prompt"), conv["settings"].get("system")]
+    parts = [prompt.strip() for prompt in prompts if prompt and prompt.strip()]
+    blocks = skills_model.resolve(list(dict.fromkeys(names)))
     if blocks:
         parts.append("Active skills (follow these instructions for this reply):\n\n" + "\n\n".join(blocks))
 
-    return "\n\n".join(parts), msgs, proj
+    return "\n\n".join(parts), proj
 
 
-async def _request(server: Provider, req: ChatRequest, system: str, msgs_in: list[dict[str, Any]],
-                   warnings: list[str], proj: dict[str, Any] | None = None) -> Request:
+async def _request(server: Provider, conv: dict[str, Any], body: TurnIn, history: list[dict[str, Any]],
+                   system: str, proj: dict[str, Any] | None, warnings: list[str]) -> Request:
     """What the model gets: the prompt, with the attachments' text in it, and the options."""
-    entries = [context.Entry(await _build_entry(m, server, warnings), m.get("content", ""),
-                             [a.get("name") or "file" for a in m.get("attachments") or []
-                              if a.get("kind") != "image"]) for m in msgs_in]
-    tools = enabled_tools() if req.tools else []
-    size = await context.window(server, req.model)
-    fitted = context.fit(size, req.model, entries, system, tools, req.max_tokens)
+    model, settings = conv["model"], conv["settings"]
+    details = await server.details(model)
+    entries = []
+    for m in history:
+        # The latest pictures always go: a model that cannot see them says so.
+        with_pictures = m is history[-1] or "vision" in details.capabilities
+        entries.append(context.Entry(
+            await _build_entry(m, server, warnings, with_pictures), m["content"],
+            [a.get("name") or "file" for a in m.get("attachments") or [] if a.get("kind") != "image"]))
+    tools = enabled_tools() if body.tools else []
+    size = context.window(model, details.context_length)
+    fitted = context.fit(size, model, entries, system, tools, settings.get("max_tokens"))
     warnings += fitted.warnings
     msgs = fitted.messages
     files = await _project_files(server, proj, warnings) if proj else []
@@ -199,90 +174,59 @@ async def _request(server: Provider, req: ChatRequest, system: str, msgs_in: lis
         msgs.insert(len(msgs) - 1, {"role": "user", "content": documents})
     if system:
         msgs.insert(0, {"role": "system", "content": system})
-    return Request(req.model, msgs, req.temperature, size, max_tokens=req.max_tokens, think=req.think,
-                   tools=tools)
+    return Request(model, msgs, settings.get("temperature", 0.7), size, max_tokens=settings.get("max_tokens"),
+                   think=settings.get("think", False) if body.think is None else body.think, tools=tools)
 
 
-def _log_reply(req: ChatRequest, msgs: list[dict[str, Any]], last: dict[str, Any], started: float) -> None:
-    """One line about a finished chat request. `last` is its done or error event."""
-    attachments = [a for m in msgs for a in (m.get("attachments") or [])]
-    size = sum(a["size"] for a in attachments if isinstance(a.get("size"), int))
-    stats = last.get("stats", {})
-    if "done" in last:
-        outcome = f"finish={last['finish_reason']}"
-    else:  # no last event: the reply was stopped, or the browser went away
-        outcome = f"error={last.get('code', 'cancelled')}"
-        if "status" in last:
-            outcome += f" status={last['status']}"
-    log.info("chat model=%r messages=%d attachments=%d attachment_bytes=%d %s "
-             "prompt_tokens=%s reply_tokens=%s in %.2fs",
-             req.model, len(msgs), len(attachments), size, outcome,
-             stats.get("prompt_eval_count", "-"), stats.get("eval_count", "-"), time.perf_counter() - started)
-
-
-@router.post("/api/chat")
-async def chat(req: ChatRequest) -> Any:
-    server = providers.current()  # once: a reply stays on the server it started on
-    if not config.ALLOW_CLOUD_MODELS and server.is_cloud_model(req.model):
-        raise HTTPException(400, "Cloud models are disabled on this server")
-    if req.conversation_id and not conversations.get(req.conversation_id):
-        raise HTTPException(404, "Conversation not found")
+async def _reply(server: Provider, conv: dict[str, Any], body: TurnIn, invoked: list[str],
+                 history: list[dict[str, Any]]) -> AsyncIterator[turns.Event]:
+    """The events of a reply. `progress` and `warning` events come first and are not part of it."""
+    system, proj = await run_in_threadpool(_instructions, conv, invoked)
+    # Reading attachments (and OCR) can take minutes, so the reader is told about it.
+    if any(m.get("attachments") for m in history) or (proj and proj["n_files"]):
+        yield {"progress": "Reading attachments…"}
     warnings: list[str] = []  # what the model will not get to see
-    system, msgs, proj = await run_in_threadpool(_apply_context, req)
-
-    async def stream() -> Any:
-        """SSE events. Every stream ends with exactly one `done` or one `error` event.
-
-        `progress` and `warning` events come first and are not part of the reply.
-        """
-        started = time.perf_counter()
-        last: dict[str, Any] = {}
-        try:
-            # Reading attachments (and OCR) can take minutes, so it happens here, after
-            # the response has started and the reader can be told about it.
-            if any(m.get("attachments") for m in msgs) or (proj and proj["n_files"]):
-                yield f"data: {json.dumps({'progress': 'Reading attachments…'})}\n\n"
-            request = await _request(server, req, system, msgs, warnings, proj)
-            for warning in dict.fromkeys(warnings):  # history is read again, so a file can repeat
-                yield f"data: {json.dumps({'warning': warning})}\n\n"
-            yield f"data: {json.dumps({'progress': 'Waiting for the model…'})}\n\n"
-            async for event in chat_service.generate(server, request):
-                if "done" in event or "error" in event:
-                    last = event
-                yield f"data: {json.dumps(event)}\n\n"
-        except Exception as e:
-            log.error("Could not produce the reply. %s", where(e))
-            message = (f"Something went wrong while preparing the reply (request ID {request_id.get()}). "
-                       "The server log has the details.")
-            last = {"error": message, "code": "internal"}
-            yield f"data: {json.dumps(last)}\n\n"
-        finally:
-            _log_reply(req, msgs, last, started)
-
-    # Persist the user's turn immediately (cleaned of any /skill tokens).
-    if req.conversation_id and not req.regenerate:
-        last_user = next((m for m in reversed(msgs) if m.get("role") == "user"), None)
-        if last_user:
-            messages.add(req.conversation_id, "user", last_user.get("content", ""),
-                         last_user.get("attachments"))
-            messages.auto_title(req.conversation_id, last_user.get("content", ""))
-
-    return StreamingResponse(
-        stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+    request = await _request(server, conv, body, history, system, proj, warnings)
+    for warning in dict.fromkeys(warnings):  # history is read again, so a file can repeat
+        yield {"warning": warning}
+    yield {"progress": "Waiting for the model…"}
+    async for event in chat_service.generate(server, request):
+        yield event
 
 
-@router.post("/api/chat/persist")
-def persist_assistant(req: PersistIn) -> Any:
-    """Save the assistant reply after the stream finished (client-side accumulation)."""
-    if not conversations.get(req.conversation_id):
+async def _as_sse(events: AsyncGenerator[turns.Event]) -> AsyncIterator[str]:
+    async with aclosing(events) as listening:  # so that a lost connection is noticed at once
+        async for event in listening:
+            yield f"data: {json.dumps(event)}\n\n"
+
+
+@router.post("/api/conversations/{conv_id}/turns")
+async def add_turn(conv_id: str, body: TurnIn) -> StreamingResponse:
+    """Add a message to a chat, or answer the last one again, and stream the reply.
+
+    Every stream ends with exactly one `done` or `error` event, sent once the reply has been saved.
+    """
+    conv = await run_in_threadpool(conversations.get, conv_id)
+    if not conv:
         raise HTTPException(404, "Conversation not found")
-    # Only now that the new reply exists is the old one removed, in the same transaction.
-    return messages.add(
-        req.conversation_id, "assistant", req.content,
-        thinking=req.thinking or None,
-        tools=req.tools or None,
-        replace_last=req.replace_last,
-    )
+    conv["model"] = body.model or conv["model"]
+    server = providers.current()  # once: a reply stays on the server it started on
+    if not config.ALLOW_CLOUD_MODELS and server.is_cloud_model(conv["model"]):
+        raise HTTPException(400, "Cloud models are disabled on this server")
+    text, invoked = await run_in_threadpool(skills_model.extract_invocations, body.content)
+    question = None if body.regenerate else turns.Question(text, body.attachments, body.replaces)
+    try:
+        turn = await turns.start(conv_id, conv["model"], question,
+                                 lambda history: _reply(server, conv, body, invoked, history))
+    except turns.Busy:
+        raise HTTPException(409, "This chat is still getting a reply. Stop it, or wait for it.") from None
+    except LookupError as e:
+        raise HTTPException(400 if body.regenerate else 404, str(e)) from None
+    return StreamingResponse(_as_sse(turn.listen()), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@router.post("/api/conversations/{conv_id}/stop")
+async def stop(conv_id: str) -> dict[str, bool]:
+    """End the reply that is being written. What there is of it has been saved when this answers."""
+    return {"stopped": await turns.stop(conv_id)}

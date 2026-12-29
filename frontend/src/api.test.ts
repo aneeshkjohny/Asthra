@@ -14,51 +14,66 @@ function serve(...pieces: (string | Uint8Array)[]) {
   }))))
 }
 
-async function chat() {
+async function turn() {
   const chunks: ChatChunk[] = []
-  const stats = await api.chat({ model: 'm', messages: [] }, chunk => chunks.push(chunk))
-  return { chunks, stats }
+  await api.turn('c1', { content: 'hi', model: 'm', think: false, tools: false }, chunk => chunks.push(chunk))
+  return { chunks }
 }
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('api.chat', () => {
+describe('api.turn', () => {
   test('skips a damaged line and carries on', async () => {
     serve(event({ content: 'a' }), 'data: {"conte\n\n', event({ content: 'b' }), event({ done: true }))
-    expect((await chat()).chunks).toEqual([{ content: 'a' }, { content: 'b' }, { done: true }])
+    expect((await turn()).chunks).toEqual([{ content: 'a' }, { content: 'b' }, { done: true }])
   })
 
   test('puts together a line that arrives in two pieces', async () => {
     serve('data: {"cont', 'ent":"hello"}\n\n' + event({ done: true }))
-    expect((await chat()).chunks[0]).toEqual({ content: 'hello' })
+    expect((await turn()).chunks[0]).toEqual({ content: 'hello' })
   })
 
   test('puts together a character that arrives in two pieces', async () => {
     const line = bytes(event({ content: 'é' }))
     const middle = line.indexOf(0xc3) + 1
     serve(line.slice(0, middle), line.slice(middle), event({ done: true }))
-    expect((await chat()).chunks[0]).toEqual({ content: 'é' })
+    expect((await turn()).chunks[0]).toEqual({ content: 'é' })
   })
 
   test('reports a stream that stops without saying it is done', async () => {
     serve(event({ progress: 'Waiting for the model…' }), event({ warning: 'w' }), event({ content: 'half' }))
-    const { chunks } = await chat()
+    const { chunks } = await turn()
     expect(chunks[chunks.length - 1]).toMatchObject({ code: 'interrupted' })
   })
 
   test('does not add to an error the server has reported', async () => {
     serve(event({ error: 'out of memory', code: 'model_error' }))
-    expect((await chat()).chunks).toEqual([{ error: 'out of memory', code: 'model_error' }])
+    expect((await turn()).chunks).toEqual([{ error: 'out of memory', code: 'model_error' }])
   })
 
-  test('returns the statistics of a finished reply', async () => {
-    const stats = { duration_s: 1, eval_count: 2, eval_duration_s: 1, prompt_eval_count: 3 }
-    serve(event({ done: true, stats }))
-    expect((await chat()).stats).toEqual(stats)
+  test('reports a connection that is lost', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes(event({ content: 'half' })))
+      },
+      pull(controller) {
+        controller.error(new TypeError('network error'))
+      },
+    }))))
+    const { chunks } = await turn()
+    expect(chunks[chunks.length - 1]).toMatchObject({ code: 'interrupted' })
   })
 
-  test('passes on the reason when the request is refused', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('Conversation not found', { status: 404 })))
-    expect((await chat()).chunks).toEqual([{ error: 'Conversation not found' }])
+  test('sends only the new message', async () => {
+    serve(event({ done: true }))
+    await turn()
+    const [address, request] = vi.mocked(fetch).mock.calls[0]!
+    expect(address).toBe('/api/conversations/c1/turns')
+    expect(JSON.parse(request!.body as string)).toEqual({ content: 'hi', model: 'm', think: false, tools: false })
+  })
+
+  test('rejects with the reason when the message is not taken', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"detail":"Conversation not found"}', { status: 404 })))
+    await expect(turn()).rejects.toThrow(/^Conversation not found$/)
   })
 })

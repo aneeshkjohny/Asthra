@@ -203,8 +203,8 @@ export function Composer(p: Props) {
         <div className="composer-pending">
           {files.map((f, i) => (
             <div className="pending-chip" key={i} title={f.name}>
-              {f.data_url ? (
-                <img src={f.data_url} alt="" />
+              {f.data_url || (f.kind === 'image' && f.url) ? (
+                <img src={f.data_url || f.url} alt="" />
               ) : (
                 <span className="chip-icon">{f.uploading ? <span className="spinner" /> : KIND_ICON[f.kind] || '📎'}</span>
               )}

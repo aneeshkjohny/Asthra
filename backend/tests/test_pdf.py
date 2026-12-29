@@ -1,7 +1,7 @@
 import io
 
 import pytest
-from conftest import new_chat, sse_events
+from conftest import post_turn, sse_events
 from pypdf import PdfWriter
 
 
@@ -17,9 +17,7 @@ def _pdf(password=None):
 
 def _send(client, data):
     att = client.post("/api/upload", files={"file": ("d.pdf", data, "application/pdf")}).json()
-    return client.post("/api/chat", json={
-        "model": "m1", "conversation_id": new_chat(client),
-        "messages": [{"role": "user", "content": "read", "attachments": [att]}]})
+    return post_turn(client, attachments=[att])
 
 
 def test_scanned_pdf_is_rendered(client, ollama):

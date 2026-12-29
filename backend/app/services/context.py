@@ -8,7 +8,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .. import config, manifest
-from ..providers.base import Provider
 
 IMAGE_TOKENS = 768  # what Ollama counts for a picture
 _FRAME = 8  # for the marks a model's template puts around each message
@@ -16,10 +15,9 @@ _WORTH_CUTTING = 256  # with less room than this, a message is left out rather t
 CUT = "\n\n[... cut here: the rest did not fit ...]"
 
 
-async def window(server: Provider, model: str) -> int:
-    """How many tokens to use, for the prompt and the reply together."""
+def window(model: str, longest: int | None) -> int:
+    """How many tokens to use, for the prompt and the reply together. `longest`: what it was made for."""
     wanted = config.CONTEXT_WINDOW or manifest.context(model)
-    longest = await server.context_length(model)
     return min(wanted, longest) if longest else wanted
 
 

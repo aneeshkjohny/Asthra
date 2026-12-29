@@ -1,6 +1,7 @@
 """A request fits into the model's context window, and what is left out is said."""
 import pytest
-from conftest import new_chat, sse_events
+from conftest import new_chat
+from conftest import send as send_turn
 
 MODEL = "llama3.2:3b"
 
@@ -13,9 +14,15 @@ def small(client, monkeypatch):
     monkeypatch.setattr(config, "CONTEXT_WINDOW", 2048)
 
 
-def send(client, messages, **options):
-    body = {"model": MODEL, "messages": messages, **options}
-    events = sse_events(client.post("/api/chat", json=body).text)
+def send(client, messages, system="", **fields):
+    """Send the last message in a new chat that has the others already."""
+    from app.models import message
+
+    chat = new_chat(client, model=MODEL, settings={"system": system}, **fields)
+    *history, latest = messages
+    for m in history:
+        message.add(chat, m["role"], m["content"], m.get("attachments"))
+    events = send_turn(client, chat, latest["content"], attachments=latest.get("attachments", []))
     assert events[-1].get("done"), events
     return [e["warning"] for e in events if "warning" in e]
 
@@ -86,8 +93,7 @@ def test_a_question_that_is_too_long_is_sent_whole_with_a_warning(client, ollama
 def test_project_documents_get_what_is_left(client, ollama, small):
     project = client.post("/api/projects", json={"name": "p"}).json()["id"]
     client.post(f"/api/projects/{project}/files", files={"file": ("doc.txt", b"d" * 9000, "text/plain")})
-    chat = new_chat(client, project_id=project)
-    [warning] = send(client, turns("q" * 1500, "a" * 1500, "now"), conversation_id=chat)
+    [warning] = send(client, turns("q" * 1500, "a" * 1500, "now"), project_id=project)
     documents = sent(ollama)[-2]["content"]
     assert [m["role"] for m in sent(ollama)] == ["user", "assistant", "user", "user"]
     assert 1000 < documents.count("d") < 2400 and "doc.txt was cut short" in warning

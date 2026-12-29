@@ -1,7 +1,7 @@
 """Pydantic request schemas shared across controllers."""
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Settings(BaseModel):
@@ -12,23 +12,22 @@ class Settings(BaseModel):
     think: bool | None = None
 
 
-class ChatMessage(BaseModel):
-    role: Literal["user", "assistant"]
+class TurnIn(BaseModel):
+    """A new message for a chat. The chat itself, and its settings, are what the server has saved."""
+    model_config = ConfigDict(extra="forbid")
     content: str = ""
-    attachments: list[dict[str, Any]] | None = None
-    images: list[str] | None = None
-
-
-class ChatRequest(BaseModel):
-    model: str = Field(min_length=1)
-    messages: list[ChatMessage] = Field(min_length=1)
-    system: str | None = None
-    temperature: float = Field(0.7, ge=0, le=2)
-    max_tokens: int | None = Field(None, ge=0)
-    think: bool = False
+    attachments: list[dict[str, Any]] = []
+    replaces: str | None = None  # an edited message: this one takes its place, and all after it goes
+    regenerate: bool = False  # no new message: answer the last one again
+    model: str | None = Field(None, min_length=1)  # not given: the chat's
+    think: bool | None = None  # not given: the chat's setting
     tools: bool = False  # enable the local tool-calling loop
-    conversation_id: str | None = None
-    regenerate: bool = False  # redo the last reply: the user's message is already saved
+
+    @model_validator(mode="after")
+    def _has_a_message(self) -> "TurnIn":
+        if not self.regenerate and not self.content.strip() and not self.attachments:
+            raise ValueError("A message needs text or a file")
+        return self
 
 
 class ConversationCreate(BaseModel):
@@ -48,11 +47,9 @@ class ConversationPatch(BaseModel):
 
 
 class MessageIn(BaseModel):
-    role: Literal["user", "assistant"]
+    role: Literal["user"] = "user"  # replies are saved by the app itself (services/turns.py)
     content: str
-    images: list[str] = []                  # legacy (image names)
-    attachments: list[dict[str, Any]] = []  # rich attachments
-    thinking: str | None = None
+    attachments: list[dict[str, Any]] = []
 
 
 class ModelServer(BaseModel):
@@ -63,14 +60,6 @@ class ModelServer(BaseModel):
 class DeleteEverything(BaseModel):
     model_config = ConfigDict(extra="forbid")
     confirm: Literal["DELETE"]
-
-
-class PersistIn(BaseModel):
-    conversation_id: str = Field(min_length=1)
-    content: str = ""
-    thinking: str | None = None
-    tools: list[dict[str, Any]] | None = None
-    replace_last: bool = False  # this reply replaces the previous assistant reply
 
 
 class ProjectCreate(BaseModel):
