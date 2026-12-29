@@ -57,6 +57,11 @@ class ModelServer(BaseModel):
     url: str = Field(max_length=2000)
 
 
+class ModelDownload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(max_length=500)  # or a link
+
+
 class DeleteEverything(BaseModel):
     model_config = ConfigDict(extra="forbid")
     confirm: Literal["DELETE"]

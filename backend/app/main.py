@@ -9,10 +9,10 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__, config, datalock, logging_setup, ollama_version, private, readiness, retention
 from . import database as db
-from .controllers import chat, conversations, data, model_server, projects, skills, uploads
+from .controllers import chat, conversations, data, model_server, models, projects, skills, uploads
 from .models import extraction
 from .security import LOOPBACK_HOSTS, LocalOnlyGuard
-from .services import turns
+from .services import downloads, turns
 
 
 @asynccontextmanager
@@ -25,6 +25,7 @@ async def lifespan(_: FastAPI):
             retention.remove_older_than(config.RETENTION_DAYS)
         await ollama_version.status()  # logs a warning if Ollama is out of date
         yield
+        await downloads.stop_all()
         await turns.stop_all("interrupted")
 
 
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
     app.include_router(skills.router)
     app.include_router(data.router)
     app.include_router(model_server.router)
+    app.include_router(models.router)
 
     @app.get("/api/health")
     async def health() -> dict:

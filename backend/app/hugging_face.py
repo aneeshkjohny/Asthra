@@ -1,0 +1,159 @@
+"""Finding models on Hugging Face. Asked only when somebody searches; the download itself is Ollama's."""
+import contextlib
+import re
+from typing import Any
+
+import httpx
+
+from . import model_names
+from .providers.base import Unavailable
+
+ADDRESS = "https://huggingface.co"
+_PART_OF_MANY = re.compile(r"-\d{5}-of-\d{5}\.gguf$")
+_BALANCED = ("Q4_K_M", "Q4_K_S", "Q5_K_M", "Q4_0", "Q8_0")  # small, and hardly worse. Best first
+
+_SMALL = 1_000_000  # bytes
+
+# Published results that say something about daily use. All are shares of 100, more is better.
+_BENCHMARKS = {
+    "Idavidrein/gpqa": ("GPQA Diamond", "difficult questions about science"),
+    "TIGER-Lab/MMLU-Pro": ("MMLU-Pro", "knowledge of many subjects"),
+    "cais/hle": ("Humanity's Last Exam", "questions that few experts can answer"),
+    "allenai/IFBench_test": ("IFBench", "doing exactly what was asked"),
+    "openai/gsm8k": ("GSM8K", "mathematics from school"),
+    "MathArena/aime_2026": ("AIME 2026", "mathematics from a competition"),
+    "MMMU/MMMU_Pro": ("MMMU-Pro", "understanding pictures"),
+    "SWE-bench/SWE-bench_Verified": ("SWE-bench Verified", "repairing real programs"),
+    "ScaleAI/SWE-bench_Pro": ("SWE-bench Pro", "repairing large programs"),
+}
+
+
+class NotPublic(Unavailable):
+    """There is no such model, or it is private: Hugging Face does not say which."""
+
+
+async def _ask(path: str, **parameters: str | int | list[str]) -> httpx.Response:
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:  # some were renamed
+            response = await client.get(ADDRESS + path, params=parameters)
+        if response.status_code in (401, 403, 404):
+            raise NotPublic("Hugging Face has no such model, or it is not public.")
+        if response.status_code == 429:
+            raise Unavailable("Hugging Face has had too many questions from here. Try again later.")
+        if response.status_code != 200:
+            raise Unavailable(f"Hugging Face answered with an error (status {response.status_code}).")
+        return response
+    except httpx.HTTPError:
+        raise Unavailable("Could not reach Hugging Face. "
+                          "Is this computer connected to the internet?") from None
+
+
+async def _get(path: str, **parameters: str | int | list[str]) -> Any:
+    try:
+        return (await _ask(path, **parameters)).json()
+    except ValueError:
+        raise Unavailable("Hugging Face answered with something unexpected.") from None
+
+
+def _files(model: dict[str, Any]) -> dict[str, int]:
+    """Their names and sizes. A search does not give the sizes."""
+    return {str(f["rfilename"]): int(f.get("size") or 0) for f in model.get("siblings") or []}
+
+
+def _about(model: dict[str, Any]) -> dict[str, Any]:
+    """What a model is like. Its abilities are read from the same places as Ollama does later."""
+    gguf = model.get("gguf")
+    gguf = gguf if isinstance(gguf, dict) else {}
+    template = str(gguf.get("chat_template") or "")
+    can = ["completion"]
+    if model.get("pipeline_tag") in ("feature-extraction", "sentence-similarity", "text-ranking"):
+        can = ["embedding"]
+    if any("mmproj" in file for file in _files(model)):
+        can.append("vision")
+    if re.search(r"\btools\b|tool_calls", template):
+        can.append("tools")
+    if "<think>" in template or "enable_thinking" in template:
+        can.append("thinking")
+    return {"id": str(model["id"]), "downloads": int(model.get("downloads") or 0),
+            "likes": int(model.get("likes") or 0), "restricted": bool(model.get("gated")),
+            "capabilities": can,
+            "parameters": int(gguf.get("total") or 0), "context": int(gguf.get("context_length") or 0)}
+
+
+async def _scores(model: str) -> list[dict[str, Any]]:
+    """Results that its publisher or others have reported, in the order of the list above."""
+    try:
+        found = await _get(f"/api/models/{model}", **{"expand[]": ["evalResults"]})
+        results = found.get("evalResults") or []
+    except (Unavailable, AttributeError):
+        return []  # they are not needed to download it
+    scores: dict[str, dict[str, Any]] = {}
+    for result in results:
+        with contextlib.suppress(KeyError, TypeError, ValueError):
+            benchmark, value = result["data"]["dataset"]["id"], float(result["data"]["value"])
+            source = str((result["data"].get("source") or {}).get("url") or "")
+            if benchmark in _BENCHMARKS and benchmark not in scores and 1 < value <= 100:
+                name, about = _BENCHMARKS[benchmark]
+                scores[benchmark] = {"name": name, "about": about, "value": round(value, 1),
+                                     "source": source if source.startswith("https://") else ""}
+    return [scores[benchmark] for benchmark in _BENCHMARKS if benchmark in scores]
+
+
+async def small_files(name: str) -> list[tuple[str, bytes]]:
+    """Those that belong to a model besides the large ones: their digests and contents."""
+    repo, _, tag = name.removeprefix(model_names.HUB).partition(":")
+    found = await _get(f"/v2/{repo}/manifests/{tag or 'latest'}")
+    try:
+        digests = [str(layer["digest"]) for layer in found["layers"] if int(layer["size"]) < _SMALL
+                   and re.fullmatch("sha256:[0-9a-f]{64}", str(layer["digest"]))]
+    except (KeyError, TypeError, ValueError):
+        return []
+    return [(digest, (await _ask(f"/v2/{repo}/blobs/{digest}")).content) for digest in digests]
+
+
+async def search(words: str) -> list[dict[str, Any]]:
+    """The most downloaded models that Ollama can use."""
+    found = await _get("/api/models", search=words, apps="ollama", sort="downloads", limit=20,
+                       **{"expand[]": ["downloads", "likes", "gated", "gguf", "pipeline_tag", "siblings"]})
+    models = []
+    for model in found if isinstance(found, list) else []:
+        with contextlib.suppress(KeyError, TypeError, ValueError, AttributeError):
+            models.append(_about(model))
+    return models
+
+
+async def versions(name: str) -> dict[str, Any]:
+    """What a model is like, and its versions that Ollama can download, smallest first."""
+    found = await _get(f"/api/models/{name.removeprefix(model_names.HUB).split(':')[0]}", blobs="true")
+    try:
+        about, every = _about(found), _files(found)
+        repo, card = about["id"], found.get("cardData") or {}
+        files = {file: size for file, size in every.items()
+                 if file.endswith(".gguf") and not re.search("mmproj|imatrix", file)}
+        # The original that this only makes smaller. One that was trained further has other scores.
+        original = next((str(tag).split(":", 2)[2] for tag in found.get("tags") or []
+                         if str(tag).startswith("base_model:quantized:")), "")
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise Unavailable("Hugging Face answered with something unexpected.") from None
+
+    # Ollama downloads the file for reading pictures as well.
+    pictures = min((size for file, size in every.items() if "mmproj" in file), default=0)
+    whole = {file: model_names.version(file) for file in files if not _PART_OF_MANY.search(file)}
+    split = {_PART_OF_MANY.sub("", file) for file in files if _PART_OF_MANY.search(file)}
+    asked = [tag for _, tag in whole.values()]
+    offers: list[dict[str, Any]] = []
+    for file, (label, tag) in whole.items():
+        if asked.count(tag) > 1:  # several models in one place
+            label, tag = file.rsplit("/", 1)[-1].removesuffix(".gguf"), file
+        if "/" in file and tag.endswith(".gguf"):
+            continue  # in a folder: there is no name to ask for it
+        offers.append({"name": f"{model_names.HUB}{repo}:{tag}", "label": label,
+                       "size": files[file] + pictures})
+    offers.sort(key=lambda offer: offer["size"])
+    labels = [offer["label"].upper().removeprefix("UD-") for offer in offers]
+    best = next((labels.index(kind) for kind in _BALANCED if kind in labels), None)
+    scores = await _scores(original) if original else []
+    licence = card.get("license")
+    return {**about, "licence": licence if isinstance(licence, str) else "",
+            "split": len(split), "scores": scores, "scores_of": original if scores else "",
+            "versions": [offer | {"balanced": i == best} for i, offer in enumerate(offers)]}
