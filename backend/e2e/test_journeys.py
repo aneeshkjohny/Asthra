@@ -492,6 +492,16 @@ def test_a_model_that_goes_round_in_circles_is_stopped(open_app):
     assert reply.inner_text().count("Round and round") == 1
 
 
+def test_the_code_of_a_reply_can_be_copied(open_app):
+    page = open_app()
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    send(page, "make me a page")
+    page.locator(".code-block").get_by_role("button", name="Copy").click()
+    expect(page.locator(".code-block").get_by_role("button", name="Copied")).to_be_visible()
+    copied = page.evaluate("navigator.clipboard.readText()")
+    assert copied.startswith("<!doctype html>\n<html><head><title>Demo</title>") and "object" not in copied
+
+
 def test_a_workspace_can_be_looked_at_while_a_reply_is_written(open_app):
     page = open_app()
     switch = page.get_by_role("group", name="Workspace")
