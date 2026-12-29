@@ -558,7 +558,14 @@ input, textarea, select { font-family: inherit; color: inherit; }
 @media (max-width: 480px) { .modal-tabs { gap: 0; } .modal-tabs .tab { padding: 8px 10px; } }
 .modal.wide { max-width: 620px; }
 .modal-about { margin: 0; padding: 0 20px; font-size: 13px; color: var(--text-muted); }
-.app-settings .modal-body { min-height: 380px; } /* so that the window does not jump from tab to tab */
+/* The settings have the shape of the window, a third smaller, on every tab. Only their content scrolls. */
+.overlay.centred { align-items: center; padding: 16px; }
+.modal.app-settings {
+  display: flex; flex-direction: column; max-width: 100%;
+  width: max(66.667vw, min(620px, 100%)); height: max(66.667vh, min(480px, 100%));
+}
+.app-settings .modal-body { flex: 1; min-height: 0; overflow-y: auto; }
+@media (max-width: 720px) { .modal.app-settings { height: 100%; } }
 .modal-actions .first { margin-right: auto; }
 
 /* Appearance */
