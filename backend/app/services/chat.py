@@ -55,17 +55,17 @@ class Chats:
             yield {"type": "status", "text": "Reading attachments…"}
         unread: list[str] = []
         details = await self.server.details(conv["model"])
-        entries = await prompt.entries(self.server, history, "vision" in details.capabilities, unread)
-        files = await prompt.project_files(self.projects, self.server, proj, unread) if proj else []
+        size = context.window(conv["model"], details.context_length)
+        room = context.room(size, conv["settings"].get("max_tokens"))
+        material = await prompt.gather(self.server, self.projects, history, system, proj,
+                                       "vision" in details.capabilities, room, unread)
         for warning in dict.fromkeys(unread):  # history is read again, so a file can repeat
             yield {"type": "warning", "text": warning}
         yield {"type": "status", "text": "Waiting for the model…"}
 
-        size = context.window(conv["model"], details.context_length)
-        room = context.room(size, conv["settings"].get("max_tokens"))
         scale = 1.0  # real tokens for each estimated one
         for attempt in range(MAX_ATTEMPTS):
-            request, warnings = prompt.request(conv, body, size, int(room / scale), entries, files, system)
+            request, warnings, sources = prompt.request(conv, body, size, int(room / scale), material)
             if attempt == MAX_ATTEMPTS - 1 and not request.truncate:
                 request = replace(request, truncate=True)
                 warnings.append(f"This chat is longer than {conv['model']} can read at once. "
@@ -74,6 +74,9 @@ class Chats:
                 async for event in generate(self.server, request):
                     while warnings:
                         yield {"type": "warning", "text": warnings.pop(0)}
+                    if sources:
+                        yield {"type": "sources", "files": sources}
+                        sources = []
                     yield event
                 return
             except TooLong as e:

@@ -40,8 +40,12 @@ HOST = os.environ.get("ASTHRA_HOST", "127.0.0.1")
 # Limits (overridable per-machine via env var, in megabytes)
 MAX_UPLOAD_MB = _number("ASTHRA_MAX_UPLOAD_MB", 100, 1, 102_400)
 MAX_UPLOAD = MAX_UPLOAD_MB * 1024 * 1024
-MAX_EXTRACT_CHARS = _number("ASTHRA_MAX_EXTRACT_CHARS", 20_000, 1, 10_000_000)  # read from each file
-PROJECT_DOCS_LIMIT = _number("ASTHRA_PROJECT_DOCS_LIMIT", 120_000, 0, 10_000_000)  # characters
+MAX_FILE_CHARS = _number("ASTHRA_MAX_FILE_CHARS", 2_000_000, 1, 50_000_000)  # read from each file
+
+# In characters: a longer file, or files of a project that are longer together, are not given to the
+# model whole. It gets the parts that match the question.
+MAX_EXTRACT_CHARS = _number("ASTHRA_MAX_EXTRACT_CHARS", 20_000, 1, 10_000_000)
+PROJECT_DOCS_LIMIT = _number("ASTHRA_PROJECT_DOCS_LIMIT", 120_000, 0, 10_000_000)
 
 # How many tokens a model gets to read and write at once. 0: what models.json says for each model.
 CONTEXT_WINDOW = _number("ASTHRA_CONTEXT_WINDOW", 0, 0, 10_000_000)

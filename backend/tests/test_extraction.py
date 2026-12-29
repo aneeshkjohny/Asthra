@@ -81,7 +81,7 @@ def test_ocr_that_failed_is_tried_again(client, ollama):
 def test_warnings_are_kept_with_the_text(client, monkeypatch):
     from app import config
 
-    monkeypatch.setattr(config, "MAX_EXTRACT_CHARS", 10)
+    monkeypatch.setattr(config, "MAX_FILE_CHARS", 10)
     file = attach(client, "long.txt", b"x" * 50)
     first, second = ask(client, new_chat(client), file), ask(client, new_chat(client), file)
     assert first == second and "first 10 characters" in first[0]
@@ -96,7 +96,7 @@ def test_a_file_is_read_again_when_the_result_would_differ(client, ollama, monke
     if change == "version":
         monkeypatch.setattr(extraction, "VERSION", extraction.VERSION + 1)
         monkeypatch.setattr(extraction, "TOO_LONG", "note of the new version")
-    monkeypatch.setattr(config, "MAX_EXTRACT_CHARS", 4)
+    monkeypatch.setattr(config, "MAX_FILE_CHARS", 4)
     assert len(ask(client, new_chat(client), file)) == 1
     assert "0123\n" in ollama.requests[-1]["messages"][-1]["content"] and rows() == [file["id"]]
 
@@ -118,7 +118,7 @@ def test_what_was_read_goes_when_the_file_goes(client):
     attach(client, "d.txt", b"text d")
     client.request("DELETE", "/api/data", json={"confirm": "DELETE"})
     assert rows() == []
-    database.execute("INSERT INTO extractions VALUES ('gone.txt', '', 'left behind', '[]', 1, '')")
+    database.execute("INSERT INTO extractions VALUES ('gone.txt', '', 'left behind', '[]', 1, '', 1)")
     from app.models import extraction
 
     extraction.forget_missing()  # as at each start

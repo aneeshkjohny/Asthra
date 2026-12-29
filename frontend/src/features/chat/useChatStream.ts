@@ -1,5 +1,5 @@
 import { useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
-import { api, type Message, type Settings, type Stats, type ToolCall } from '../../api'
+import { api, type Message, type Settings, type Source, type Stats, type ToolCall } from '../../api'
 import type { PendingFile } from './Composer'
 import { attachmentsOf } from '../../util'
 
@@ -93,10 +93,11 @@ export function useChatStream({
     let acc = ''
     let accThink = ''
     const accTools: ToolCall[] = []
+    let sources: Source[] = []
     let failed = ''
 
     const showReply = () => {
-      const reply = { content: acc, thinking: accThink || undefined, tools: accTools.length ? [...accTools] : undefined }
+      const reply = { content: acc, thinking: accThink || undefined, tools: accTools.length ? [...accTools] : undefined, sources }
       setMessages(prev => {
         const last = prev[prev.length - 1]
         if (last && last.id === 'streaming') {
@@ -138,6 +139,8 @@ export function useChatStream({
             setToast(`Error: ${event.text}`)
           } else if (event.type === 'tool') {
             accTools.push({ name: event.name, args: event.args, result: event.result })
+          } else if (event.type === 'sources') {
+            sources = event.files
           } else if (event.type === 'thinking') {
             accThink += event.text
           } else if (event.type === 'delta') {

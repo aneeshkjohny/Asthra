@@ -18,6 +18,7 @@ data: {"type": "done", "reason": "stop", "stats": {"duration_s": 2.0, "eval_coun
 |---|---|---|
 | `status` | What the server is doing before the reply starts | `text` |
 | `warning` | Something the model will not get to read | `text` |
+| `sources` | The model got only parts of these files, because they are long | `files`, each with `name`, `pages` (numbers, for a PDF), `parts` (how many it got) and `of` (how many there are) |
 | `delta` | The next piece of the reply | `text` |
 | `thinking` | The next piece of the model's reasoning | `text` |
 | `tool` | A tool was used | `name`, `args`, `result` |

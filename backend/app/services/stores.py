@@ -13,7 +13,8 @@ class Messages(Protocol):
 
     def add(self, conv_id: str, role: str, content: str, attachments: list[Row] | None = None,
             thinking: str | None = None, tools: list[Row] | None = None,
-            replace_last: bool = False, replaces: str | None = None) -> Row: ...
+            sources: list[Row] | None = None, replace_last: bool = False,
+            replaces: str | None = None) -> Row: ...
 
     def auto_title(self, conv_id: str, user_text: str) -> None: ...
 

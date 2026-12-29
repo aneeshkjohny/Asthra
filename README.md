@@ -65,7 +65,11 @@ ollama pull glm-ocr
 - **Time:** a page takes about a second on a good graphics card, and two minutes on an older computer without one.
 - **Quality:** it was tried on made-up pages in English (a table, a form, two columns, a photo of a notice), and read all of them without a mistake. For **Malayalam** it wrote words that look right but are not on the page, so do not rely on it for a language that its [publisher](https://huggingface.co/zai-org/GLM-OCR) does not list.
 
-Uploads over 100 MB are refused. Only the first 20,000 characters of a file and its first 6 scanned pages are read, and the app says when something was left out. All three limits are settings, listed under Configuration.
+Uploads over 100 MB are refused. The first 2,000,000 characters of a file and its first 6 scanned pages are read, and the app says when something was left out. These limits are settings, listed under Configuration.
+
+**Long files.** A model can only read so much at once. A file of up to 20,000 characters (about ten pages) is given to it whole. Of a longer one it gets the start, and the parts that best match your question and the one before it. The same goes for the files of a project when they are too long together, but without their starts. The reply says which parts were read, with page numbers for a PDF.
+
+That works well for a question about something particular, best with words that are in the file. It does not work for "summarise all of it" or "how many times…": for these the model would need the whole file.
 
 Each file is read once and its text is kept in the database until the file is deleted. Reading also stops after 500 PDF pages, 1,000,000 spreadsheet cells or 30 seconds, and a Word or Excel file that unpacks to more than 200 MB is refused. A process of its own reads each file, so that a file which makes a parser hang or crash does not stop Asthra. That process is ended after 60 seconds; on Linux it also gets no more than 2 GB of memory, a limit that macOS and Windows do not enforce.
 
@@ -156,8 +160,9 @@ CI runs these, and checks for known vulnerabilities, on every pull request.
 | `ASTHRA_SKILLS_DIR` | `skills/` | Where skills are kept |
 | `ASTHRA_OCR_MODEL` | the one in `backend/models.json` | Model that reads scanned PDF pages |
 | `ASTHRA_MAX_OCR_PAGES` | `6` | Scanned pages read per PDF |
-| `ASTHRA_MAX_EXTRACT_CHARS` | `20000` | Characters read from each file |
-| `ASTHRA_PROJECT_DOCS_LIMIT` | `120000` | Characters of project documents sent with a message |
+| `ASTHRA_MAX_FILE_CHARS` | `2000000` | Characters read from each file |
+| `ASTHRA_MAX_EXTRACT_CHARS` | `20000` | A file of up to this many characters is given to the model whole |
+| `ASTHRA_PROJECT_DOCS_LIMIT` | `120000` | Files of a project are given to the model whole if they have up to this many characters together |
 | `ASTHRA_CONTEXT_WINDOW` | per model, in `backend/models.json` (8192 if not listed) | Tokens a model reads and writes at once. What does not fit is left out, and Asthra says so. More needs more memory |
 | `ASTHRA_MAX_GENERATIONS` | `1` | How many replies are written at the same time, over all chats. The others wait. Each needs memory of its own |
 | `ASTHRA_MAX_UPLOAD_MB` | `100` | Largest file that can be attached |

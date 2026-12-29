@@ -39,7 +39,7 @@ def test_small_files_give_no_warnings(client):
 def test_text_over_the_limit(client, monkeypatch):
     from app import config
 
-    monkeypatch.setattr(config, "MAX_EXTRACT_CHARS", 10)
+    monkeypatch.setattr(config, "MAX_FILE_CHARS", 10)
     [warning] = _warnings(client, new_chat(client), [_upload(client, "long.txt", b"x" * 50)])
     assert "long.txt" in warning and "first 10 characters" in warning
 
@@ -47,7 +47,7 @@ def test_text_over_the_limit(client, monkeypatch):
 def test_pdf_text_over_the_limit(client, monkeypatch):
     from app import config
 
-    monkeypatch.setattr(config, "MAX_EXTRACT_CHARS", 10)
+    monkeypatch.setattr(config, "MAX_FILE_CHARS", 10)
     [warning] = _warnings(client, new_chat(client), [_upload(client, "long.pdf", make_pdf(PAGE))])
     assert "long.pdf" in warning and "first 10 characters" in warning
 
@@ -84,20 +84,27 @@ def test_a_file_that_is_no_longer_stored(client, dirs):
     assert "gone.txt" in warning and "missing" in warning
 
 
-def test_project_documents_over_the_limit_name_what_was_left_out(client, monkeypatch):
+def test_project_documents_over_the_limit_say_what_was_used(client):
+    chat = _project_chat(client, ("one.txt", b"The lantern. " * 7000), ("two.txt", b"Nothing else. " * 7000))
+    events = send(client, chat, "Where is the lantern?")
+    [used] = [e["files"] for e in events if e["type"] == "sources"]
+    assert [(f["name"], f["parts"] > 0, f["parts"] < f["of"]) for f in used] == [
+        ("one.txt", True, True), ("two.txt", False, True)]
+
+
+def test_no_room_for_the_files_of_the_chat(client, monkeypatch):
     from app import config
 
-    monkeypatch.setattr(config, "PROJECT_DOCS_LIMIT", 80)
-    chat = _project_chat(client, ("one.txt", b"a" * 20), ("two.txt", b"b" * 40), ("six.txt", b"c" * 20))
-    [warning] = _warnings(client, chat)
-    assert "two.txt was cut short" in warning and "six.txt was left out" in warning
-    assert "one.txt" not in warning
+    chat = _project_chat(client, ("long.txt", b"The lantern. " * 7000))
+    monkeypatch.setattr(config, "CONTEXT_WINDOW", 512)
+    events = send(client, chat, "Where is it? " * 80)
+    assert "There was no room for the files that this chat is about." in texts(events, "warning")
 
 
 def test_a_project_file_over_the_limit(client, monkeypatch):
     from app import config
 
-    monkeypatch.setattr(config, "MAX_EXTRACT_CHARS", 10)
+    monkeypatch.setattr(config, "MAX_FILE_CHARS", 10)
     [warning] = _warnings(client, _project_chat(client, ("long.txt", b"x" * 50)))
     assert "long.txt" in warning and "first 10 characters" in warning
 
