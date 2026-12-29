@@ -31,6 +31,9 @@ class FakeOllama:
         self.ocr_text = ""
         self.ocr_done = "stop"
         self.ocr_status = 200
+        self.loaded = []  # as Ollama lists them: {"name", "size", "size_vram"}
+        self.unloads = []  # the names it was told to unload. Each is gone a moment later,
+        self.in_use = []  # except these, which are writing for another program
         self.pulls = []  # the names it was asked to download
         self.pull_lines = [{"status": "pulling manifest"}, {"status": "success"}]  # as chat_lines
         self.pull_fails = []  # sent instead, until it was given a file
@@ -61,6 +64,10 @@ def _handler(fake):
                 return
             if self.path == "/api/version":
                 body = {"version": fake.version} if fake.version else {}
+            elif self.path == "/api/ps":
+                body = {"models": fake.loaded}
+                gone = set(fake.unloads) - set(fake.in_use)
+                fake.loaded = [m for m in fake.loaded if m["name"] not in gone]
             else:
                 body = {"models": fake.models}
             self._send(200, json.dumps(body).encode())
@@ -95,6 +102,10 @@ def _handler(fake):
             if self.path == "/api/pull":
                 fake.pulls.append(body["model"])
                 self._stream(fake.pull_lines if fake.blobs or not fake.pull_fails else fake.pull_fails)
+                return
+            if self.path == "/api/generate" and body["keep_alive"] == 0:
+                fake.unloads.append(body["model"])
+                self._send(200, b'{"done": true, "done_reason": "unload"}')
                 return
             if self.path == "/api/create":
                 fake.created.append(body)

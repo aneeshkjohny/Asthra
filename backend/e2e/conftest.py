@@ -69,7 +69,8 @@ class FakeOllama:
 
             def do_GET(self):
                 models = [{"name": m, "details": {}, "capabilities": fake.capabilities} for m in fake.models]
-                body = {"version": fake.version} if self.path == "/api/version" else {"models": models}
+                body = {"version": fake.version} if self.path == "/api/version" else {
+                    "models": [] if self.path == "/api/ps" else models}  # none is loaded
                 data = json.dumps(body).encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))

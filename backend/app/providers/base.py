@@ -105,6 +105,9 @@ class Provider(Protocol):
     async def details(self, model: str) -> Details:
         """What the server knows about a model. Empty if it does not say."""
 
+    async def make_room(self, model: str) -> None:
+        """Have the other models leave the graphics card, so that this one can have all of it. Never fails."""
+
     def is_cloud_model(self, name: str) -> bool:
         """Whether the model of this name would run on somebody else's computers."""
 

@@ -38,7 +38,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 - **Tools** — models that support tools can use a calculator and a clock. A Python tool exists but is off by default because it is not sandboxed (`ASTHRA_ENABLE_PYTHON_TOOL=1`)
 - **Skills** — reusable instruction bundles: pin them to a chat, or invoke any time with `/name`
 - **Artifacts** — a generated HTML or SVG page opens in an interactive side pane when you click it; the preview is sandboxed
-- **Playground** (the flask at the top) — test a model with one input, outside of any chat: describe a page and use it right there, let the model review your code and read its comments at the lines, or ask about a picture. Compare two models side by side, and open earlier tests again
+- **Playground** (the flask at the top) — test a model with one input, outside of any chat: describe a page and use it right there, let the model review your code and read its comments at the lines, or ask about a picture. Compare two models side by side, and open earlier tests again. Each test gets the graphics card to itself: other models are unloaded first, so the next reply in a chat takes a little longer to begin
 - **Search & export** — find any message across all chats; download a conversation as Markdown or HTML
 - **Multiple models** — switch between any Ollama model on the fly, on this computer or on another one
 - **Get models in the app** (**Settings → Models**) — search Hugging Face or paste a link, take one from the Ollama library, or add a model of your own: see [Models](#-models)

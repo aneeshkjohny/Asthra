@@ -1,4 +1,5 @@
 """Ollama: its addresses, and the form of its requests and answers. Nothing else in the app knows them."""
+import asyncio
 import json
 import re
 from collections.abc import AsyncGenerator
@@ -42,6 +43,7 @@ _NO_MODEL = [(re.compile(says, re.I), meaning) for says, meaning in (
      "Hugging Face has no such model, or it is not public."),
 )]
 _PIECE = 4 * 1024 * 1024
+_UNLOAD_SECONDS = 15  # for other models to leave the graphics card. One in use stays until it is done
 
 
 class _Stuck(Unavailable):
@@ -155,6 +157,15 @@ def _finalize_tool_calls(tool_calls: list[dict[str, Any]]) -> list[dict[str, Any
     return out
 
 
+def _in_the_way(model: str, loaded: list[dict[str, Any]]) -> set[str]:
+    """The loaded models that keep this one from having the graphics card to itself."""
+    wanted = model_names.full(model)
+    others = {m["name"] for m in loaded if m["name"] != wanted and m.get("size_vram")}
+    # If it is there already, but got too little room beside them, it stays slow until it is loaded anew.
+    squeezed = {m["name"] for m in loaded if m["name"] == wanted and m.get("size_vram", 0) < m.get("size", 0)}
+    return others | squeezed if others else set()
+
+
 def _why_not(name: str, says: str) -> Unavailable:
     for pattern, meaning in _NO_MODEL:
         if pattern.search(says):
@@ -219,6 +230,23 @@ class Ollama:
                            shown.get("capabilities") or [])
         except (httpx.HTTPError, ValueError, AttributeError):
             return Details()  # the request itself will say what is wrong
+
+    async def _loaded(self) -> list[dict[str, Any]]:
+        return (await self._get("/api/ps", 5)).get("models") or []
+
+    async def make_room(self, model: str) -> None:
+        if self.is_cloud_model(model):
+            return
+        try:
+            async with asyncio.timeout(_UNLOAD_SECONDS), httpx.AsyncClient(timeout=5) as client:
+                leaving = _in_the_way(model, await self._loaded())
+                for name in leaving:
+                    unload = {"model": name, "keep_alive": 0}
+                    (await client.post(f"{self.address}/api/generate", json=unload)).raise_for_status()
+                while leaving & {m["name"] for m in await self._loaded()}:  # it answers before they are gone
+                    await asyncio.sleep(0.1)
+        except (TimeoutError, Unavailable, httpx.HTTPError, KeyError, TypeError, AttributeError):
+            log.warning("Other models may still be loaded, so %s may be slower than it could be", model)
 
     def is_cloud_model(self, name: str) -> bool:
         return _is_cloud(name, {})
