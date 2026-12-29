@@ -25,6 +25,7 @@ class Request:
     model: str
     messages: list[dict[str, Any]]
     temperature: float
+    context: int  # tokens, for the prompt and the reply together
     max_tokens: int | None = None
     think: bool = False
     tools: list[dict[str, Any]] = field(default_factory=list)
@@ -84,6 +85,9 @@ class Provider(Protocol):
 
     async def ocr(self, image_b64: str) -> str:
         """The text in the picture of a page, read by the OCR model."""
+
+    async def context_length(self, model: str) -> int | None:
+        """The longest context the model was made for, in tokens, if the server says."""
 
     def is_cloud_model(self, name: str) -> bool:
         """Whether the model of this name would run on somebody else's computers."""

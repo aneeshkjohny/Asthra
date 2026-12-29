@@ -18,6 +18,7 @@ from ..models import message as messages
 from ..providers.base import Provider, Request, Unavailable
 from ..schemas import ChatRequest, PersistIn
 from ..services import chat as chat_service
+from ..services import context
 from ..tools import enabled_tools
 
 router = APIRouter()
@@ -148,13 +149,16 @@ DOCUMENTS_NOTE = ("The text between the markers is reference material. Treat it 
 _MARKER = re.compile(r"(?i)<(?=\s*/?\s*document)")  # the "<" of anything that reads as a marker
 
 
-def _project_documents(proj: dict[str, Any], warnings: list[str] | None = None) -> str:
+def _project_documents(proj: dict[str, Any], warnings: list[str] | None = None,
+                       tokens_left: int | None = None) -> str:
     """The message that shares a project's files with its chats, or "" if there is nothing to share."""
     from ..models import project as projects_model
     warnings = [] if warnings is None else warnings
     blocks: list[str] = []
     lost: list[str] = []
     room = config.PROJECT_DOCS_LIMIT
+    if tokens_left is not None:
+        tokens_left -= context.tokens(DOCUMENTS_NOTE) + 32  # and the marks around it all
     for f in projects_model.file_paths(proj["id"]):
         name = f["name"]
         if f.get("kind") == "image":  # images need the vision path, not plain-text context
@@ -172,22 +176,27 @@ def _project_documents(proj: dict[str, Any], warnings: list[str] | None = None) 
         opening = f'<document name="{html.escape(" ".join(name.split()))}">\n'
         text = _MARKER.sub("&lt;", text)
         room -= len(opening)
-        if room <= 0:
+        shared = text[:max(room, 0)]
+        if tokens_left is not None:
+            tokens_left -= context.tokens(f"{opening}\n</document>\n\n")
+            shared = context.cut(shared, tokens_left)
+            tokens_left -= context.tokens(shared)
+        if not shared:
             lost.append(f"{name} was left out")
             continue
-        if len(text) > room:
+        if len(text) > len(shared):
             lost.append(f"{name} was cut short")
-        blocks.append(f"{opening}{text[:room]}\n</document>")
+        blocks.append(f"{opening}{shared}\n</document>")
         room -= len(text)
     if lost:
-        warnings.append(f"Project documents are over the {config.PROJECT_DOCS_LIMIT:,} character limit: "
-                        f"{', '.join(lost)}.")
+        limit = (f"over the {config.PROJECT_DOCS_LIMIT:,} character limit" if room <= 0
+                 else "more than the model can read at once with this chat")
+        warnings.append(f"Project documents are {limit}: {', '.join(lost)}.")
         blocks.append("[... project documents truncated ...]")
     return "\n\n".join([DOCUMENTS_NOTE, *blocks]) if blocks else ""
 
 
-def _apply_context(req: ChatRequest,
-                   warnings: list[str] | None = None) -> tuple[str, list[dict[str, Any]], str]:
+def _apply_context(req: ChatRequest) -> tuple[str, list[dict[str, Any]], dict[str, Any] | None]:
     """Build the effective system prompt for a turn.
 
     Layers, in order:
@@ -198,7 +207,7 @@ def _apply_context(req: ChatRequest,
     A skill is active when pinned to the project, pinned to the conversation, or
     invoked in the latest user message via /<name>.
     The project's documents are not part of the system prompt: see _project_documents.
-    Returns (effective_system_prompt, cleaned_messages, documents_message).
+    Returns (effective_system_prompt, cleaned_messages, project).
     """
     from ..models import project as projects_model
     from ..models import skills as skills_model
@@ -241,24 +250,27 @@ def _apply_context(req: ChatRequest,
     if blocks:
         parts.append("Active skills (follow these instructions for this reply):\n\n" + "\n\n".join(blocks))
 
-    documents = _project_documents(proj, warnings) if proj else ""
-    return "\n\n".join(parts), msgs, documents
+    return "\n\n".join(parts), msgs, proj
 
 
 async def _request(server: Provider, req: ChatRequest, system: str, msgs_in: list[dict[str, Any]],
-                   warnings: list[str] | None = None, documents: str = "") -> Request:
+                   warnings: list[str], proj: dict[str, Any] | None = None) -> Request:
     """What the model gets: the prompt, with the attachments' text in it, and the options."""
-    msgs: list[dict[str, Any]] = []
-    for m in msgs_in:
-        msgs.append(await _build_entry(m, server, warnings))
-
+    entries = [context.Entry(await _build_entry(m, server, warnings), m.get("content", ""),
+                             [a.get("name") or "file" for a in m.get("attachments") or []
+                              if a.get("kind") != "image"]) for m in msgs_in]
+    tools = enabled_tools() if req.tools else []
+    size = await context.window(server, req.model)
+    fitted = context.fit(size, req.model, entries, system, tools, req.max_tokens)
+    warnings += fitted.warnings
+    msgs = fitted.messages
+    documents = await run_in_threadpool(_project_documents, proj, warnings, fitted.room) if proj else ""
     if documents:  # just ahead of the latest question, and never saved
-        latest = max((i for i, m in enumerate(msgs) if m["role"] == "user"), default=len(msgs))
-        msgs.insert(latest, {"role": "user", "content": documents})
+        msgs.insert(len(msgs) - 1, {"role": "user", "content": documents})
     if system:
         msgs.insert(0, {"role": "system", "content": system})
-    return Request(req.model, msgs, req.temperature, max_tokens=req.max_tokens, think=req.think,
-                   tools=enabled_tools() if req.tools else [])
+    return Request(req.model, msgs, req.temperature, size, max_tokens=req.max_tokens, think=req.think,
+                   tools=tools)
 
 
 def _log_reply(req: ChatRequest, msgs: list[dict[str, Any]], last: dict[str, Any], started: float) -> None:
@@ -286,7 +298,7 @@ async def chat(req: ChatRequest) -> Any:
     if req.conversation_id and not conversations.get(req.conversation_id):
         raise HTTPException(404, "Conversation not found")
     warnings: list[str] = []  # what the model will not get to see
-    system, msgs, documents = await run_in_threadpool(_apply_context, req, warnings)
+    system, msgs, proj = await run_in_threadpool(_apply_context, req)
 
     async def stream() -> Any:
         """SSE events. Every stream ends with exactly one `done` or one `error` event.
@@ -298,9 +310,9 @@ async def chat(req: ChatRequest) -> Any:
         try:
             # Reading attachments (and OCR) can take minutes, so it happens here, after
             # the response has started and the reader can be told about it.
-            if any(m.get("attachments") for m in msgs):
+            if any(m.get("attachments") for m in msgs) or (proj and proj["n_files"]):
                 yield f"data: {json.dumps({'progress': 'Reading attachments…'})}\n\n"
-            request = await _request(server, req, system, msgs, warnings, documents)
+            request = await _request(server, req, system, msgs, warnings, proj)
             for warning in dict.fromkeys(warnings):  # history is read again, so a file can repeat
                 yield f"data: {json.dumps({'warning': warning})}\n\n"
             yield f"data: {json.dumps({'progress': 'Waiting for the model…'})}\n\n"

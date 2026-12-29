@@ -19,6 +19,7 @@ class FakeOllama:
         self.models = [{"name": "m1", "details": {}, "capabilities": ["completion", "tools"]}]
         self.chat_status = 200
         self.version = "0.40.0"  # None: Ollama does not say
+        self.context_length = 131072  # what every model was made for
         # Each item is one NDJSON line. A callable(body) -> list is also allowed.
         self.chat_lines = [{"message": {"content": "hello"}}, {"done": True, "done_reason": "stop"}]
         self.ocr_text = ""
@@ -53,6 +54,10 @@ def _handler(fake):
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if self.path == "/api/show":
+                self._send(200, json.dumps({"model_info": {
+                    "general.architecture": "fake", "fake.context_length": fake.context_length}}).encode())
+                return
             fake.requests.append(body)
             if not body.get("stream", True):  # the OCR call
                 self._send(200, json.dumps({"message": {"content": fake.ocr_text}}).encode())

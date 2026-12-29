@@ -43,6 +43,9 @@ MAX_UPLOAD = MAX_UPLOAD_MB * 1024 * 1024
 MAX_EXTRACT_CHARS = _number("ASTHRA_MAX_EXTRACT_CHARS", 20_000, 1, 10_000_000)  # read from each file
 PROJECT_DOCS_LIMIT = _number("ASTHRA_PROJECT_DOCS_LIMIT", 120_000, 0, 10_000_000)  # characters
 
+# How many tokens a model gets to read and write at once. 0: what models.json says for each model.
+CONTEXT_WINDOW = _number("ASTHRA_CONTEXT_WINDOW", 0, 0, 10_000_000)
+
 # Scanned PDF pages: the local model that reads them, and how many are read per file.
 OCR_MODEL = os.environ.get("ASTHRA_OCR_MODEL", manifest.OCR_MODEL)
 MAX_OCR_PAGES = _number("ASTHRA_MAX_OCR_PAGES", 6, 0, 1000)

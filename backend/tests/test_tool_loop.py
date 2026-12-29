@@ -20,7 +20,7 @@ def reply(client):
                     yield event
 
         async def collect():
-            request = Request("m1", [{"role": "user", "content": "hi"}], 0.7, tools=list(tools))
+            request = Request("m1", [{"role": "user", "content": "hi"}], 0.7, 4096, tools=list(tools))
             events = [event async for event in chat.generate(Server(), request)]
             assert request.messages == [{"role": "user", "content": "hi"}]  # the caller's list is not changed
             return events
