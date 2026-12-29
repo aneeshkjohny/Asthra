@@ -6,6 +6,7 @@ python-multipart==0.0.37
 pypdf==7.4.2
 python-docx==1.2.0
 openpyxl==3.1.5
+defusedxml==0.7.1  # openpyxl uses it, if present, to refuse XML entities
 # Renders scanned PDF pages to images for OCR (Apache-2.0 / BSD licensed)
 pypdfium2==5.16.1
 pillow==13.0.0
