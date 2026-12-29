@@ -1,0 +1,72 @@
+import type { Device, Download, ModelVersion } from '../../api'
+import { fmtBytes } from '../../util'
+
+/** "1.2 GB of 2.0 GB, about 5 minutes left" */
+export function progress(d: Pick<Download, 'done' | 'total' | 'left'>): string {
+  if (!d.total) return 'Starting…'
+  if (d.done >= d.total) return 'Checking the file. This can take a few minutes.'
+  return `${fmtBytes(d.done)} of ${fmtBytes(d.total)}${d.left == null ? '' : `, ${timeLeft(d.left)} left`}`
+}
+
+function timeLeft(seconds: number): string {
+  if (seconds < 60) return 'less than a minute'
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 100) return `about ${minutes} minute${minutes === 1 ? '' : 's'}`
+  return `about ${Math.round(minutes / 60)} hours`
+}
+
+/** A name for the model in a file: "My Model (v2).Q4_K_M.gguf" -> "my-model-v2.q4_k_m" */
+export function nameFor(file: string): string {
+  return file.toLowerCase().replace(/\.gguf$/, '').replace(/[^a-z0-9._]+/g, '-')
+    .replace(/-*([._])-*/g, '$1').replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '').slice(0, 80)
+}
+
+/** Whether two names mean the same model: Ollama adds ":latest" to one without a version. */
+export function sameModel(a: string, b: string): boolean {
+  const full = (name: string) => (/:[^/]*$/.test(name) ? name : `${name}:latest`).toLowerCase()
+  return full(a) === full(b)
+}
+
+const GB = 1024 ** 3
+
+/** How much memory a model takes while it runs: its file, and what it keeps in mind of a chat. */
+export const memoryFor = (size: number) => size * 1.1 + GB
+
+export type Fit = 'well' | 'slow' | 'no'
+
+/** How a model of this size runs on a computer, or null if that is not known. */
+export function fit(size: number, device: Device | null): Fit | null {
+  if (!size || !device?.memory) return null
+  const main = device.memory * 0.8 // the rest is for the system and other programs
+  const fast = device.shared ? device.memory * 0.7 : device.cards.reduce((sum, card) => sum + card.memory, 0)
+  if (memoryFor(size) <= fast) return 'well'
+  return memoryFor(size) <= (device.shared ? main : fast + main) ? 'slow' : 'no'
+}
+
+/** The size of the usual version (Q4_K_M) of a model, from the number of its parameters. */
+export const usualSize = (parameters: number) => parameters * 0.61
+
+/** Versions with one or two bits for each number: they fit almost anywhere, but answer badly. */
+const ROUGH = /^(UD-)?(I?Q[12]|TQ)/i
+
+/** The version to offer first: the usual one, unless only a smaller one runs well. */
+export function bestVersion(versions: ModelVersion[], device: Device | null): ModelVersion | undefined {
+  const usual = versions.find(v => v.balanced) ?? versions[0]
+  if (!usual || fit(usual.size, device) === 'well') return usual
+  const smaller = versions.filter(v => v.size < usual.size && !ROUGH.test(v.label)) // smallest first
+  const largest = (how: Fit) => smaller.filter(v => fit(v.size, device) === how).pop()
+  return largest('well') ?? (fit(usual.size, device) === 'no' ? largest('slow') : undefined) ?? usual
+}
+
+/** "30.5B" as Ollama writes it */
+export function parameterSize(parameters: number): string {
+  if (!parameters) return ''
+  return parameters >= 1e9 ? `${(parameters / 1e9).toFixed(1)}B` : `${Math.round(parameters / 1e6)}M`
+}
+
+/** "NVIDIA RTX A5000 (24 GB), 126 GB of memory" */
+export function describeDevice(device: Device): string {
+  const memory = `${fmtBytes(device.memory)} of memory`
+  if (device.shared) return `${memory}, shared with the graphics`
+  return [...device.cards.map(card => `${card.name} (${fmtBytes(card.memory)})`), memory].join(', ')
+}

@@ -14,6 +14,7 @@ import { extractArtifact, type Artifact } from './features/chat/artifact'
 import { useChatStream } from './features/chat/useChatStream'
 import { useConversations } from './features/chat/useConversations'
 import { useModels } from './features/settings/useModels'
+import { useDownloads } from './features/models/useDownloads'
 import { Icon, Logo, type IconName } from './Icon'
 import { useTheme } from './useTheme'
 import { useToast } from './useToast'
@@ -78,6 +79,7 @@ export default function App() {
     conversations, setConversations, refreshConversations, renameConversation, moveConversation,
     projects, setProjects, refreshProjects, searchQuery, searchResults, doSearch, endSearch,
   } = useConversations(setToast)
+  const arriving = useDownloads(name => { setToast(`${name} is ready.`); void loadModels() })
   const [activeId, setActiveId] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
   const [settings, setSettings] = useState<Settings>({})
@@ -383,7 +385,7 @@ export default function App() {
               </button>
             )}
             <div className="model-pick">
-              <ModelMenu models={models} model={model} reachable={!modelsError} onPick={pickModel} />
+              <ModelMenu models={models} model={model} reachable={!modelsError} onPick={pickModel} onAdd={() => openSettings('models')} />
               {elsewhere && <div className="model-host" title={`Models on ${elsewhere}`}>Models on {elsewhere}</div>}
               {!elsewhere && currentModel?.changed && (
                 <div className="model-host" title={`${model} was changed by its publisher since Asthra listed it, so it may behave differently.`}>
@@ -401,7 +403,7 @@ export default function App() {
         {modelsError && (
           <div className="runtime-banner" role="alert">
             <span>Can't reach Ollama{elsewhere && ` on ${elsewhere}`}, so messages can't be sent. Your chats are safe.</span>
-            {elsewhere && <button className="btn btn-ghost" onClick={() => openSettings('server')}>Model Server…</button>}
+            {elsewhere && <button className="btn btn-ghost" onClick={() => openSettings('models')}>Model Server…</button>}
             <button className="btn btn-ghost" onClick={() => loadModels()}>Retry</button>
           </div>
         )}
@@ -516,7 +518,11 @@ export default function App() {
           initialTab={settingsTab}
           skills={skills}
           onSkillsChanged={refreshSkills}
-          onServerChanged={() => loadModels(true)}
+          models={models}
+          modelsReachable={!modelsError}
+          elsewhere={elsewhere || ''}
+          arriving={arriving}
+          onModelsChanged={() => loadModels(true)}
           onError={m => setToast(m)}
         />
       )}

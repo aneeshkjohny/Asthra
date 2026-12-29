@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
-import type { Skill } from '../../api'
+import type { Model, Skill } from '../../api'
 import type { Look } from '../../useTheme'
 import { Icon } from '../../Icon'
 import { AppearanceSettings } from './AppearanceSettings'
 import { DataSettings } from './DataSettings'
-import { ModelServerSettings } from './ModelServerSettings'
+import { ModelsSettings } from '../models/ModelsSettings'
+import type { Downloads } from '../models/useDownloads'
 import { SkillsManager } from '../skills/SkillsManager'
 import { useDialog } from '../../useDialog'
 
-const TABS = { look: 'Appearance', skills: 'Skills', server: 'Model Server', data: 'Data' }
+const TABS = { look: 'Appearance', models: 'Models', skills: 'Skills', data: 'Data' }
 
 export type Tab = keyof typeof TABS
 
@@ -18,7 +19,11 @@ interface Props {
   initialTab: Tab
   skills: Skill[]
   onSkillsChanged: () => void
-  onServerChanged: () => void
+  models: Model[]
+  modelsReachable: boolean
+  elsewhere: string
+  arriving: Downloads
+  onModelsChanged: () => void
   onError: (msg: string) => void
 }
 
@@ -51,7 +56,10 @@ export function SettingsModal(p: Props) {
         <div className="modal-body">
           {tab === 'look' && <AppearanceSettings look={p.look} />}
           {tab === 'skills' && <SkillsManager skills={p.skills} onChanged={p.onSkillsChanged} onError={p.onError} />}
-          {tab === 'server' && <ModelServerSettings onChanged={p.onServerChanged} />}
+          {tab === 'models' && (
+            <ModelsSettings models={p.models} reachable={p.modelsReachable} elsewhere={p.elsewhere} arriving={p.arriving}
+              onChanged={p.onModelsChanged} onError={p.onError} />
+          )}
           {tab === 'data' && <DataSettings onError={p.onError} />}
         </div>
       </div>
