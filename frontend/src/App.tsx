@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { api, type Message, type Settings, type Stats, type Skill, type ToolCall, type SearchResult } from './api'
+import { api, type Message, type Settings, type Skill, type SearchResult } from './api'
 import { Sidebar } from './components/Sidebar'
 import { Message as MessageView } from './components/Message'
 import { Composer, type PendingFile } from './components/Composer'
@@ -7,11 +7,11 @@ import { SettingsModal, type Tab as SettingsTab } from './components/Settings'
 import { ProjectsManager } from './components/ProjectsManager'
 import { ArtifactPane } from './components/ArtifactPane'
 import { extractArtifact, type Artifact } from './artifact'
+import { useChatStream } from './useChatStream'
 import { useConversations } from './useConversations'
 import { useModels } from './useModels'
 import { useTheme } from './useTheme'
 import { useToast } from './useToast'
-import { attachmentsOf } from './util'
 
 const SUGGESTIONS = [
   { icon: '✎', text: 'Explain a concept in simple terms' },
@@ -77,32 +77,17 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('prefs')
   const [artifact, setArtifact] = useState<{ msgId: string; a: Artifact } | null>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(isNarrow)
-  const [progress, setProgress] = useState('') // what the server is doing before the reply starts
-  const [warnings, setWarnings] = useState<{ chat: string; items: string[] } | null>(null)
-  // "Edit" brings the last question back to the composer. It is replaced only when sent again.
-  const [editing, setEditing] = useState<Record<string, string>>({}) // chat id -> message id
-  const [editRequest, setEditRequest] = useState<{ chat: string; text: string; files: PendingFile[] } | null>(null)
-  const [replyIn, setReplyIn] = useState<string | null>(null) // the chat whose reply is being written
-  const [stats, setStats] = useState<Stats | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [loading, setLoading] = useState(true)
   const [showProjects, setShowProjects] = useState(false)
   const [projectsInitialId, setProjectsInitialId] = useState<string | null>(null)
   const [newChatProjectId, setNewChatProjectId] = useState<string | null>(null)
-  const replyRef = useRef<{ chat: string; connection: AbortController } | null>(null) // being written
   const wrapRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true) // false while the reader is scrolled up
   const loadedConv = useRef<string | null>(null)
 
-  const streaming = replyIn !== null && messages[0]?.conversation_id === replyIn // it is on screen
   const activeConv = activeId ? conversations.find(c => c.id === activeId) : null
   const activeProject = activeConv?.project_id ? projects.find(p => p.id === activeConv.project_id) : null
-
-  // Follow new text only while the reader is already at the bottom.
-  useEffect(() => {
-    const el = wrapRef.current
-    if (el && stickToBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'instant' })
-  }, [messages, streaming, progress])
 
   // Initial load. Saved chats must appear even when the model runtime is down,
   // so models are loaded separately and last.
@@ -130,6 +115,21 @@ export default function App() {
       await loadModels()
     })()
   }, [])
+
+  const {
+    streaming, progress, stats, setStats, warnings, dismissWarnings,
+    editing, editRequest, editMessage, stopEditing, send, regenerate, stopStreaming,
+  } = useChatStream({
+    messages, setMessages, loadedConv, model, settings, caps, canThink, openChat, refreshConversations, setToast,
+    onSend: () => { stickToBottom.current = true }, // sending a message jumps to the bottom
+    onReplace: () => setArtifact(null),
+  })
+
+  // Follow new text only while the reader is already at the bottom.
+  useEffect(() => {
+    const el = wrapRef.current
+    if (el && stickToBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'instant' })
+  }, [messages, streaming, progress])
 
   async function selectConversation(id: string) {
     if (isNarrow()) setSidebarCollapsed(true)
@@ -264,35 +264,16 @@ export default function App() {
     }
   }
 
-  /** The server ends the reply, and with it the stream. If it cannot be reached, hang up. */
-  function stopStreaming() {
-    const reply = replyRef.current
-    if (reply) api.stopReply(reply.chat).catch(() => reply.connection.abort())
-  }
-
   function pickResult(r: SearchResult) {
     endSearch()
     selectConversation(r.conversation_id)
   }
 
-  function stopEditing(chat: string) {
-    setEditing(({ [chat]: _, ...others }) => others)
-  }
-
-  function editMessage(msg: Message) {
-    const chat = msg.conversation_id
-    setEditRequest({ chat, text: msg.content, files: attachmentsOf(msg).map(f => ({ ...f, uploading: false })) })
-    setEditing(e => ({ ...e, [chat]: msg.id }))
-  }
-
-  // With `regenerate`, the last message is answered again and the new reply replaces the old one.
-  async function handleSend(text: string, files: PendingFile[], regenerate = false) {
-    const textToSend = text.trim()
-    if (!regenerate && !textToSend && files.length === 0) return
-
+  /** The chat to send to, created if there is none yet. Null if nothing can be sent. */
+  async function openChat(): Promise<string | null> {
     if (!model || modelsError) {
       setToast('Error: no model is available. Check that Ollama is running.')
-      return false
+      return null
     }
 
     let conv = activeId ? conversations.find(c => c.id === activeId) : null
@@ -303,141 +284,19 @@ export default function App() {
         conv = await api.createConversation('New chat', model, settings, pinned, newChatProjectId)
       } catch (e: any) {
         setToast(`Error: ${e.message}`)
-        return false // nothing was sent: the composer puts the text back
+        return null
       }
       setNewChatProjectId(null)
       setActiveId(conv.id)
       loadedConv.current = conv.id
       await refreshConversations()
     }
-
-    const chat = conv.id
-    const onScreen = () => loadedConv.current === chat // another one may be opened meanwhile
-
-    // Replacing the last question: the server removes it and its reply when it takes the new one.
-    const replacing = regenerate ? undefined : editing[chat]
-    const before = messages
-    let kept = messages
-    if (replacing) {
-      stopEditing(chat)
-      setArtifact(null)
-      const at = messages.findIndex(m => m.id === replacing)
-      if (at >= 0) kept = messages.slice(0, at)
-    }
-
-    // On screen at once, before the server has saved it.
-    const userMsg: Message = {
-      id: 'tmp-' + Date.now(),
-      conversation_id: chat,
-      role: 'user',
-      content: textToSend,
-      attachments: files,
-      images: files.filter(f => f.kind === 'image').map(f => f.name),
-      created_at: new Date().toISOString(),
-    }
-    stickToBottom.current = true // sending a message jumps to the bottom
-    setMessages(regenerate
-      ? messages.filter((m, i) => !(i === messages.length - 1 && m.role === 'assistant'))
-      : [...kept, userMsg])
-    setStats(null)
-    setProgress('')
-    setWarnings(null)
-    setReplyIn(chat)
-
-    let acc = ''
-    let accThink = ''
-    const accTools: ToolCall[] = []
-    let failed = ''
-
-    const showReply = () => {
-      const reply = { content: acc, thinking: accThink || undefined, tools: accTools.length ? [...accTools] : undefined }
-      setMessages(prev => {
-        const last = prev[prev.length - 1]
-        if (last && last.id === 'streaming') {
-          return [...prev.slice(0, -1), { ...last, ...reply }]
-        }
-        return [...prev, {
-          id: 'streaming', conversation_id: chat, role: 'assistant',
-          images: [], created_at: new Date().toISOString(), ...reply,
-        }]
-      })
-    }
-
-    const connection = new AbortController()
-    replyRef.current = { chat, connection }
-    const finish = () => { // by now, another chat may be getting a reply
-      setReplyIn(current => (current === chat ? null : current))
-      if (replyRef.current?.connection === connection) replyRef.current = null
-      if (onScreen()) setProgress('')
-    }
-
-    try {
-      await api.turn(
-        chat,
-        {
-          ...(regenerate ? { regenerate } : {
-            content: textToSend,
-            attachments: files.map(({ id, name, kind, mime, size, url }) => ({ id, name, kind, mime, size, url })),
-            replaces: replacing,
-          }),
-          model,
-          think: canThink && (settings.think ?? false),
-          tools: caps.includes('tools'),
-        },
-        event => {
-          if (event.type === 'warning') {
-            setWarnings(w => ({ chat, items: [...(w?.chat === chat ? w.items : []), event.text] }))
-          } else if (event.type === 'error') {
-            failed = event.code
-            setToast(`Error: ${event.text}`)
-          } else if (event.type === 'tool') {
-            accTools.push({ name: event.name, args: event.args, result: event.result })
-          } else if (event.type === 'thinking') {
-            accThink += event.text
-          } else if (event.type === 'delta') {
-            acc += event.text
-          }
-          if (!onScreen()) return
-          if (event.type === 'status') setProgress(event.text)
-          if (event.type === 'done') setStats(event.stats ?? null)
-          if (event.type === 'tool' || event.type === 'thinking' || event.type === 'delta') showReply()
-        },
-        connection.signal,
-      )
-    } catch (e: any) {
-      // The server did not take the message, so nothing has changed: the composer puts the text back.
-      setToast(`Error: ${e.message}`)
-      if (onScreen()) setMessages(before)
-      if (replacing) setEditing(others => ({ ...others, [chat]: replacing }))
-      finish()
-      return false
-    }
-
-    // Show what was saved. If that is not possible, what is on the screen stays there, but a
-    // new reply that failed gives way to the old one.
-    let saved: Message[] | null = null
-    if (failed !== 'not_saved') {
-      try {
-        saved = (await api.conversation(chat)).messages ?? []
-        await refreshConversations()
-      } catch { /* the message about the reply says enough */ }
-    }
-    if (onScreen()) {
-      setMessages(prev => saved
-        ?? (failed && regenerate ? before : prev.map(m => (m.id === 'streaming' ? { ...m, id: 'assistant-' + Date.now() } : m))))
-    }
-    finish()
+    return conv.id
   }
 
   async function handleUpload(file: File): Promise<PendingFile> {
     const up = await api.upload(file)
     return { ...up, uploading: false }
-  }
-
-  async function regenerate() {
-    if (!activeId || messages.length === 0) return
-    if (!messages.some(m => m.role === 'user')) return
-    await handleSend('', [], true)
   }
 
   if (loading) {
@@ -453,7 +312,7 @@ export default function App() {
   const warningsAt = messages[messages.length - 1]?.role === 'assistant' ? messages.length - 1 : messages.length
   const lastQuestionAt = messages.map(m => m.role).lastIndexOf('user')
   const warningsBox = warnings && warnings.chat === activeId
-    ? <ReplyWarnings items={warnings.items} onDismiss={() => setWarnings(null)} />
+    ? <ReplyWarnings items={warnings.items} onDismiss={dismissWarnings} />
     : null
 
   return (
@@ -566,7 +425,7 @@ export default function App() {
               </p>
               <div className="suggestions">
                 {SUGGESTIONS.map((s, i) => (
-                  <button key={i} className="suggestion" onClick={() => handleSend(s.text, [])}>
+                  <button key={i} className="suggestion" onClick={() => send(s.text, [])}>
                     <span className="s-icon">{s.icon}</span>
                     {s.text}
                   </button>
@@ -614,7 +473,7 @@ export default function App() {
               think={settings.think ?? false}
               canThink={canThink}
               onThink={v => setSettings(s => ({ ...s, think: v }))}
-              onSend={handleSend}
+              onSend={send}
               onStop={stopStreaming}
               editRequest={editRequest}
               editing={!!activeId && !!editing[activeId]}
