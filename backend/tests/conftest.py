@@ -10,6 +10,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from evals.documents import pdf as make_pdf  # noqa: E402, F401 - for the tests
+
 
 class FakeOllama:
     """Set the attributes in a test; read `requests` to see what the app sent."""
@@ -198,24 +200,3 @@ def send(client, chat=None, content="hi", **options):
     reply = post_turn(client, chat, content, **options)
     assert reply.status_code == 200, reply.text
     return sse_events(reply.text)
-
-
-def make_pdf(*pages):
-    """A PDF with this text on each page. A page without text is like a scan."""
-    kids = " ".join(f"{4 + 2 * i} 0 R" for i in range(len(pages)))
-    objects = ["<< /Type /Catalog /Pages 2 0 R >>",
-               f"<< /Type /Pages /Count {len(pages)} /Kids [{kids}] >>",
-               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
-    for i, text in enumerate(pages):
-        content = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET"
-        objects += [f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {5 + 2 * i} 0 R "
-                    "/Resources << /Font << /F1 3 0 R >> >> >>",
-                    f"<< /Length {len(content)} >>\nstream\n{content}\nendstream"]
-    out, starts = "%PDF-1.4\n", []
-    for number, body in enumerate(objects, start=1):
-        starts.append(len(out))
-        out += f"{number} 0 obj\n{body}\nendobj\n"
-    table = "".join(f"{start:010} 00000 n \n" for start in starts)
-    out += (f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}"
-            f"trailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{len(out)}\n%%EOF\n")
-    return out.encode()
