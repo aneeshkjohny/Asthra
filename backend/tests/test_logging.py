@@ -57,7 +57,7 @@ def test_a_failing_route_is_logged_by_place_not_by_message(client, monkeypatch, 
 
 
 def test_a_failing_reply_is_logged_by_place_not_by_message(client, monkeypatch, caplog):
-    from app.controllers import chat
+    from app.services import prompt
 
     async def boom(*_):
         try:
@@ -65,7 +65,7 @@ def test_a_failing_reply_is_logged_by_place_not_by_message(client, monkeypatch, 
         except KeyError as e:
             raise ValueError(f"{CANARY} in the error") from e
 
-    monkeypatch.setattr(chat, "_entries", boom)
+    monkeypatch.setattr(prompt, "entries", boom)
     caplog.set_level(logging.DEBUG)
     response = post_turn(client)
 
