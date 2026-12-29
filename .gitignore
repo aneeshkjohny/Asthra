@@ -1,5 +1,6 @@
 node_modules/
 frontend/dist/
+/release/
 backend/asthra.db*
 backend/uploads/
 backend/asthra.lock
