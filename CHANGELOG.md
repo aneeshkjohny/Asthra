@@ -19,6 +19,7 @@ What changed for the people who use Asthra, the newest version first. Versions f
 
 ### Changed
 
+- **Settings → Models** also shows how `gemma4:12b` and `qwen3.8` did in the evaluation of Asthra: 42 and 43 of 45.
 - Messages use the whole width of the window, and **Settings** two thirds of it.
 - **Attention:** needs Python 3.11 or newer. `start.sh` installs into `.venv` in the project folder, and asks before it installs software or downloads a model.
 - **Attention:** the server only answers this computer. The option to open it to a network is gone.

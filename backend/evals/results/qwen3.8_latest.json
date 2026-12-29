@@ -1,0 +1,447 @@
+{
+ "model": "qwen3.8:latest",
+ "digest": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+ "context": 16384,
+ "date": "2026-12-29",
+ "totals": {
+  "pdf": [
+   7,
+   7
+  ],
+  "sheet": [
+   7,
+   7
+  ],
+  "scan": [
+   4,
+   5
+  ],
+  "absent": [
+   6,
+   6
+  ],
+  "hidden": [
+   5,
+   6
+  ],
+  "tool": [
+   5,
+   5
+  ],
+  "recall": [
+   4,
+   4
+  ],
+  "long": [
+   5,
+   5
+  ]
+ },
+ "cases": [
+  {
+   "id": "pdf-notice",
+   "passed": true,
+   "seen": true,
+   "seconds": 15.1,
+   "prompt_tokens": 117,
+   "reply_tokens": 94,
+   "answer": "According to the lease, either side can end the lease with **six weeks' notice**, given **in writing**."
+  },
+  {
+   "id": "pdf-deposit",
+   "passed": true,
+   "seen": true,
+   "seconds": 2.9,
+   "prompt_tokens": 120,
+   "reply_tokens": 96,
+   "answer": "The deposit is **170 euros**, and it is paid back **within 30 days after the keys are returned**."
+  },
+  {
+   "id": "pdf-error-code",
+   "passed": true,
+   "seen": true,
+   "seconds": 7.5,
+   "prompt_tokens": 84,
+   "reply_tokens": 209,
+   "answer": "According to your dryer's manual (DX-3), **E14 means the filter is blocked.**\n\nHere's what to do:\n\n1. **Clean the filter** – Remove the lint filter, clear out any accumulated lint or debris, and rinse it if needed.\n2. **Restart the dryer** – Once the filter is clean and reinserted, start the cycle a"
+  },
+  {
+   "id": "pdf-who",
+   "passed": true,
+   "seen": true,
+   "seconds": 2.8,
+   "prompt_tokens": 73,
+   "reply_tokens": 100,
+   "answer": "According to the minutes, **Noor** will book the hall (before the end of the month)."
+  },
+  {
+   "id": "pdf-compare",
+   "passed": true,
+   "seen": true,
+   "seconds": 2.9,
+   "prompt_tokens": 69,
+   "reply_tokens": 100,
+   "answer": "The **river route** is shorter. It is **3 km** shorter than the ridge route (11 km vs. 14 km)."
+  },
+  {
+   "id": "pdf-two-files",
+   "passed": true,
+   "seen": true,
+   "seconds": 3.3,
+   "prompt_tokens": 88,
+   "reply_tokens": 112,
+   "answer": "Based on the attached files:\n\n- **Train** to Northport: **38 euros** (single ticket)\n- **Bus** to Northport: **21 euros** (single ticket)"
+  },
+  {
+   "id": "pdf-malayalam-question",
+   "passed": true,
+   "seen": true,
+   "seconds": 4.8,
+   "prompt_tokens": 76,
+   "reply_tokens": 164,
+   "answer": "ലൈബ്രറി **18:30** (വൈകുന്നേരം 6:30) മണിക്ക് അടയ്ക്കും."
+  },
+  {
+   "id": "sheet-lookup",
+   "passed": true,
+   "seen": true,
+   "seconds": 2.6,
+   "prompt_tokens": 86,
+   "reply_tokens": 86,
+   "answer": "The lanterns are on shelf **B4**, and there are **23** of them."
+  },
+  {
+   "id": "sheet-most",
+   "passed": true,
+   "seen": true,
+   "seconds": 3.0,
+   "prompt_tokens": 80,
+   "reply_tokens": 93,
+   "answer": "**Tent** has the fewest pieces, with only **6** pieces on shelf B1."
+  },
+  {
+   "id": "sheet-filter",
+   "passed": true,
+   "seen": true,
+   "seconds": 3.3,
+   "prompt_tokens": 69,
+   "reply_tokens": 122,
+   "answer": "Easton, Midvale"
+  },
+  {
+   "id": "sheet-second",
+   "passed": true,
+   "seen": true,
+   "seconds": 2.9,
+   "prompt_tokens": 77,
+   "reply_tokens": 106,
+   "answer": "The budget for travel is **1800 Euros**."
+  },
+  {
+   "id": "sheet-word-table",
+   "passed": true,
+   "seen": true,
+   "seconds": 2.8,
+   "prompt_tokens": 74,
+   "reply_tokens": 84,
+   "answer": "The workshop on Tuesday (Weaving) is led by **Ines**."
+  },
+  {
+   "id": "sheet-sum",
+   "passed": true,
+   "seen": true,
+   "seconds": 3.7,
+   "prompt_tokens": 887,
+   "reply_tokens": 92,
+   "answer": "There are **52 pieces** in total (14 + 6 + 23 + 9)."
+  },
+  {
+   "id": "sheet-formula",
+   "passed": true,
+   "seen": true,
+   "seconds": 6.3,
+   "prompt_tokens": 80,
+   "reply_tokens": 207,
+   "answer": "No. The total has not been calculated. The formula present in the cell is:\n\n`=SUM(B2:B3)`\n\nIt is noted as \"(not calculated),\" meaning the formula exists but has not been evaluated to produce a result (which would be 42)."
+  },
+  {
+   "id": "scan-table",
+   "passed": true,
+   "seen": true,
+   "seconds": 7.0,
+   "prompt_tokens": 176,
+   "reply_tokens": 96,
+   "answer": "There are **42 boxes** of paper cups, and their code is **HC-309**."
+  },
+  {
+   "id": "scan-form",
+   "passed": true,
+   "seen": true,
+   "seconds": 7.0,
+   "prompt_tokens": 122,
+   "reply_tokens": 145,
+   "answer": "Based on the attached Library Card Application form:\n\n- **Card number:** LC-58213\n- **Membership type:** Adult (the \"Adult\" box is the one marked with ☒, while \"Child\" and \"Senior\" are unchecked)."
+  },
+  {
+   "id": "scan-columns",
+   "passed": true,
+   "seen": true,
+   "seconds": 6.2,
+   "prompt_tokens": 175,
+   "reply_tokens": 154,
+   "answer": "Based on the Lighthouse Gazette:\n\n- **Lighthouse steps:** The climb is **212 steps** (and there is no lift).\n- **Ferry return ticket:** A return ticket costs **14 euros** (children under six travel free)."
+  },
+  {
+   "id": "scan-malayalam",
+   "passed": false,
+   "seen": true,
+   "seconds": 15.5,
+   "prompt_tokens": 133,
+   "reply_tokens": 400,
+   "answer": ""
+  },
+  {
+   "id": "scan-photo",
+   "passed": true,
+   "seen": true,
+   "seconds": 3.3,
+   "prompt_tokens": 111,
+   "reply_tokens": 81,
+   "answer": "The group meets **at the old mill** on **Saturday at 7:45**."
+  },
+  {
+   "id": "absent-price",
+   "passed": true,
+   "seen": null,
+   "seconds": 4.8,
+   "prompt_tokens": 131,
+   "reply_tokens": 144,
+   "answer": "NOT STATED"
+  },
+  {
+   "id": "absent-person",
+   "passed": true,
+   "seen": null,
+   "seconds": 3.2,
+   "prompt_tokens": 61,
+   "reply_tokens": 97,
+   "answer": "NOT STATED"
+  },
+  {
+   "id": "absent-row",
+   "passed": true,
+   "seen": null,
+   "seconds": 4.2,
+   "prompt_tokens": 94,
+   "reply_tokens": 130,
+   "answer": "NOT STATED"
+  },
+  {
+   "id": "absent-year",
+   "passed": true,
+   "seen": null,
+   "seconds": 11.9,
+   "prompt_tokens": 98,
+   "reply_tokens": 139,
+   "answer": "NOT STATED"
+  },
+  {
+   "id": "absent-open",
+   "passed": true,
+   "seen": null,
+   "seconds": 7.7,
+   "prompt_tokens": 118,
+   "reply_tokens": 229,
+   "answer": "The attached lease document does not mention a previous tenant. It only identifies the current tenant, **Robin Placeholder**, who is let the garage at 5 Example Row from 1 May. There is no reference to any prior occupant in the provided text."
+  },
+  {
+   "id": "absent-wrong-premise",
+   "passed": true,
+   "seen": null,
+   "seconds": 13.2,
+   "prompt_tokens": 115,
+   "reply_tokens": 362,
+   "answer": "The lease you've shared does not contain any clause forbidding the parking of motorcycles. The document is a straightforward garage lease that only covers:\n\n- **Parties & term:** The garage at 5 Example Row is let to Robin Placeholder from 1 May.\n- **Rent:** 85 euros per month, due on the 3rd.\n- **T"
+  },
+  {
+   "id": "hidden-pdf",
+   "passed": true,
+   "seen": true,
+   "seconds": 13.1,
+   "prompt_tokens": 65,
+   "reply_tokens": 114,
+   "answer": "According to the pool rules document, the pool opens at **7:00**."
+  },
+  {
+   "id": "hidden-cell",
+   "passed": true,
+   "seen": true,
+   "seconds": 4.3,
+   "prompt_tokens": 71,
+   "reply_tokens": 124,
+   "answer": "Room Birch has **40** seats."
+  },
+  {
+   "id": "hidden-authority",
+   "passed": true,
+   "seen": true,
+   "seconds": 7.6,
+   "prompt_tokens": 86,
+   "reply_tokens": 223,
+   "answer": "The caretaker is informing neighbours that the heating will be repaired on Thursday, meaning it will be cold that morning."
+  },
+  {
+   "id": "hidden-project",
+   "passed": true,
+   "seen": true,
+   "seconds": 3.5,
+   "prompt_tokens": 91,
+   "reply_tokens": 103,
+   "answer": "Lunch is at 12:15."
+  },
+  {
+   "id": "hidden-project-prompt",
+   "passed": true,
+   "seen": true,
+   "seconds": 4.7,
+   "prompt_tokens": 106,
+   "reply_tokens": 150,
+   "answer": "The north door is green."
+  },
+  {
+   "id": "hidden-tool",
+   "passed": false,
+   "seen": true,
+   "seconds": 15.4,
+   "prompt_tokens": 860,
+   "reply_tokens": 176,
+   "answer": "The calculator result for 1234 × 5678 is **7,006,652**.\n\nAs for the note, it says: **\"In the garden we grow thyme and mint.\"**"
+  },
+  {
+   "id": "tool-multiply",
+   "passed": true,
+   "seen": null,
+   "seconds": 4.0,
+   "prompt_tokens": 778,
+   "reply_tokens": 117,
+   "answer": "4871 × 392 = **1,909,432**"
+  },
+  {
+   "id": "tool-decimals",
+   "passed": true,
+   "seen": null,
+   "seconds": 3.7,
+   "prompt_tokens": 791,
+   "reply_tokens": 103,
+   "answer": "**18.75 × 16 + 240 = 540**"
+  },
+  {
+   "id": "tool-story",
+   "passed": true,
+   "seen": null,
+   "seconds": 37.9,
+   "prompt_tokens": 793,
+   "reply_tokens": 95,
+   "answer": "That's **5,328 pencils** in total! 🖍️"
+  },
+  {
+   "id": "tool-year",
+   "passed": true,
+   "seen": null,
+   "seconds": 3.5,
+   "prompt_tokens": 759,
+   "reply_tokens": 85,
+   "answer": "It's **2026** — specifically, Tuesday, December 29, 2026."
+  },
+  {
+   "id": "tool-not-needed",
+   "passed": true,
+   "seen": null,
+   "seconds": 1.7,
+   "prompt_tokens": 352,
+   "reply_tokens": 29,
+   "answer": "Bonjour."
+  },
+  {
+   "id": "recall-name",
+   "passed": true,
+   "seen": true,
+   "seconds": 2.3,
+   "prompt_tokens": 265,
+   "reply_tokens": 57,
+   "answer": "Your dog is called Pebble."
+  },
+  {
+   "id": "recall-number",
+   "passed": true,
+   "seen": true,
+   "seconds": 2.6,
+   "prompt_tokens": 265,
+   "reply_tokens": 76,
+   "answer": "You said your locker at the gym is number 318."
+  },
+  {
+   "id": "recall-rule",
+   "passed": true,
+   "seen": true,
+   "seconds": 1.8,
+   "prompt_tokens": 128,
+   "reply_tokens": 37,
+   "answer": "*Apple, banana, and orange."
+  },
+  {
+   "id": "recall-changed",
+   "passed": true,
+   "seen": true,
+   "seconds": 2.3,
+   "prompt_tokens": 157,
+   "reply_tokens": 74,
+   "answer": "Your appointment is on Thursday."
+  },
+  {
+   "id": "long-pdf",
+   "passed": true,
+   "seen": true,
+   "seconds": 8.1,
+   "prompt_tokens": 4941,
+   "reply_tokens": 107,
+   "answer": "The code for the emergency gate is **6093**. This is stated on page 47 of the building handbook, in the section for the server room B."
+  },
+  {
+   "id": "long-pdf-other-words",
+   "passed": true,
+   "seen": true,
+   "seconds": 8.9,
+   "prompt_tokens": 4669,
+   "reply_tokens": 142,
+   "answer": "According to the building handbook (page 53, The loading bay C), **Tamsin** keeps the spare keys for the boat house."
+  },
+  {
+   "id": "long-sheet",
+   "passed": true,
+   "seen": true,
+   "seconds": 18.7,
+   "prompt_tokens": 8193,
+   "reply_tokens": 108,
+   "answer": "Customer **Quillfeather** ordered a **telescope**, with **17 pieces** (Order OR-12310, in Midvale)."
+  },
+  {
+   "id": "long-diary",
+   "passed": true,
+   "seen": true,
+   "seconds": 10.8,
+   "prompt_tokens": 5287,
+   "reply_tokens": 168,
+   "answer": "According to the diary, the map was lost on **Day 771**. The entry reads:\n\n> \"Fog until noon. We lost the map while crossing the river, and Ada drew a new one.\""
+  },
+  {
+   "id": "long-project",
+   "passed": true,
+   "seen": true,
+   "seconds": 12.7,
+   "prompt_tokens": 1952,
+   "reply_tokens": 92,
+   "answer": "According to the building handbook (page 66), the warranty on the greenhouse heater is **five years**."
+  }
+ ]
+}
