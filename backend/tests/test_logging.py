@@ -65,7 +65,7 @@ def test_a_failing_reply_is_logged_by_place_not_by_message(client, monkeypatch, 
         except KeyError as e:
             raise ValueError(f"{CANARY} in the error") from e
 
-    monkeypatch.setattr(chat, "_request", boom)
+    monkeypatch.setattr(chat, "_entries", boom)
     caplog.set_level(logging.DEBUG)
     response = post_turn(client)
 

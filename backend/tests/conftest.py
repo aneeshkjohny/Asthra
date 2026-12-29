@@ -20,6 +20,7 @@ class FakeOllama:
         self.chat_status = 200
         self.version = "0.40.0"  # None: Ollama does not say
         self.context_length = 131072  # what every model was made for
+        self.count = None  # count(text) gives its tokens. Then a prompt that is too long is refused
         # Each item is one NDJSON line, or a function to call before the next one, such as an
         # Event's wait. A callable(body) -> list is also allowed.
         self.chat_lines = [{"message": {"content": "hello"}}, {"done": True, "done_reason": "stop"}]
@@ -67,6 +68,13 @@ def _handler(fake):
             if not body.get("stream", True):  # the OCR call
                 self._send(fake.ocr_status, json.dumps({"message": {"content": fake.ocr_text}}).encode())
                 return
+            if fake.count and body.get("truncate") is False:
+                tokens = sum(fake.count(m["content"]) for m in body["messages"])
+                if tokens > body["options"]["num_ctx"]:  # word for word what Ollama 0.40 says
+                    self._send(400, json.dumps({"error": (
+                        f"request ({tokens} tokens) exceeds the available context size "
+                        f"({body['options']['num_ctx']} tokens), try increasing it")}).encode())
+                    return
             lines = fake.chat_lines(body) if callable(fake.chat_lines) else fake.chat_lines
             self.send_response(fake.chat_status)
             self.send_header("Content-Type", "application/x-ndjson")

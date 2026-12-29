@@ -6,6 +6,7 @@ import os
 import re
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
+from dataclasses import replace
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -16,7 +17,7 @@ from .. import config, model_server, providers
 from ..models import conversation as conversations
 from ..models import project as projects_model
 from ..models import skills as skills_model
-from ..providers.base import Provider, Request, Unavailable
+from ..providers.base import Provider, Request, TooLong, Unavailable
 from ..schemas import TurnIn
 from ..services import chat as chat_service
 from ..services import context, extraction, turns
@@ -24,6 +25,7 @@ from ..tools import enabled_tools
 
 router = APIRouter()
 PROTOCOL = 1  # see docs/reply-stream.md for when this changes
+MAX_ATTEMPTS = 4  # to fit a prompt into the model's window
 
 
 @router.get("/api/models")
@@ -152,31 +154,33 @@ def _instructions(conv: dict[str, Any], invoked: list[str]) -> tuple[str, dict[s
     return "\n\n".join(parts), proj
 
 
-async def _request(server: Provider, conv: dict[str, Any], body: TurnIn, history: list[dict[str, Any]],
-                   system: str, proj: dict[str, Any] | None, warnings: list[str]) -> Request:
-    """What the model gets: the prompt, with the attachments' text in it, and the options."""
-    model, settings = conv["model"], conv["settings"]
-    details = await server.details(model)
+async def _entries(server: Provider, history: list[dict[str, Any]], sees: bool,
+                   warnings: list[str]) -> list[context.Entry]:
+    """The messages of the chat, with the text of their files."""
     entries = []
     for m in history:
         # The latest pictures always go: a model that cannot see them says so.
-        with_pictures = m is history[-1] or "vision" in details.capabilities
-        entries.append(context.Entry(
-            await _build_entry(m, server, warnings, with_pictures), m["content"],
-            [a.get("name") or "file" for a in m.get("attachments") or [] if a.get("kind") != "image"]))
+        message = await _build_entry(m, server, warnings, with_pictures=sees or m is history[-1])
+        files = [a.get("name") or "file" for a in m.get("attachments") or [] if a.get("kind") != "image"]
+        entries.append(context.Entry(message, m["content"], files))
+    return entries
+
+
+def _request(conv: dict[str, Any], body: TurnIn, size: int, room: int, entries: list[context.Entry],
+             files: list[tuple[str, str]], system: str) -> tuple[Request, list[str]]:
+    """What the model gets, in a window of `size` tokens with this much room for the prompt, and warnings."""
+    model, settings = conv["model"], conv["settings"]
     tools = enabled_tools() if body.tools else []
-    size = context.window(model, details.context_length)
-    fitted = context.fit(size, model, entries, system, tools, settings.get("max_tokens"))
-    warnings += fitted.warnings
-    msgs = fitted.messages
-    files = await _project_files(server, proj, warnings) if proj else []
+    fitted = context.fit(room, model, entries, system, tools)
+    msgs, warnings = fitted.messages, fitted.warnings
     documents = _project_documents(files, warnings, fitted.room)
     if documents:  # just ahead of the latest question, and never saved
         msgs.insert(len(msgs) - 1, {"role": "user", "content": documents})
     if system:
         msgs.insert(0, {"role": "system", "content": system})
+    think = settings.get("think", False) if body.think is None else body.think
     return Request(model, msgs, settings.get("temperature", 0.7), size, max_tokens=settings.get("max_tokens"),
-                   think=settings.get("think", False) if body.think is None else body.think, tools=tools)
+                   think=think, tools=tools, truncate=not fitted.fits), warnings
 
 
 async def _reply(server: Provider, conv: dict[str, Any], body: TurnIn, invoked: list[str],
@@ -186,13 +190,31 @@ async def _reply(server: Provider, conv: dict[str, Any], body: TurnIn, invoked: 
     # Reading attachments (and OCR) can take minutes, so the reader is told about it.
     if any(m.get("attachments") for m in history) or (proj and proj["n_files"]):
         yield {"type": "status", "text": "Reading attachments…"}
-    warnings: list[str] = []  # what the model will not get to see
-    request = await _request(server, conv, body, history, system, proj, warnings)
-    for warning in dict.fromkeys(warnings):  # history is read again, so a file can repeat
+    unread: list[str] = []
+    details = await server.details(conv["model"])
+    entries = await _entries(server, history, "vision" in details.capabilities, unread)
+    files = await _project_files(server, proj, unread) if proj else []
+    for warning in dict.fromkeys(unread):  # history is read again, so a file can repeat
         yield {"type": "warning", "text": warning}
     yield {"type": "status", "text": "Waiting for the model…"}
-    async for event in chat_service.generate(server, request):
-        yield event
+
+    size = context.window(conv["model"], details.context_length)
+    room = context.room(size, conv["settings"].get("max_tokens"))
+    scale = 1.0  # real tokens for each estimated one
+    for attempt in range(MAX_ATTEMPTS):
+        request, warnings = _request(conv, body, size, int(room / scale), entries, files, system)
+        if attempt == MAX_ATTEMPTS - 1 and not request.truncate:
+            request = replace(request, truncate=True)
+            warnings.append(f"This chat is longer than {conv['model']} can read at once. "
+                            "Some of it may be missing.")
+        try:
+            async for event in chat_service.generate(server, request):
+                while warnings:
+                    yield {"type": "warning", "text": warnings.pop(0)}
+                yield event
+            return
+        except TooLong as e:
+            scale = max(scale * 1.1, 1.02 * e.tokens / context.prompt_tokens(request.messages, request.tools))
 
 
 async def _as_sse(events: AsyncGenerator[turns.Event | None]) -> AsyncIterator[str]:

@@ -2,9 +2,12 @@
 
 Ollama would leave out the oldest messages without saying so. Here the instructions and the latest
 message come first, then the chat from its end backwards, then the project's documents.
+The first attempt uses an estimate. If that was too low, Ollama says so and gives the real count.
 """
 import json
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass
+from itertools import islice
 from typing import Any
 
 from .. import config, manifest
@@ -21,14 +24,33 @@ def window(model: str, longest: int | None) -> int:
     return min(wanted, longest) if longest else wanted
 
 
+def room(size: int, reply: int | None) -> int:
+    """What a window of this size leaves for the prompt, when the reply may have this many tokens."""
+    return size - min(reply or size // 8, size // 2)
+
+
+# Each of these is about one token: a short word, three digits, a few letters of the scripts up to
+# Arabic, one character of the others, or a mark, also when it is repeated.
+_PIECE = re.compile(r"[a-zA-Z]{1,8}|\d{1,3}|[\u0080-\u08ff]{1,4}|[\u0900-\U0010ffff]|\n+|_"
+                    r"|([^\w\s])\1{0,15}")
+
+
 def tokens(text: str) -> int:
-    """An estimate that is rather too high: English has about 4 bytes to a token, and Chinese 3."""
-    return (len(text.encode("utf-8", "replace")) + 2) // 3
+    """An estimate. Every model counts differently, and only the model server knows for sure."""
+    return sum(1 for _ in _PIECE.finditer(text))
 
 
 def cut(text: str, room: int) -> str:
     """As much of the start of the text as fits into this many tokens."""
-    return text.encode("utf-8", "replace")[:max(room, 0) * 3].decode("utf-8", "ignore")
+    first_left_out = next(islice(_PIECE.finditer(text), max(room, 0), None), None)
+    return text[:first_left_out.start()] if first_left_out else text
+
+
+def prompt_tokens(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> int:
+    total = tokens(json.dumps(tools)) if tools else 0
+    for m in messages:
+        total += _FRAME + tokens(m["content"]) + IMAGE_TOKENS * len(m.get("images") or [])
+    return total
 
 
 @dataclass
@@ -39,8 +61,7 @@ class Entry:
     files: list[str]  # their names
 
     def cost(self) -> int:
-        images = len(self.message.get("images") or [])
-        return _FRAME + tokens(self.message["content"]) + IMAGE_TOKENS * images
+        return prompt_tokens([self.message], [])
 
     def shortened(self, room: int) -> "Entry | None":
         """With less of its files, or None if that is not enough."""
@@ -55,17 +76,13 @@ class Entry:
 class Fitted:
     messages: list[dict[str, Any]]
     room: int  # tokens left, for the project's documents
-    warnings: list[str] = field(default_factory=list)
+    warnings: list[str]
+    fits: bool = True
 
 
-def fit(size: int, model: str, entries: list[Entry], system: str = "",
-        tools: list[dict[str, Any]] | None = None, reply: int | None = None) -> Fitted:
+def fit(room: int, model: str, entries: list[Entry], system: str, tools: list[dict[str, Any]]) -> Fitted:
     """Choose what to send of a chat. The last entry is the question, and is always sent."""
-    room = size - min(reply or size // 8, size // 2)
-    if system:
-        room -= _FRAME + tokens(system)
-    if tools:
-        room -= tokens(json.dumps(tools))
+    room -= prompt_tokens([{"content": system}] if system else [], tools)
     warnings: list[str] = []
 
     def shorten(entry: Entry) -> Entry | None:
@@ -81,7 +98,7 @@ def fit(size: int, model: str, entries: list[Entry], system: str = "",
         if not shorter:
             return Fitted([latest.message], 0, [
                 f"This message is longer than {model} can read at once. It was sent without the rest of the "
-                "chat, and the model may still not see all of it."])
+                "chat, and the model may still not see all of it."], fits=False)
         latest = shorter
     room -= latest.cost()
 

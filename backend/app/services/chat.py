@@ -14,7 +14,10 @@ MAX_ROUNDS = 6
 
 
 async def generate(server: Provider, request: Request) -> AsyncIterator[dict[str, Any]]:
-    """The events of a reply, for the browser. The last one is `done` or `error`."""
+    """The events of a reply, for the browser. The last one is `done` or `error`.
+
+    Raises TooLong, before any event, if the request does not fit and may not be truncated.
+    """
     messages = list(request.messages)  # grows with each round of tools
     request = replace(request, messages=messages)
     usage = Usage()
@@ -43,6 +46,7 @@ async def generate(server: Provider, request: Request) -> AsyncIterator[dict[str
         if not calls or not request.tools:  # never run tools that were not offered
             break
 
+        request = replace(request, truncate=True)  # by now it is too late to choose what to drop
         messages.append({"role": "assistant", "content": "", "tool_calls": calls})
         for call in calls:
             name, args = call["function"].get("name", ""), call["function"]["arguments"]
