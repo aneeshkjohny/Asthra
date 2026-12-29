@@ -52,6 +52,8 @@ class FakeOllama:
     def __init__(self, host="127.0.0.1", model="m1"):
         self.version = "0.40.0"
         self.models = [model]
+        self.capabilities = ["completion"]
+        self.asked = []  # what the app sent for each reply
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -59,7 +61,7 @@ class FakeOllama:
                 pass
 
             def do_GET(self):
-                models = [{"name": m, "details": {}, "capabilities": ["completion"]} for m in fake.models]
+                models = [{"name": m, "details": {}, "capabilities": fake.capabilities} for m in fake.models]
                 body = {"version": fake.version} if self.path == "/api/version" else {"models": models}
                 data = json.dumps(body).encode()
                 self.send_response(200)
@@ -70,6 +72,7 @@ class FakeOllama:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 question = body["messages"][-1]["content"]
+                fake.asked.append(body)
                 self.send_response(200)
                 self.send_header("Content-Type", "application/x-ndjson")
                 self.end_headers()
