@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { api, type DataInfo, type Conversation, type Message, type Model, type Settings, type ChatChunk, type Skill, type ToolCall, type SearchResult, type Project } from './api'
+import { api, type DataInfo, type Conversation, type Message, type Model, type Settings, type Stats, type Skill, type ToolCall, type SearchResult, type Project } from './api'
 import { Sidebar } from './components/Sidebar'
 import { Message as MessageView } from './components/Message'
 import { Composer, type PendingFile } from './components/Composer'
@@ -72,8 +72,8 @@ export default function App() {
   // "Edit" brings the last question back to the composer. It is replaced only when sent again.
   const [editing, setEditing] = useState<Record<string, string>>({}) // chat id -> message id
   const [editRequest, setEditRequest] = useState<{ chat: string; text: string; files: PendingFile[] } | null>(null)
-  const [streaming, setStreaming] = useState(false)
-  const [stats, setStats] = useState<ChatChunk['stats'] | null>(null)
+  const [replyIn, setReplyIn] = useState<string | null>(null) // the chat whose reply is being written
+  const [stats, setStats] = useState<Stats | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -97,6 +97,7 @@ export default function App() {
   // Ollama before 0.30 lists no capabilities at all, so keep the thinking control for those.
   const canThink = caps.length === 0 || caps.includes('thinking')
   const elsewhere = dataInfo && !dataInfo.models_on_this_computer ? dataInfo.model_host : '' // another computer
+  const streaming = replyIn !== null && messages[0]?.conversation_id === replyIn // it is on screen
   const activeConv = activeId ? conversations.find(c => c.id === activeId) : null
   const activeProject = activeConv?.project_id ? projects.find(p => p.id === activeConv.project_id) : null
 
@@ -174,7 +175,7 @@ export default function App() {
 
   async function selectConversation(id: string) {
     if (isNarrow()) setSidebarCollapsed(true)
-    if (streaming) stopStreaming()
+    stopStreaming()
     setActiveId(id)
     setStats(null)
     stickToBottom.current = true
@@ -189,7 +190,7 @@ export default function App() {
   }
 
   async function newChat(projectId: string | null = null) {
-    if (streaming) stopStreaming()
+    stopStreaming()
     setActiveId(null)
     setMessages([])
     setSettings({})
@@ -419,7 +420,7 @@ export default function App() {
     setStats(null)
     setProgress('')
     setWarnings(null)
-    setStreaming(true)
+    setReplyIn(chat)
 
     let acc = ''
     let accThink = ''
@@ -442,6 +443,11 @@ export default function App() {
 
     const connection = new AbortController()
     replyRef.current = { chat, connection }
+    const finish = () => { // by now, another chat may be getting a reply
+      setReplyIn(current => (current === chat ? null : current))
+      if (replyRef.current?.connection === connection) replyRef.current = null
+      if (onScreen()) setProgress('')
+    }
 
     try {
       await api.turn(
@@ -456,24 +462,23 @@ export default function App() {
           think: canThink && (settings.think ?? false),
           tools: caps.includes('tools'),
         },
-        chunk => {
-          if (chunk.warning) {
-            const item = chunk.warning
-            setWarnings(w => ({ chat, items: [...(w?.chat === chat ? w.items : []), item] }))
-            return
+        event => {
+          if (event.type === 'warning') {
+            setWarnings(w => ({ chat, items: [...(w?.chat === chat ? w.items : []), event.text] }))
+          } else if (event.type === 'error') {
+            failed = event.code
+            setToast(`Error: ${event.text}`)
+          } else if (event.type === 'tool') {
+            accTools.push({ name: event.name, args: event.args, result: event.result })
+          } else if (event.type === 'thinking') {
+            accThink += event.text
+          } else if (event.type === 'delta') {
+            acc += event.text
           }
-          if (chunk.error) {
-            failed = chunk.code ?? 'error'
-            setToast(`Error: ${chunk.error}`)
-            return
-          }
-          if (chunk.tool) accTools.push(chunk.tool)
-          if (chunk.thinking) accThink += chunk.thinking
-          if (chunk.content) acc += chunk.content
           if (!onScreen()) return
-          if (chunk.progress) setProgress(chunk.progress)
-          if (chunk.stats) setStats(chunk.stats)
-          if (chunk.tool || chunk.thinking || chunk.content) showReply()
+          if (event.type === 'status') setProgress(event.text)
+          if (event.type === 'done') setStats(event.stats ?? null)
+          if (event.type === 'tool' || event.type === 'thinking' || event.type === 'delta') showReply()
         },
         connection.signal,
       )
@@ -482,8 +487,7 @@ export default function App() {
       setToast(`Error: ${e.message}`)
       if (onScreen()) setMessages(before)
       if (replacing) setEditing(others => ({ ...others, [chat]: replacing }))
-      setStreaming(false)
-      replyRef.current = null
+      finish()
       return false
     }
 
@@ -500,9 +504,7 @@ export default function App() {
       setMessages(prev => saved
         ?? (failed && regenerate ? before : prev.map(m => (m.id === 'streaming' ? { ...m, id: 'assistant-' + Date.now() } : m))))
     }
-    setProgress('')
-    setStreaming(false)
-    replyRef.current = null
+    finish()
   }
 
   async function handleUpload(file: File): Promise<PendingFile> {

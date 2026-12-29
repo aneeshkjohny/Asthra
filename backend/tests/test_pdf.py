@@ -34,5 +34,5 @@ PROTECTED = _pdf(password="x")  # noqa: S106 - a throwaway password for a test f
 def test_unreadable_pdf_does_not_break_the_chat(client, ollama, data):
     reply = _send(client, data)
     assert reply.status_code == 200
-    assert sse_events(reply.text)[-1]["done"] is True
+    assert sse_events(reply.text)[-1]["type"] == "done"
     assert "could not be read" in ollama.requests[-1]["messages"][-1]["content"]

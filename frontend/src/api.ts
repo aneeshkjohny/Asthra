@@ -125,26 +125,26 @@ export interface Settings {
   think?: boolean
 }
 
-export interface ChatChunk {
-  content?: string
-  thinking?: string
-  tool?: ToolCall
-  /** What the server is doing before the reply starts. Not part of the reply. */
-  progress?: string
-  /** Something the model will not get to read for this reply. */
-  warning?: string
-  done?: boolean
-  stats?: {
-    duration_s: number
-    eval_count: number
-    eval_duration_s: number
-    prompt_eval_count: number
-  }
-  error?: string
-  code?: string
-  status?: number
-  finish_reason?: string
+export interface Stats {
+  duration_s: number
+  eval_count: number
+  eval_duration_s: number
+  prompt_eval_count: number
 }
+
+/** The events of a reply, as docs/reply-stream.md describes them. */
+export type ReplyEvent =
+  /** What the server is doing before the reply starts. Not part of the reply. */
+  | { type: 'status'; text: string }
+  /** Something the model will not get to read for this reply. */
+  | { type: 'warning'; text: string }
+  | { type: 'delta'; text: string }
+  | { type: 'thinking'; text: string }
+  | { type: 'tool'; name: string; args?: Record<string, unknown>; result?: string }
+  | { type: 'done'; reason: string; stats?: Stats }
+  | { type: 'error'; text: string; code: string; status?: number }
+
+const PROTOCOL = 1
 
 const BASE = '' // same-origin; vite proxies /api in dev
 
@@ -255,7 +255,7 @@ export const api = {
       think: boolean
       tools: boolean
     },
-    onChunk: (c: ChatChunk) => void,
+    onEvent: (event: ReplyEvent) => void,
     signal?: AbortSignal,
   ): Promise<void> {
     const res = await fetch(`${BASE}/api/conversations/${conversationId}/turns`, { ...sending('POST', turn), signal })
@@ -263,6 +263,7 @@ export const api = {
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
+    let started = false
     let finished = false // saw a `done` or `error` event
     for (;;) {
       const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true }))
@@ -275,17 +276,23 @@ export const api = {
         if (!trimmed.startsWith('data:')) continue
         const data = trimmed.slice(5).trim()
         if (!data) continue
-        let chunk: ChatChunk
+        let event: ReplyEvent & { protocol?: number }
         try {
-          chunk = JSON.parse(data) as ChatChunk
+          event = JSON.parse(data)
         } catch {
           continue // ignore a damaged line; the end-of-stream check still applies
         }
-        if (chunk.done || chunk.error) finished = true
-        onChunk(chunk)
+        if (!started && event.protocol !== PROTOCOL) { // this page is older or newer than the server
+          void reader.cancel()
+          onEvent({ type: 'error', code: 'protocol', text: 'Asthra was updated. Reload this page and ask again.' })
+          return
+        }
+        started = true
+        if (event.type === 'done' || event.type === 'error') finished = true
+        onEvent(event)
       }
     }
-    if (!finished) onChunk({ error: 'The reply was interrupted before it finished.', code: 'interrupted' })
+    if (!finished) onEvent({ type: 'error', code: 'interrupted', text: 'The reply was interrupted before it finished.' })
   },
 
   /** End the reply that is being written. What there is of it is saved. */

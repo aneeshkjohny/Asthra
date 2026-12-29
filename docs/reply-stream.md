@@ -1,0 +1,35 @@
+# The stream of a reply
+
+`POST /api/conversations/{id}/turns` answers with server-sent events (`text/event-stream`). Each event is one `data:` line with a JSON object, followed by an empty line.
+
+```
+data: {"type": "status", "text": "Waiting for the model…", "protocol": 1}
+
+: waiting
+
+data: {"type": "delta", "text": "Hel"}
+
+data: {"type": "delta", "text": "lo"}
+
+data: {"type": "done", "reason": "stop", "stats": {"duration_s": 2.0, "eval_count": 3, …}}
+```
+
+| Type | Meaning | Other fields |
+|---|---|---|
+| `status` | What the server is doing before the reply starts | `text` |
+| `warning` | Something the model will not get to read | `text` |
+| `delta` | The next piece of the reply | `text` |
+| `thinking` | The next piece of the model's reasoning | `text` |
+| `tool` | A tool was used | `name`, `args`, `result` |
+| `done` | The reply is complete, and saved | `reason`, and `stats` unless it was stopped |
+| `error` | The reply failed. What there was of it is saved | `text`, `code`, and `status` if the model server gave one |
+
+- The last event is always one `done` or one `error`. A stream that ends without either was interrupted.
+- `reason` is `stop` (the model was finished), `length` (it ran out of tokens), `tool_limit` (it kept asking for tools), `stopped` (by you), or another word from the model server.
+- `code` is `runtime_unavailable` (no connection to the model server), `model_error` (it reported a problem), `interrupted`, `not_saved` or `internal`.
+- A line that starts with a colon is a comment. One is sent after every 15 seconds without an event, so that nothing in between takes the connection for dead.
+- Closing the connection ends the reply. To end it and know when it has been saved, use `POST /api/conversations/{id}/stop`.
+
+## Versions
+
+The first event also has `protocol`. The number goes up when a client written for the old version would get something wrong: an event or field is renamed or removed, or its meaning changes. Ignore types and fields you do not know: new ones can appear without a new number.

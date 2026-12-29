@@ -3,7 +3,7 @@ import zipfile
 
 import openpyxl
 import pytest
-from conftest import send
+from conftest import send, texts
 
 MAIN = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
 ENTITIES = '<!DOCTYPE x [<!ENTITY a "EXPANDED"><!ENTITY b "&a;&a;">]>'
@@ -40,9 +40,9 @@ def test_entities_in_a_spreadsheet_are_refused(client, ollama, tmp_path, where):
     def ask(path):
         file = client.post("/api/upload", files={"file": (path.name, path.read_bytes())}).json()
         events = send(client, content="sum it", attachments=[file])
-        assert events[-1]["done"]
+        assert events[-1]["type"] == "done"
         sent = ollama.requests[-1]["messages"][-1]["content"]
-        return [e["warning"] for e in events if "warning" in e], sent
+        return texts(events, "warning"), sent
 
     warnings, sent = ask(workbook(tmp_path, where, "", "ordinary words"))
     assert warnings == [] and "ordinary words" in sent  # the same file is fine without entities

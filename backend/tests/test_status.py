@@ -1,10 +1,9 @@
 """The reader is told what is happening before the first word arrives."""
 import json
 
-from conftest import new_chat, saved, send
+from conftest import new_chat, saved, send, texts
 
-READING = {"progress": "Reading attachments…"}
-WAITING = {"progress": "Waiting for the model…"}
+READING, WAITING = "Reading attachments…", "Waiting for the model…"
 
 
 def _upload(client):
@@ -14,21 +13,20 @@ def _upload(client):
 
 
 def _endings(events):
-    return [e for e in events if e.get("done") or "error" in e]
+    return [e["type"] for e in events if e["type"] in ("done", "error")]
 
 
 def test_attachments_are_announced_first(client, ollama):
     events = send(client, attachments=[_upload(client)])
-    assert events[:2] == [READING, WAITING]
+    assert [e["text"] for e in events[:2]] == texts(events, "status") == [READING, WAITING]
     assert "some notes" in ollama.requests[-1]["messages"][-1]["content"]
-    assert [e.get("done") for e in _endings(events)] == [True]
+    assert _endings(events) == ["done"]
 
 
 def test_no_reading_status_without_attachments(client):
     events = send(client)
-    assert events[0] == WAITING
-    assert READING not in events
-    assert [e.get("done") for e in _endings(events)] == [True]
+    assert texts(events, "status") == [WAITING] and events[0]["type"] == "status"
+    assert _endings(events) == ["done"]
 
 
 def test_a_failure_while_reading_ends_in_one_error_and_keeps_the_question(client, monkeypatch):
@@ -40,7 +38,7 @@ def test_a_failure_while_reading_ends_in_one_error_and_keeps_the_question(client
     monkeypatch.setattr(extraction, "read", broken)
     chat = new_chat(client)
     events = send(client, chat, attachments=[_upload(client)])
-    assert events[0] == READING  # sent before the files were read
-    assert len(_endings(events)) == 1 and "error" in events[-1]
+    assert texts(events[:1], "status") == [READING]  # sent before the files were read
+    assert _endings(events) == ["error"] and events[-1]["type"] == "error"
     assert "disk gone" not in json.dumps(events)  # details stay in the server log
     assert saved(client, chat) == [("user", "hi")]

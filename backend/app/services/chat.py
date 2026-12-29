@@ -25,7 +25,10 @@ async def generate(server: Provider, request: Request) -> AsyncIterator[dict[str
         failed: Failed | None = None
         async for event in server.stream_chat(request):
             if isinstance(event, Delta):
-                yield {k: v for k, v in (("content", event.content), ("thinking", event.thinking)) if v}
+                if event.thinking:
+                    yield {"type": "thinking", "text": event.thinking}
+                if event.content:
+                    yield {"type": "delta", "text": event.content}
             elif isinstance(event, ToolCalls):
                 calls = event.calls
             elif isinstance(event, Failed):
@@ -35,7 +38,7 @@ async def generate(server: Provider, request: Request) -> AsyncIterator[dict[str
                 reason = event.reason
         if failed:
             status = {"status": failed.status} if failed.status else {}
-            yield {"error": failed.message, **status, "code": failed.code}
+            yield {"type": "error", "text": failed.message, "code": failed.code, **status}
             return
         if not calls or not request.tools:  # never run tools that were not offered
             break
@@ -45,11 +48,11 @@ async def generate(server: Provider, request: Request) -> AsyncIterator[dict[str
             name, args = call["function"].get("name", ""), call["function"]["arguments"]
             result = await run_in_threadpool(tools.execute, name, args)
             messages.append({"role": "tool", "name": name, "content": result})
-            yield {"tool": {"name": name, "args": args, "result": result}}
+            yield {"type": "tool", "name": name, "args": args, "result": result}
     else:
         reason = "tool_limit"
 
-    yield {"done": True, "finish_reason": reason, "stats": {
+    yield {"type": "done", "reason": reason, "stats": {
         "duration_s": round(usage.total_ns / 1e9, 2),
         "eval_count": usage.reply_tokens,
         "eval_duration_s": round((usage.reply_tokens and usage.reply_ns / 1e9) or 0, 2),

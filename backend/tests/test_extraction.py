@@ -5,7 +5,7 @@ import zipfile
 
 import openpyxl
 import pytest
-from conftest import make_pdf, new_chat, send
+from conftest import make_pdf, new_chat, send, texts
 
 SCANNED = "Words read from a scanned page, enough of them to count as text."
 
@@ -18,8 +18,8 @@ def attach(client, name, data):
 
 def ask(client, chat, *attachments):
     events = send(client, chat, "read", attachments=list(attachments))
-    assert events[-1].get("done"), events
-    return [e["warning"] for e in events if "warning" in e]
+    assert events[-1]["type"] == "done", events
+    return texts(events, "warning")
 
 
 def ocr_calls(ollama):

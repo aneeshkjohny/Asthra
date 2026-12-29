@@ -183,7 +183,7 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at
 ## 🔌 API (if you want to script against it)
 
 - `GET /api/models` — list Ollama models + capabilities
-- `POST /api/conversations/{id}/turns` with `{"content", "attachments", "model", "think", "tools"}` — add a message and stream the reply (SSE). Asthra saves both. `{"regenerate": true}` answers the last message again, and `"replaces": "<message id>"` puts the message in the place of an earlier one. Events carry `progress`, `warning`, `content`, `thinking` or `tool`, and the last one `done` or `error`. A chat gets one reply at a time: 409 while it is being written
+- `POST /api/conversations/{id}/turns` with `{"content", "attachments", "model", "think", "tools"}` — add a message and stream the reply (SSE). Asthra saves both. `{"regenerate": true}` answers the last message again, and `"replaces": "<message id>"` puts the message in the place of an earlier one. [The events](docs/reply-stream.md) are described separately. A chat gets one reply at a time: 409 while it is being written
 - `POST /api/conversations/{id}/stop` — end the reply that is being written; what there is of it is saved
 - `GET /api/search?q=` — full-text search across all conversations
 - `POST /api/upload` — multipart file upload (images / documents / PDFs) · `GET /api/uploads/{name}`
@@ -219,6 +219,7 @@ backend/
     views/             # serializers + export (md / html)
     tools.py           # local tool functions (calculator, clock, optional Python)
     ingest.py          # reads the text of a file, within limits
+docs/                  # the format of a reply's stream
 frontend/
   src/
     App.tsx            # state, chat loop, streaming

@@ -23,6 +23,7 @@ from ..services import context, extraction, turns
 from ..tools import enabled_tools
 
 router = APIRouter()
+PROTOCOL = 1  # see docs/reply-stream.md for when this changes
 
 
 @router.get("/api/models")
@@ -180,24 +181,30 @@ async def _request(server: Provider, conv: dict[str, Any], body: TurnIn, history
 
 async def _reply(server: Provider, conv: dict[str, Any], body: TurnIn, invoked: list[str],
                  history: list[dict[str, Any]]) -> AsyncIterator[turns.Event]:
-    """The events of a reply. `progress` and `warning` events come first and are not part of it."""
+    """The events of a reply. `status` and `warning` events come first and are not part of it."""
     system, proj = await run_in_threadpool(_instructions, conv, invoked)
     # Reading attachments (and OCR) can take minutes, so the reader is told about it.
     if any(m.get("attachments") for m in history) or (proj and proj["n_files"]):
-        yield {"progress": "Reading attachments…"}
+        yield {"type": "status", "text": "Reading attachments…"}
     warnings: list[str] = []  # what the model will not get to see
     request = await _request(server, conv, body, history, system, proj, warnings)
     for warning in dict.fromkeys(warnings):  # history is read again, so a file can repeat
-        yield {"warning": warning}
-    yield {"progress": "Waiting for the model…"}
+        yield {"type": "warning", "text": warning}
+    yield {"type": "status", "text": "Waiting for the model…"}
     async for event in chat_service.generate(server, request):
         yield event
 
 
-async def _as_sse(events: AsyncGenerator[turns.Event]) -> AsyncIterator[str]:
+async def _as_sse(events: AsyncGenerator[turns.Event | None]) -> AsyncIterator[str]:
+    """The events as docs/reply-stream.md describes them."""
+    extra = {"protocol": PROTOCOL}  # in the first one
     async with aclosing(events) as listening:  # so that a lost connection is noticed at once
         async for event in listening:
-            yield f"data: {json.dumps(event)}\n\n"
+            if event is None:
+                yield ": waiting\n\n"
+                continue
+            yield f"data: {json.dumps({**event, **extra})}\n\n"
+            extra = {}
 
 
 @router.post("/api/conversations/{conv_id}/turns")

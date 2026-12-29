@@ -61,4 +61,4 @@ def test_a_question_that_cannot_be_replaced_is_not_sent(client, ollama):
     _, others = _chat_of_four(client)
     assert post_turn(client, chat, "x", replaces=others[2]).status_code == 404
     assert _contents(client, chat) == ALL and ollama.requests == []
-    assert send(client, chat)[-1]["done"]  # and the chat is free for the next message
+    assert send(client, chat)[-1]["type"] == "done"  # and the chat is free for the next message

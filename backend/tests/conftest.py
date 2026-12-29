@@ -153,6 +153,11 @@ def sse_events(text):
     return [json.loads(line[5:]) for line in text.splitlines() if line.startswith("data:")]
 
 
+def texts(events, kind):
+    """What the events of this type say, in order."""
+    return [e["text"] for e in events if e["type"] == kind]
+
+
 def new_chat(client, **fields):
     body = {"title": "New chat", "model": "m1", **fields}
     return client.post("/api/conversations", json=body).json()["id"]
