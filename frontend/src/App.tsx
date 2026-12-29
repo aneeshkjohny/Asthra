@@ -1,5 +1,5 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { api, type Conversation, type Message, type Settings, type Stats, type Skill, type ToolCall, type SearchResult, type Project } from './api'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { api, type Message, type Settings, type Stats, type Skill, type ToolCall, type SearchResult } from './api'
 import { Sidebar } from './components/Sidebar'
 import { Message as MessageView } from './components/Message'
 import { Composer, type PendingFile } from './components/Composer'
@@ -7,6 +7,7 @@ import { SettingsModal, type Tab as SettingsTab } from './components/Settings'
 import { ProjectsManager } from './components/ProjectsManager'
 import { ArtifactPane } from './components/ArtifactPane'
 import { extractArtifact, type Artifact } from './artifact'
+import { useConversations } from './useConversations'
 import { useModels } from './useModels'
 import { useTheme } from './useTheme'
 import { useToast } from './useToast'
@@ -64,7 +65,10 @@ export default function App() {
     models, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
     ollamaWarning, dismissOllamaWarning, dataInfo, elsewhere,
   } = useModels()
-  const [conversations, setConversations] = useState<Conversation[]>([])
+  const {
+    conversations, setConversations, refreshConversations, renameConversation, moveConversation,
+    projects, setProjects, refreshProjects, searchQuery, searchResults, doSearch, endSearch,
+  } = useConversations(setToast)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
   const [settings, setSettings] = useState<Settings>({})
@@ -82,9 +86,6 @@ export default function App() {
   const [stats, setStats] = useState<Stats | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([])
-  const [projects, setProjects] = useState<Project[]>([])
   const [showProjects, setShowProjects] = useState(false)
   const [projectsInitialId, setProjectsInitialId] = useState<string | null>(null)
   const [newChatProjectId, setNewChatProjectId] = useState<string | null>(null)
@@ -92,7 +93,6 @@ export default function App() {
   const wrapRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true) // false while the reader is scrolled up
   const loadedConv = useRef<string | null>(null)
-  const searchTimer = useRef<any>(null)
 
   const streaming = replyIn !== null && messages[0]?.conversation_id === replyIn // it is on screen
   const activeConv = activeId ? conversations.find(c => c.id === activeId) : null
@@ -129,14 +129,6 @@ export default function App() {
       }
       await loadModels()
     })()
-  }, [])
-
-  const refreshConversations = useCallback(async () => {
-    setConversations(await api.conversations())
-  }, [])
-
-  const refreshProjects = useCallback(async () => {
-    setProjects(await api.projects())
   }, [])
 
   async function selectConversation(id: string) {
@@ -211,25 +203,6 @@ export default function App() {
     }
   }
 
-  async function renameConversation(id: string, title: string) {
-    try {
-      await api.updateConversation(id, { title })
-      await refreshConversations()
-    } catch (e: any) {
-      setToast(`Error: ${e.message}`)
-    }
-  }
-
-  // Move an existing chat into a project, or back to General (project_id=null).
-  async function moveConversation(convId: string, projectId: string | null) {
-    try {
-      await api.updateConversation(convId, { project_id: projectId })
-      await refreshConversations()
-    } catch (e: any) {
-      setToast(e.message)
-    }
-  }
-
   function setModelForAll(name: string) {
     setModel(name)
     // persist to active conversation if any
@@ -297,25 +270,8 @@ export default function App() {
     if (reply) api.stopReply(reply.chat).catch(() => reply.connection.abort())
   }
 
-  function doSearch(q: string) {
-    setSearchQuery(q)
-    if (searchTimer.current) clearTimeout(searchTimer.current)
-    if (!q.trim()) {
-      setSearchResults([])
-      return
-    }
-    searchTimer.current = setTimeout(async () => {
-      try {
-        setSearchResults(await api.search(q))
-      } catch (e: any) {
-        setToast(e.message)
-      }
-    }, 200)
-  }
-
   function pickResult(r: SearchResult) {
-    setSearchQuery('')
-    setSearchResults([])
+    endSearch()
     selectConversation(r.conversation_id)
   }
 
