@@ -1,4 +1,5 @@
 """Ollama: its addresses, and the form of its requests and answers. Nothing else in the app knows them."""
+import re
 from typing import Any
 
 import httpx
@@ -23,6 +24,19 @@ def _model(info: dict[str, Any]) -> Model:
         quantization=details.get("quantization_level", ""),
         capabilities=info.get("capabilities") or [],
     )
+
+
+# A layout marker at the start of a line: a known region label followed by 4 numbers.
+_OCR_REGION = re.compile(
+    r"^[ \t]*(?:text|title|sub_title|table|table_caption|image|image_caption|figure|"
+    r"figure_caption|formula|header|footer|page_number)[ \t]*"
+    r"\[+\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\]+[ \t]*", re.M)
+
+
+def _clean_ocr(text: str) -> str:
+    """Strip the OCR model's layout markers. Numbers inside the document are kept."""
+    text = _OCR_REGION.sub("", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
 class Ollama:
@@ -66,3 +80,20 @@ class Ollama:
 
     def is_cloud_model(self, name: str) -> bool:
         return _is_cloud(name, {})
+
+    async def ocr(self, image_b64: str) -> str:
+        body = {
+            "model": config.OCR_MODEL,
+            "stream": False,
+            "options": {"temperature": 0},
+            "system": "You are an OCR engine. Read the image and output only the "
+                      "transcribed text, nothing else.",
+            "messages": [{"role": "user", "content": "OCR:", "images": [image_b64]}],
+        }
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15)) as client:
+                response = await client.post(f"{self.address}/api/chat", json=body)
+            response.raise_for_status()
+            return _clean_ocr(response.json()["message"]["content"])
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            raise Unavailable(f"The page could not be read ({type(e).__name__}).") from None

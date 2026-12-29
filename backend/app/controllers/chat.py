@@ -16,7 +16,7 @@ from .. import config, ingest, model_server, providers
 from ..logging_setup import log, request_id, where
 from ..models import conversation as conversations
 from ..models import message as messages
-from ..providers.base import Unavailable
+from ..providers.base import Provider, Unavailable
 from ..schemas import ChatRequest, PersistIn
 
 router = APIRouter()
@@ -31,39 +31,11 @@ async def list_models() -> Any:
         raise HTTPException(502, f"Ollama unreachable at {model_server.shown(server.address)}: {e}") from None
 
 
-# A layout marker at the start of a line: a known region label followed by 4 numbers.
-_OCR_REGION = re.compile(
-    r"^[ \t]*(?:text|title|sub_title|table|table_caption|image|image_caption|figure|"
-    r"figure_caption|formula|header|footer|page_number)[ \t]*"
-    r"\[+\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\]+[ \t]*", re.M)
-
-
-def _clean_ocr(text: str) -> str:
-    """Strip the OCR model's layout markers. Numbers inside the document are kept."""
-    text = _OCR_REGION.sub("", text)
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
-
-
-async def _ocr_page(client: httpx.AsyncClient, b64: str) -> str:
-    """OCR one page image with the dedicated OCR model -> cleaned text. `client` knows the server."""
-    payload = {
-        "model": config.OCR_MODEL,
-        "stream": False,
-        "options": {"temperature": 0},
-        "system": "You are an OCR engine. Read the image and output only the "
-                  "transcribed text, nothing else.",
-        "messages": [{"role": "user", "content": "OCR:", "images": [b64]}],
-    }
-    r = await client.post("/api/chat", json=payload)
-    r.raise_for_status()
-    return _clean_ocr(r.json().get("message", {}).get("content", ""))
-
-
 def _over_limit(name: str) -> str:
     return f"{name}: only the first {config.MAX_EXTRACT_CHARS:,} characters were read."
 
 
-async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
+async def _read_pdf(path: str, server: Provider, name: str = "PDF",
                     warnings: list[str] | None = None) -> tuple[str, list[str]]:
     """Text of a PDF, OCR'ing just the pages that have no selectable text.
 
@@ -82,7 +54,7 @@ async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
         rendered = await run_in_threadpool(ingest.render_pdf_pages_b64, path, scanned)
         for i, b64 in zip(scanned, rendered, strict=False):
             try:
-                ocr = await _ocr_page(client, b64)
+                ocr = await server.ocr(b64)
             except Exception as e:
                 log.warning("OCR failed on a page: %s", type(e).__name__)
                 ocr = ""
@@ -103,7 +75,7 @@ async def _read_pdf(path: str, client: httpx.AsyncClient, name: str = "PDF",
     return text + note, images
 
 
-async def _build_entry(m: dict[str, Any], client: httpx.AsyncClient,
+async def _build_entry(m: dict[str, Any], server: Provider,
                        warnings: list[str] | None = None) -> dict[str, Any]:
     """Build one Ollama message, expanding attachments into prompt text and/or vision images.
 
@@ -131,7 +103,7 @@ async def _build_entry(m: dict[str, Any], client: httpx.AsyncClient,
         is_pdf = a.get("kind") == "pdf" or os.path.splitext(name)[1].lower() == ".pdf"
         if is_pdf:
             try:
-                text, page_images = await _read_pdf(path, client, name, warnings)
+                text, page_images = await _read_pdf(path, server, name, warnings)
             except Exception as e:  # corrupt or password-protected: never fail the whole chat
                 log.warning("Could not read a PDF: %s", type(e).__name__)
                 blocks.append(f"[File: {name}] (could not read this PDF: {type(e).__name__})")
@@ -272,13 +244,12 @@ def _apply_context(req: ChatRequest,
     return "\n\n".join(parts), msgs, documents
 
 
-async def _ollama_body(server: str, req: ChatRequest, system: str, msgs_in: list[dict[str, Any]],
+async def _ollama_body(server: Provider, req: ChatRequest, system: str, msgs_in: list[dict[str, Any]],
                        warnings: list[str] | None = None, documents: str = "") -> dict[str, Any]:
     """Translate our request into Ollama's /api/chat body (M -> C translation)."""
     msgs: list[dict[str, Any]] = []
-    async with httpx.AsyncClient(base_url=server, timeout=httpx.Timeout(180, connect=15)) as client:
-        for m in msgs_in:
-            msgs.append(await _build_entry(m, client, warnings))
+    for m in msgs_in:
+        msgs.append(await _build_entry(m, server, warnings))
 
     if documents:  # just ahead of the latest question, and never saved
         latest = max((i for i, m in enumerate(msgs) if m["role"] == "user"), default=len(msgs))
@@ -351,7 +322,7 @@ def _finalize_tool_calls(tool_calls: list[dict[str, Any]]) -> list[dict[str, Any
     return out
 
 
-async def _generate(server: str, req: ChatRequest, base_body: dict[str, Any]):
+async def _generate(server: Provider, req: ChatRequest, base_body: dict[str, Any]):
     """Run the model (and any tool rounds), yielding event dicts."""
     from .. import tools as tools_module
     work_msgs: list[dict[str, Any]] = list(base_body["messages"])
@@ -364,7 +335,7 @@ async def _generate(server: str, req: ChatRequest, base_body: dict[str, Any]):
         completed = False
         tool_calls: list[dict[str, Any]] = []
         async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10)) as client:
-            async with client.stream("POST", f"{server}/api/chat", json=body) as r:
+            async with client.stream("POST", f"{server.address}/api/chat", json=body) as r:
                 if r.status_code != 200:
                     err = (await r.aread()).decode("utf-8", "replace")
                     yield {"error": err, "status": r.status_code, "code": "model_error"}
@@ -442,11 +413,11 @@ def _log_reply(req: ChatRequest, msgs: list[dict[str, Any]], last: dict[str, Any
 
 @router.post("/api/chat")
 async def chat(req: ChatRequest) -> Any:
-    if not config.ALLOW_CLOUD_MODELS and providers.current().is_cloud_model(req.model):
+    server = providers.current()  # once: a reply stays on the server it started on
+    if not config.ALLOW_CLOUD_MODELS and server.is_cloud_model(req.model):
         raise HTTPException(400, "Cloud models are disabled on this server")
     if req.conversation_id and not conversations.get(req.conversation_id):
         raise HTTPException(404, "Conversation not found")
-    server = model_server.url()  # read once: a reply stays on the server it started on
     warnings: list[str] = []  # what the model will not get to see
     system, msgs, documents = await run_in_threadpool(_apply_context, req, warnings)
 
@@ -477,7 +448,8 @@ async def chat(req: ChatRequest) -> Any:
             last = {"error": "The model took too long to respond.", "code": "timeout"}
             yield f"data: {json.dumps(last)}\n\n"
         except httpx.HTTPError:
-            last = {"error": f"Lost the connection to Ollama at {model_server.shown(server)}. Is it running?",
+            at = model_server.shown(server.address)
+            last = {"error": f"Lost the connection to Ollama at {at}. Is it running?",
                     "code": "runtime_unavailable"}
             yield f"data: {json.dumps(last)}\n\n"
         except Exception as e:
