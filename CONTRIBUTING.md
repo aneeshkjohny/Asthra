@@ -27,12 +27,12 @@ Never put real documents, chats or personal data into the repository, not into a
 - The first line says what the commit does, as an instruction: "Keep a separate draft for each chat". No prefix, no full stop. Below it, say why, if that is not obvious.
 - `Closes #12` at the end of the commit message and in the pull request closes the issue. Use `Part of #12` if something is still left to do.
 - Keep a pull request under about 2,000 changed lines. Split a larger change into several that build on each other.
-- Pull requests are merged with **Rebase and merge** only, so every commit ends up on `main` as you wrote it.
+- Pull requests are merged with **Rebase and merge** only, so every commit ends up on `development` as you wrote it.
 
 ## Making a Release
 
 1. In a pull request: set the version in `backend/app/__init__.py`, the only place that has it, and rename "Unreleased" in `CHANGELOG.md` to that version with the date, such as `## 0.3.0 (2027-01-15)`.
-2. Once it is merged, tag that commit on `main` and push the tag: `git tag v0.3.0 && git push origin v0.3.0`.
+2. Once it is merged, tag that commit on `development` and push the tag: `git tag v0.3.0 && git push origin v0.3.0`.
 3. The [release workflow](.github/workflows/release.yml) builds the app, checks that the archive runs, and makes a **draft** with the archive, the lists of its components (CycloneDX) and SHA-256 checksums. Read it, then publish it on GitHub.
 
 `./release.sh` does the same on your computer, without publishing anything.

@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Asthra has no numbered releases yet. Security fixes go into the newest version on the `main` branch, so update to that first.
+Asthra has no numbered releases yet. Security fixes go into the newest version on the `development` branch, so update to that first.
 
 ## Reporting a Vulnerability
 
