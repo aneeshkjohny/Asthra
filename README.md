@@ -223,10 +223,10 @@ backend/
 docs/                  # the format of a reply's stream
 frontend/
   src/
-    App.tsx            # state, chat loop, streaming
+    App.tsx            # the page: puts the features together
     api.ts             # typed API client (same-origin, no CORS)
     styles.css         # design tokens + component styles (light/dark)
-    components/        # Sidebar, Message, Markdown, Composer, Settings, Skills, Projects, Artifacts
+    features/          # chat, projects, skills and settings: the components and hooks of each
 start.sh               # interactive first-run setup + one-command launcher
 ```
 

@@ -1,7 +1,7 @@
 import { useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
-import { api, type Message, type Settings, type Stats, type ToolCall } from './api'
-import type { PendingFile } from './components/Composer'
-import { attachmentsOf } from './util'
+import { api, type Message, type Settings, type Stats, type ToolCall } from '../../api'
+import type { PendingFile } from './Composer'
+import { attachmentsOf } from '../../util'
 
 interface OpenChat {
   messages: Message[]

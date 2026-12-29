@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { api, type Conversation, type Project, type SearchResult } from './api'
+import { api, type Conversation, type Project, type SearchResult } from '../../api'
 
 /** The list of chats, the projects they are in, and the search through them. */
 export function useConversations(setToast: (message: string) => void) {

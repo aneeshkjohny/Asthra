@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import type { Settings as S, Skill } from '../api'
+import type { Settings as S, Skill } from '../../api'
 import { DataSettings } from './DataSettings'
 import { ModelServerSettings } from './ModelServerSettings'
-import { SkillsManager } from './SkillsManager'
-import { useDialog } from '../useDialog'
+import { SkillsManager } from '../skills/SkillsManager'
+import { useDialog } from '../../useDialog'
 
 export type Tab = 'prefs' | 'skills' | 'server' | 'data'
 

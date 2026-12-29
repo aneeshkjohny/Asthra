@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type DataInfo, type Model } from './api'
+import { api, type DataInfo, type Model } from '../../api'
 
 /** The models that can be used, the selected one, and what is known about the server they are on. */
 export function useModels() {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, type ModelServer } from '../api'
-import { destination, type Destination } from '../modelServer'
+import { api, type ModelServer } from '../../api'
+import { destination, type Destination } from './modelServer'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 

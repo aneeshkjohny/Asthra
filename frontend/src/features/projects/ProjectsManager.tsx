@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { api, type Project, type ProjectFile, type Skill } from '../api'
-import { KIND_ICON, fmtBytes } from '../util'
-import { useDialog } from '../useDialog'
+import { api, type Project, type ProjectFile, type Skill } from '../../api'
+import { KIND_ICON, fmtBytes } from '../../util'
+import { useDialog } from '../../useDialog'
 
 interface Props {
   projects: Project[]
