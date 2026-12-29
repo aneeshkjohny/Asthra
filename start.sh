@@ -157,8 +157,8 @@ pull_model() {
 choose_and_pull() {
   info "Pick a model to download (or type a custom Ollama model name):"
   printf '   %s 1)%s  llama3.2:3b   light & fast, runs almost anywhere   (~2 GB)\n' "$B" "$Z"
-  printf '   %s 2)%s  gemma4:12b    balanced quality and size            (~7 GB)\n' "$B" "$Z"
-  printf '   %s 3)%s  qwen3.8       Asthra all-rounder, tools + vision   (~17 GB)\n' "$B" "$Z"
+  printf '   %s 2)%s  gemma4:12b    balanced quality and size            (~8 GB)\n' "$B" "$Z"
+  printf '   %s 3)%s  qwen3.8       Asthra all-rounder, tools + vision   (~19 GB)\n' "$B" "$Z"
   printf '   %s 4)%s  custom…       e.g. mistral, phi3, llama3.1\n' "$B" "$Z"
   printf '   Choose [1-4, default 1]: '
   if ! read -r choice; then
