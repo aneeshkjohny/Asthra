@@ -32,6 +32,7 @@ export interface Model {
   parameter_size: string
   quantization: string
   capabilities: string[]
+  changed?: boolean // not the build that models.json describes
 }
 
 export interface Conversation {

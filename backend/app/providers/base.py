@@ -16,6 +16,7 @@ class Model:
     parameter_size: str
     quantization: str
     capabilities: list[str]
+    changed: bool  # not the build that models.json describes
 
 
 @dataclass(frozen=True)

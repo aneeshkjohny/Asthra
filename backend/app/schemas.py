@@ -33,7 +33,7 @@ class ChatRequest(BaseModel):
 
 class ConversationCreate(BaseModel):
     title: str = "New chat"
-    model: str = "qwen3.8:latest"
+    model: str = Field(min_length=1)
     settings: Settings = Settings()
     skills: list[str] = []
     project_id: str | None = None
