@@ -32,7 +32,7 @@ function ReplyWarnings({ items, onDismiss }: { items: string[]; onDismiss: () =>
     <div className="reply-warnings" role="alert">
       <Icon name="alert" />
       <ul>{items.map(item => <li key={item}>{item}</li>)}</ul>
-      <button onClick={onDismiss} title="Dismiss" aria-label="Dismiss warnings"><Icon name="close" size={16} /></button>
+      <button onClick={onDismiss} title="Dismiss" aria-label="Dismiss Warnings"><Icon name="close" size={16} /></button>
     </div>
   )
 }
@@ -45,7 +45,7 @@ function ExportMenu({ convId, title }: { convId: string; title: string }) {
   }
   return (
     <div className="export-wrap">
-      <button className="icon-btn" onClick={() => setOpen(o => !o)} title="Export conversation" aria-label="Export conversation">
+      <button className="icon-btn" onClick={() => setOpen(o => !o)} title="Export Conversation" aria-label="Export Conversation">
         <Icon name="download" />
       </button>
       {open && (
@@ -293,7 +293,7 @@ export default function App() {
     // Create conversation if needed (optionally inside a project)
     if (!conv) {
       try {
-        conv = await api.createConversation('New chat', model, settings, pinned, newChatProjectId)
+        conv = await api.createConversation('New Chat', model, settings, pinned, newChatProjectId)
       } catch (e: any) {
         setToast(`Error: ${e.message}`)
         return null
@@ -357,7 +357,7 @@ export default function App() {
 
       <div className="main">
         <div className="topbar">
-          <button className="icon-btn" onClick={() => setSidebarCollapsed(c => !c)} title="Toggle sidebar" aria-label="Toggle sidebar">
+          <button className="icon-btn" onClick={() => setSidebarCollapsed(c => !c)} title="Toggle Sidebar" aria-label="Toggle Sidebar">
             <Icon name="menu" />
           </button>
           {workspace === 'chat' && activeProject && (
@@ -365,7 +365,7 @@ export default function App() {
               <Icon name="folder" size={16} /><span>{activeProject.name}</span>
             </button>
           )}
-          <div className="conv-title">{workspace === 'chat' && (activeConv?.title || 'New chat')}</div>
+          <div className="conv-title">{workspace === 'chat' && (activeConv?.title || 'New Chat')}</div>
           <WorkspaceSwitch current={workspace} onSwitch={setWorkspace} />
           <div className="topbar-right">
             {workspace === 'chat' && activeId && (
@@ -393,7 +393,7 @@ export default function App() {
         {modelsError && (
           <div className="runtime-banner" role="alert">
             <span>Can't reach Ollama{elsewhere && ` on ${elsewhere}`}, so messages can't be sent. Your chats are safe.</span>
-            {elsewhere && <button className="btn btn-ghost" onClick={() => openSettings('server')}>Model server…</button>}
+            {elsewhere && <button className="btn btn-ghost" onClick={() => openSettings('server')}>Model Server…</button>}
             <button className="btn btn-ghost" onClick={() => loadModels()}>Retry</button>
           </div>
         )}
@@ -419,7 +419,7 @@ export default function App() {
           {messages.length === 0 ? (
             <div className="empty">
               <Logo size={52} />
-              <h1>How can I help today?</h1>
+              <h1>How Can I Help Today?</h1>
               <p>
                 {dataInfo?.models_on_this_computer && !dataInfo.cloud_models
                   ? `Chat locally with ${model || 'your models'} — fast, private, no cloud.`

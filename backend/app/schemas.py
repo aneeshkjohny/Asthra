@@ -31,7 +31,7 @@ class TurnIn(BaseModel):
 
 
 class ConversationCreate(BaseModel):
-    title: str = "New chat"
+    title: str = "New Chat"
     model: str = Field(min_length=1)
     settings: Settings = Settings()
     skills: list[str] = []

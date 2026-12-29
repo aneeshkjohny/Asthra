@@ -179,7 +179,7 @@ def texts(events, kind):
 
 
 def new_chat(client, **fields):
-    body = {"title": "New chat", "model": "m1", **fields}
+    body = {"title": "New Chat", "model": "m1", **fields}
     return client.post("/api/conversations", json=body).json()["id"]
 
 

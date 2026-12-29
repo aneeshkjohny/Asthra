@@ -85,7 +85,7 @@ export function SkillsManager({ skills, onChanged, onError }: Props) {
     return (
       <div className="skills-editor">
         <div className="field">
-          <label>Skill name</label>
+          <label>Skill Name</label>
           <input
             type="text"
             value={form.name}
@@ -109,7 +109,7 @@ export function SkillsManager({ skills, onChanged, onError }: Props) {
         </div>
 
         <div className="field">
-          <label>Instructions (markdown)</label>
+          <label>Instructions (Markdown)</label>
           <textarea
             className="skill-code"
             value={form.content}
@@ -122,7 +122,7 @@ export function SkillsManager({ skills, onChanged, onError }: Props) {
         <div className="modal-actions">
           <button className="btn btn-ghost" onClick={() => setForm(null)} disabled={busy}>Cancel</button>
           <button className="btn btn-primary" onClick={save} disabled={busy}>
-            {busy ? 'Saving…' : isNew ? 'Create skill' : 'Save changes'}
+            {busy ? 'Saving…' : isNew ? 'Create Skill' : 'Save Changes'}
           </button>
         </div>
       </div>
@@ -137,7 +137,7 @@ export function SkillsManager({ skills, onChanged, onError }: Props) {
           Reusable instructions you can pin to a chat or call with <code>/name</code>.
           Each is a <code>.md</code> file stored in <code>skills/</code>.
         </div>
-        <button className="btn btn-primary" onClick={startNew}><Icon name="plus" size={16} />New skill</button>
+        <button className="btn btn-primary" onClick={startNew}><Icon name="plus" size={16} />New Skill</button>
       </div>
 
       {skills.length === 0 && (
@@ -147,7 +147,7 @@ export function SkillsManager({ skills, onChanged, onError }: Props) {
       <div className="skills-rows">
         {skills.map(s => (
           <div className="skills-row" key={s.name}>
-            <button className="skills-row-main" onClick={() => startEdit(s)} title="Edit this skill">
+            <button className="skills-row-main" onClick={() => startEdit(s)} title="Edit This Skill">
               <span className="skills-row-name">/{s.name}</span>
               <span className="skills-row-desc">{s.description}</span>
             </button>
@@ -157,7 +157,7 @@ export function SkillsManager({ skills, onChanged, onError }: Props) {
                 <button className="btn btn-ghost" onClick={() => setConfirmDel(null)} disabled={busy}>Cancel</button>
               </span>
             ) : (
-              <button className="skills-row-del" title="Delete skill" aria-label="Delete skill" onClick={() => setConfirmDel(s.name)}><Icon name="trash" size={16} /></button>
+              <button className="skills-row-del" title="Delete Skill" aria-label="Delete Skill" onClick={() => setConfirmDel(s.name)}><Icon name="trash" size={16} /></button>
             )}
           </div>
         ))}

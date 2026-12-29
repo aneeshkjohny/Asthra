@@ -189,7 +189,7 @@ export function Composer(p: Props) {
       {pinned.length > 0 && (
         <div className="composer-pending">
           {pinned.map(name => (
-            <div className="pending-chip skill-chip" key={name} title={`Skill pinned to this chat`}>
+            <div className="pending-chip skill-chip" key={name} title="Skill Pinned to This Chat">
               <span className="chip-icon"><Icon name="bolt" /></span>
               <span className="chip-meta">
                 <span className="chip-name">/{name}</span>
@@ -272,7 +272,7 @@ export function Composer(p: Props) {
 
       {skillPanel && (
         <div className="skill-panel" ref={panelRef}>
-          <div className="skill-panel-head">Skills for this chat <span className="skill-panel-sub">pinned skills apply to every reply here</span></div>
+          <div className="skill-panel-head">Skills for This Chat <span className="skill-panel-sub">pinned skills apply to every reply here</span></div>
           {skills.length === 0 && (
             <div className="skill-empty">No skills found. Add a .md file (or a folder with instruction.md) under <b>skills/</b>.</div>
           )}
@@ -295,7 +295,7 @@ export function Composer(p: Props) {
               className="skill-add"
               onClick={() => { setSkillPanel(false); p.onAddSkill?.() }}
             >
-              <Icon name="plus" size={16} />New skill…
+              <Icon name="plus" size={16} />New Skill…
             </button>
           </div>
         </div>
@@ -310,15 +310,15 @@ export function Composer(p: Props) {
           hidden
           onChange={e => addFiles(e.target.files)}
         />
-        <button className="tool-btn" onClick={() => fileRef.current?.click()} title="Attach files" aria-label="Attach files">
+        <button className="tool-btn" onClick={() => fileRef.current?.click()} title="Attach Files" aria-label="Attach Files">
           <Icon name="clip" />
-          <span className="tip">Attach files</span>
+          <span className="tip">Attach Files</span>
         </button>
         <button
           className={`tool-btn ${skillPanel ? 'active' : ''} ${pinned.length ? 'has' : ''}`}
           onClick={() => setSkillPanel(v => !v)}
-          title="Skills for this chat"
-          aria-label="Skills for this chat"
+          title="Skills for This Chat"
+          aria-label="Skills for This Chat"
           aria-expanded={skillPanel}
         >
           <Icon name="bolt" />
@@ -328,17 +328,17 @@ export function Composer(p: Props) {
           <button
             className={`tool-btn ${p.think ? 'active' : ''}`}
             onClick={() => p.onThink(!p.think)}
-            title="Toggle thinking"
+            title="Toggle Thinking"
             aria-label="Thinking"
             aria-pressed={p.think}
           >
             <Icon name="bulb" />
-            <span className="tip">{p.think ? 'Thinking: on' : 'Thinking: off'}</span>
+            <span className="tip">{p.think ? 'Thinking: On' : 'Thinking: Off'}</span>
           </button>
         )}
         <div className="composer-hint">Enter to send · Shift+Enter for a new line · / for skills</div>
         {p.streaming ? (
-          <button className="stop-btn" onClick={p.onStop} title="Stop generating" aria-label="Stop generating">
+          <button className="stop-btn" onClick={p.onStop} title="Stop Generating" aria-label="Stop Generating">
             <Icon name="stop" />
           </button>
         ) : (

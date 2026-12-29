@@ -46,10 +46,10 @@ export function ModelMenu({ models, model, reachable, onPick }: Props) {
 
   return (
     <div className="model-wrap">
-      <button ref={buttonRef} className="model-btn" aria-label={`Model: ${model || 'No model'}`}
+      <button ref={buttonRef} className="model-btn" aria-label={`Model: ${model || 'No Model'}`}
         aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}>
         <span className={`dot ${reachable && model ? '' : 'off'}`} />
-        <span className="model-name">{model || 'No model'}</span>
+        <span className="model-name">{model || 'No Model'}</span>
         <Icon name="down" size={16} />
       </button>
       {open && (
