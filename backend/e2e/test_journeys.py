@@ -53,6 +53,22 @@ def test_a_remote_picture_is_not_loaded(open_app, outside):
     assert outside == []
 
 
+def test_a_reply_says_which_parts_of_a_long_file_were_read(open_app, tmp_path):
+    lines = [f"{i}. Nothing of note on this day." for i in range(3000)]
+    lines[2000] += " The lantern is on shelf B4."
+    file = tmp_path / "diary.txt"
+    file.write_text("\n".join(lines), encoding="utf-8")
+    page = open_app()
+    page.locator("input[type=file]").set_input_files(file)
+    expect(page.get_by_text("diary.txt")).to_be_visible()
+    send(page, "Where is the lantern?")
+    note = page.locator(".msg.assistant .msg-sources")
+    expect(note).to_contain_text("Only parts of long files were read: diary.txt (")
+    said = note.inner_text()
+    page.reload()
+    expect(note).to_have_text(said)
+
+
 def test_stop_keeps_what_was_already_written(open_app):
     page = open_app()
     ask(page, "tell it slowly")

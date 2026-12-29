@@ -28,6 +28,7 @@ def add(conv_id: str, role: str, content: str,
         attachments: list[dict[str, Any]] | None = None,
         thinking: str | None = None,
         tools: list[dict[str, Any]] | None = None,
+        sources: list[dict[str, Any]] | None = None,
         replace_last: bool = False, replaces: str | None = None) -> dict[str, Any]:
     """Save a message. With `replace_last`, it takes the place of the previous reply, and with
     `replaces` that of the message with this ID and all after it. LookupError if there is none.
@@ -44,10 +45,10 @@ def add(conv_id: str, role: str, content: str,
             raise LookupError("Message not found")
         t.execute(
             "INSERT INTO messages"
-            " (id, conversation_id, role, content, thinking, images, attachments, tools, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?)",
+            " (id, conversation_id, role, content, thinking, images, attachments, tools, sources, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?)",
             (msg_id, conv_id, role, content, thinking,
-             _json(image_names), _json(attachments), _json(tools), now),
+             _json(image_names), _json(attachments), _json(tools), _json(sources or []), now),
         )
         found = t.execute(
             "UPDATE conversations SET updated_at=? WHERE id=?",
@@ -58,7 +59,7 @@ def add(conv_id: str, role: str, content: str,
     return {
         "id": msg_id, "conversation_id": conv_id, "role": role, "content": content,
         "thinking": thinking, "attachments": attachments, "images": image_names,
-        "tools": tools, "created_at": now,
+        "tools": tools, "sources": sources or [], "created_at": now,
     }
 
 

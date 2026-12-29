@@ -51,6 +51,7 @@ class Turn:
         self.regenerate = regenerate
         self.content = self.thinking = ""
         self.tools: list[dict[str, Any]] = []
+        self.sources: list[dict[str, Any]] = []  # the parts of long files that the model got
         self.events: asyncio.Queue[Event | None] = asyncio.Queue()
         self.ended = ""  # early, that is: "stopped" by the reader or "interrupted"
         self.writing = False
@@ -124,6 +125,8 @@ class Turn:
             self.thinking += event["text"]
         elif event["type"] == "tool":
             self.tools.append({k: event[k] for k in ("name", "args", "result")})
+        elif event["type"] == "sources":
+            self.sources = event["files"]
 
     def _save(self, last: Event) -> None:
         """Save the reply, marked if it is not complete. A new reply that failed never replaces an old one."""
@@ -135,7 +138,7 @@ class Turn:
             return
         content = f"{self.content}\n\n{mark}".strip() if mark else self.content
         self.messages.add(self.chat, "assistant", content, thinking=self.thinking or None,
-                          tools=self.tools, replace_last=self.regenerate)
+                          tools=self.tools, sources=self.sources, replace_last=self.regenerate)
 
     def close(self) -> None:
         self.events.put_nowait(None)

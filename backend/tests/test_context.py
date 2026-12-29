@@ -69,20 +69,27 @@ def test_everything_is_sent_when_it_fits(client, ollama, small):
     assert send(client, history) == [] and sent(ollama) == history
 
 
-def test_a_long_file_is_cut_but_the_question_is_not(client, ollama, small):
-    file = attach(client, "long.txt", 15_000)
-    question = {"role": "user", "content": "What is this?", "attachments": [file]}
-    [warning] = send(client, [question])
-    [message] = sent(ollama)
-    assert message["content"].startswith("What is this?\n\nAttached file contents:")
-    assert 3000 < len(message["content"]) < 3700 and "long.txt" in warning
+def test_a_file_that_is_long_for_this_window_is_given_in_parts(client, ollama, small):
+    file = attach(client, "long.txt", 15_000)  # another window would have room for all of it
+    assert send(client, [{"role": "user", "content": "What is this?", "attachments": [file]}]) == []
+    [question] = sent(ollama)  # nothing in the rest of it matches
+    assert question["content"].startswith("What is this?\n\nAttached file contents:\n\n[File: long.txt, only")
+    assert 400 < question["content"].count("x ") < 1000
 
 
-def test_a_file_from_earlier_in_the_chat_is_cut_rather_than_dropped(client, ollama, small):
+def test_a_file_from_earlier_in_the_chat_is_not_dropped(client, ollama, small):
     first = {"role": "user", "content": "Read this.", "attachments": [attach(client, "long.txt", 15_000)]}
-    [warning] = send(client, [first, *turns("x", "ok", "And the end?")[1:]])
+    assert send(client, [first, *turns("x", "ok", "And the end?")[1:]]) == []
     assert [m["role"] for m in sent(ollama)] == ["user", "assistant", "user"]
-    assert "long.txt" in warning
+    assert sent(ollama)[0]["content"].count("x ") > 400
+
+
+def test_files_that_are_too_long_together_are_cut(client, ollama, small):
+    files = [attach(client, name, 1700) for name in ("a.txt", "b.txt", "c.txt")]
+    [warning] = send(client, [{"role": "user", "content": "What is this?", "attachments": files}])
+    [message] = sent(ollama)
+    assert message["content"].startswith("What is this?") and "cut here" in message["content"]
+    assert 3000 < len(message["content"]) < 3700 and "a.txt, b.txt, c.txt: cut short" in warning
 
 
 def test_a_question_that_is_too_long_is_sent_whole_with_a_warning(client, ollama, small):
@@ -93,10 +100,9 @@ def test_a_question_that_is_too_long_is_sent_whole_with_a_warning(client, ollama
 def test_project_documents_get_what_is_left(client, ollama, small):
     project = client.post("/api/projects", json={"name": "p"}).json()["id"]
     client.post(f"/api/projects/{project}/files", files={"file": ("doc.txt", b"d " * 4500, "text/plain")})
-    [warning] = send(client, turns("q " * 500, "a " * 500, "now"), project_id=project)
-    documents = sent(ollama)[-2]["content"]
+    assert send(client, turns("q " * 500, "a " * 500, "now"), project_id=project) == []
     assert [m["role"] for m in sent(ollama)] == ["user", "assistant", "user", "user"]
-    assert 500 < documents.count("d ") < 800 and "doc.txt was cut short" in warning
+    assert 500 < sent(ollama)[-2]["content"].count("d ") < 800
 
 
 @pytest.mark.parametrize("sample, real", [  # counted by Ollama for llama3.2:3b

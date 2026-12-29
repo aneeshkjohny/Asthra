@@ -1,7 +1,7 @@
 import { memo, useState } from 'react'
 import { Markdown } from './Markdown'
 import type { Attachment, Message as Msg, ToolCall } from '../../api'
-import { KIND_ICON, attachmentsOf, fmtBytes } from '../../util'
+import { KIND_ICON, attachmentsOf, describeSources, fmtBytes } from '../../util'
 
 function formatArgs(args?: Record<string, unknown>): string {
   if (!args) return ''
@@ -140,6 +140,9 @@ export const Message = memo(function Message({ msg, streaming, stats, isLast, on
             {msg.thinking ? <ThinkingBlock text={msg.thinking} /> : null}
             {msg.tools && msg.tools.length > 0 ? <ToolsBlock tools={msg.tools} /> : null}
             <Markdown text={msg.content || (streaming ? '' : '')} streaming={streaming} />
+            {msg.sources && msg.sources.length > 0 && (
+              <div className="msg-sources">Only parts of long files were read: {describeSources(msg.sources)}</div>
+            )}
             {!streaming && (msg.content || isLast) && (
               <div className="msg-actions">
                 {hasArtifact && onOpenArtifact && (

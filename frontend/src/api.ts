@@ -97,6 +97,16 @@ export interface ToolCall {
   result?: string
 }
 
+/** What the model was given of a file that is too long to give whole. */
+export interface Source {
+  name: string
+  /** Counted from 1. Empty if the file has none. */
+  pages: number[]
+  /** This many parts, of so many. */
+  parts: number
+  of: number
+}
+
 export interface Message {
   id: string
   conversation_id: string
@@ -106,6 +116,7 @@ export interface Message {
   attachments?: Attachment[]
   images: string[]
   tools?: ToolCall[]
+  sources?: Source[]
   created_at: string
 }
 
@@ -138,6 +149,8 @@ export type ReplyEvent =
   | { type: 'status'; text: string }
   /** Something the model will not get to read for this reply. */
   | { type: 'warning'; text: string }
+  /** The parts of long files that the model gets to read for this reply. */
+  | { type: 'sources'; files: Source[] }
   | { type: 'delta'; text: string }
   | { type: 'thinking'; text: string }
   | { type: 'tool'; name: string; args?: Record<string, unknown>; result?: string }

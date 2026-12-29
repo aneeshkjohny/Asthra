@@ -1,5 +1,5 @@
 // Small shared UI helpers.
-import type { Attachment, Message } from './api'
+import type { Attachment, Message, Source } from './api'
 
 /** A message's files. Chats from old versions only stored the names of images. */
 export function attachmentsOf(msg: Message): Attachment[] {
@@ -27,4 +27,27 @@ export function fmtBytes(n?: number): string {
     i++
   }
   return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`
+}
+
+/** Numbers as people write them: 1–3, 12, 47 */
+function ranges(numbers: number[]): string {
+  const runs: number[][] = []
+  for (const n of numbers) {
+    const run = runs[runs.length - 1]
+    if (run && run[run.length - 1] === n - 1) run.push(n)
+    else runs.push([n])
+  }
+  return runs.map(run => (run.length > 2 ? `${run[0]}–${run[run.length - 1]}` : run.join(', '))).join(', ')
+}
+
+/** Which parts of long files the model was given. */
+export function describeSources(sources: Source[]): string {
+  const used = sources.filter(s => s.parts > 0).map(({ name, pages, parts, of }) => {
+    if (parts === of) return `${name} (all)`
+    if (!pages.length) return `${name} (${parts} of ${of} parts)`
+    return `${name} (page${pages.length > 1 ? 's' : ''} ${ranges(pages)})`
+  })
+  const unused = sources.filter(s => s.parts === 0).map(s => s.name)
+  const rest = !unused.length ? '' : 'nothing from ' + (unused.length > 3 ? `${unused.length} other files` : unused.join(', '))
+  return [used.join(', '), rest].filter(Boolean).join('; ')
 }

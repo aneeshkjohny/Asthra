@@ -155,8 +155,23 @@ def _m004_message_search(c: sqlite3.Connection) -> None:
               " VALUES ('delete', old.search_id, old.content); END")
 
 
+def _m005_chunks(c: sqlite3.Connection) -> None:
+    """The text of files in pieces, to give the model those that match a question."""
+    c.execute("ALTER TABLE extractions ADD COLUMN complete INTEGER NOT NULL DEFAULT 1")
+    c.execute("ALTER TABLE messages ADD COLUMN sources TEXT NOT NULL DEFAULT '[]'")
+    c.execute("CREATE TABLE chunks (id INTEGER PRIMARY KEY, file_id TEXT NOT NULL"
+              " REFERENCES extractions(file_id) ON DELETE CASCADE, page INTEGER, text TEXT NOT NULL)")
+    c.execute("CREATE INDEX idx_chunks_file ON chunks(file_id)")
+    # Filled by extraction.put(), a file at a time: a trigger would be much slower.
+    c.execute("CREATE VIRTUAL TABLE chunk_search USING fts5("
+              "text, content='chunks', content_rowid='id', tokenize='trigram')")
+    c.execute("CREATE TRIGGER chunk_removed AFTER DELETE ON chunks BEGIN"
+              " INSERT INTO chunk_search(chunk_search, rowid, text) VALUES ('delete', old.id, old.text); END")
+
+
 # Append only. Never edit or reorder a migration that has been released.
-MIGRATIONS = [_m001_add_columns, _m002_remove_orphans, _m003_extractions, _m004_message_search]
+MIGRATIONS = [_m001_add_columns, _m002_remove_orphans, _m003_extractions, _m004_message_search,
+              _m005_chunks]
 
 
 def _backup(version: int) -> None:

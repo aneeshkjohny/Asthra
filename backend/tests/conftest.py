@@ -62,6 +62,9 @@ def _handler(fake):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if self.path == "/api/show":
                 model = next((m for m in fake.models if m["name"] == body["model"]), {})
+                if "ocr" in body["model"] and fake.ocr_status != 200:
+                    self._send(404, b'{"error": "model not found"}')
+                    return
                 self._send(200, json.dumps({
                     "capabilities": model.get("capabilities", []),
                     "model_info": {"general.architecture": "fake",

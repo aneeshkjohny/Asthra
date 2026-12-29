@@ -37,6 +37,7 @@ def test_values_are_read(tmp_path):
     ("ASTHRA_MAX_UPLOAD_MB", "1.5", "ASTHRA_MAX_UPLOAD_MB must be a number (got '1.5')"),
     ("ASTHRA_MAX_UPLOAD_MB", "0", "ASTHRA_MAX_UPLOAD_MB must be between 1 and"),
     ("ASTHRA_MAX_EXTRACT_CHARS", "-1", "ASTHRA_MAX_EXTRACT_CHARS must be between"),
+    ("ASTHRA_MAX_FILE_CHARS", "0", "ASTHRA_MAX_FILE_CHARS must be between"),
     ("ASTHRA_MAX_OCR_PAGES", "many", "ASTHRA_MAX_OCR_PAGES must be a number"),
     ("ASTHRA_PROJECT_DOCS_LIMIT", "x", "ASTHRA_PROJECT_DOCS_LIMIT must be a number"),
 ])

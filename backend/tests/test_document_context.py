@@ -60,14 +60,14 @@ def test_a_file_name_cannot_close_its_block(client, ollama):
     assert re.search(r'^<document name="[^"<>\n]*">$', documents, re.M), documents
 
 
-def test_a_cut_document_is_still_closed(client, ollama, monkeypatch):
+def test_a_document_in_parts_is_closed_too(client, ollama, monkeypatch):
     from app import config
 
     monkeypatch.setattr(config, "PROJECT_DOCS_LIMIT", 60)
     chat = chat_with_files(client, ("a.txt", "a" * 100), ("b.txt", "b" * 100))
     documents = send(client, ollama, chat)[1]["content"]
-    assert documents.count("<document ") == documents.count("</document>") == 1
-    assert "[... project documents truncated ...]" in documents and "b" * 5 not in documents
+    assert documents.count("<document ") == documents.count("</document>") == 2
+    assert '<document name="a.txt" shown="1 of 1 parts">' in documents
 
 
 def test_the_documents_are_not_saved_in_the_chat(client, ollama):

@@ -65,6 +65,7 @@ def row_to_message(row) -> dict[str, Any]:
         "attachments": attachments,
         "images": images,
         "tools": tools,
+        "sources": json.loads(row["sources"] or "[]") if "sources" in keys else [],
         "created_at": with_zone(row["created_at"]),
     }
 
