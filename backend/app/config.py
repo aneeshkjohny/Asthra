@@ -46,6 +46,10 @@ PROJECT_DOCS_LIMIT = _number("ASTHRA_PROJECT_DOCS_LIMIT", 120_000, 0, 10_000_000
 # How many tokens a model gets to read and write at once. 0: what models.json says for each model.
 CONTEXT_WINDOW = _number("ASTHRA_CONTEXT_WINDOW", 0, 0, 10_000_000)
 
+# How many replies are written at the same time. The others wait: together they need more memory
+# than most computers have, and all of them would become slow.
+MAX_GENERATIONS = _number("ASTHRA_MAX_GENERATIONS", 1, 1, 100)
+
 # Scanned PDF pages: the local model that reads them, and how many are read per file.
 OCR_MODEL = os.environ.get("ASTHRA_OCR_MODEL", manifest.OCR_MODEL)
 MAX_OCR_PAGES = _number("ASTHRA_MAX_OCR_PAGES", 6, 0, 1000)

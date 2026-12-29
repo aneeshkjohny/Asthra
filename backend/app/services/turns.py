@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
 
+from .. import config
 from ..logging_setup import log, request_id, where
 from ..models import message as messages
 
@@ -20,6 +21,7 @@ STOPPED = "*(Stopped.)*"
 INTERRUPTED = "*(Reply interrupted.)*"
 
 _running: dict[str, "Turn"] = {}  # by chat
+_slots = asyncio.Semaphore(config.MAX_GENERATIONS)
 
 
 class Busy(Exception):
@@ -77,12 +79,15 @@ class Turn:
         try:
             if not self.ended:
                 self.writing = True
-                async for event in events:
-                    if event["type"] in ("done", "error"):
-                        last = event
-                    else:
-                        self._collect(event)
-                        self.events.put_nowait(event)
+                if _slots.locked():
+                    self.events.put_nowait({"type": "status", "text": "Waiting for another reply to finish…"})
+                async with _slots:
+                    async for event in events:
+                        if event["type"] in ("done", "error"):
+                            last = event
+                        else:
+                            self._collect(event)
+                            self.events.put_nowait(event)
         except asyncio.CancelledError:
             pass  # see end()
         except Exception as e:

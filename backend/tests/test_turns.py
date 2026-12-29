@@ -7,7 +7,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from conftest import add_history, new_chat, post_turn, running_app, saved, send
+from conftest import add_history, new_chat, post_turn, running_app, saved, send, texts
 
 INTERRUPTED = "*(Reply interrupted.)*"
 
@@ -176,6 +176,50 @@ def test_a_reply_is_saved_when_the_server_stops(dirs, slow, background):
     reply.exception(10)  # it may end in an error of the test client, which closed in the middle of it
     with running_app() as client:
         assert saved(client, chat)[-1] == ("assistant", f"first\n\n{INTERRUPTED}")
+
+
+WAITING = "Waiting for another reply to finish…"
+
+
+def test_replies_are_written_one_after_the_other(client, ollama, slow, background):
+    first = background(send, client, content="one")
+    assert slow.waiting.wait(10)
+    second = background(send, client, content="two")
+    with pytest.raises(TimeoutError):
+        second.result(0.3)
+    assert len(ollama.requests) == 1  # the model has not been asked yet
+    slow.go_on()
+    assert WAITING not in texts(first.result(10), "status")
+    assert texts(second.result(10), "status") == [WAITING, "Waiting for the model…"]
+    assert [r["messages"][-1]["content"] for r in ollama.requests] == ["one", "two"]
+
+
+@pytest.mark.parametrize("how", ["stopped", "gone"])
+def test_a_reply_that_ends_early_makes_room_for_the_next(client, slow, background, how):
+    chat = new_chat(client)
+    if how == "gone":
+        leave_after(client, chat, "first")
+    else:
+        reply = background(send, client, chat)
+        wait_for_words(chat)
+        waiting = new_chat(client)
+        queued = background(send, client, waiting)
+        until(lambda: saved(client, waiting))
+        client.post(f"/api/conversations/{waiting}/stop")  # one that waits can be stopped too
+        assert queued.result(10)[-1]["reason"] == "stopped" and saved(client, waiting) == [("user", "hi")]
+        client.post(f"/api/conversations/{chat}/stop")
+        reply.result(10)
+    slow.go_on()
+    assert send(client)[-1]["type"] == "done"
+
+
+def test_more_at_once_is_a_setting(monkeypatch, request, slow, background):
+    monkeypatch.setenv("ASTHRA_MAX_GENERATIONS", "2")
+    client = request.getfixturevalue("client")
+    replies = [background(send, client) for _ in range(2)]
+    until(lambda: len(request.getfixturevalue("ollama").requests) == 2)
+    slow.go_on()
+    assert all(WAITING not in texts(r.result(10), "status") for r in replies)
 
 
 PNG = b"\x89PNG\r\n\x1a\n a picture"
