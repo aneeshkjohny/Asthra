@@ -36,6 +36,7 @@ What changed for the people who use Asthra, the newest version first. Versions f
 ### Fixed
 
 - Scanned PDFs no longer stop a chat, and the scanned pages of a mixed PDF are read.
+- The **Copy** button of a code block copies the code. For highlighted code it copied `[object Object]`.
 - Line breaks in messages, headers in Word files, and numbers in scanned pages are kept.
 - A model that repeats itself without end is stopped, and the repeated text is kept only once. Models that only read scanned pages are marked as such and no longer chosen for a chat by themselves.
 - Saving the settings of a chat no longer limits its replies to 2048 tokens unasked. A chat remembers whether the model thinks first.

@@ -1,26 +1,8 @@
-import { memo, useState } from 'react'
+import { memo } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
-import { Icon } from '../../Icon'
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <button
-      className={`copy-btn ${copied ? 'copied' : ''}`}
-      onClick={() => {
-        navigator.clipboard.writeText(text).then(() => {
-          setCopied(true)
-          setTimeout(() => setCopied(false), 1600)
-        })
-      }}
-    >
-      <Icon name={copied ? 'check' : 'copy'} size={14} />
-      {copied ? 'Copied' : 'Copy'}
-    </button>
-  )
-}
+import { CopyButton } from '../../CopyButton'
 
 interface Props {
   text: string
@@ -30,17 +12,16 @@ interface Props {
 export const Markdown = memo(function Markdown({ text, streaming }: Props) {
   const components: Components = {
     pre({ children }) {
-      // Grab raw code text + language from the child <code>
+      // The code and its language, from the child <code>
       const child = Array.isArray(children) ? children[0] : children
       const codeEl = (child as any)?.props
-      const codeText: string = codeEl?.children ?? ''
       const match = /language-(\w+)/.exec(codeEl?.className ?? '')
       const lang = match ? match[1] : 'text'
       return (
         <div className="code-block">
           <div className="code-head">
             <span className="code-lang">{lang}</span>
-            <CopyButton text={codeText} />
+            <CopyButton text={codeEl?.children} />
           </div>
           <pre>{children}</pre>
         </div>
