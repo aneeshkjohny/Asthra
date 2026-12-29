@@ -24,9 +24,10 @@ def _remove(path: str) -> None:
 
 
 def delete_everything() -> None:
-    """Remove every chat, project and uploaded file, and the copies the app made of them."""
+    """Remove every chat, test run, project and uploaded file, and the copies the app made of them."""
     with db.transaction() as t:
-        for table in ("messages", "conversations", "project_files", "projects", "extractions"):
+        for table in ("messages", "conversations", "project_files", "projects", "extractions",
+                      "run_results", "runs"):
             t.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed table names
         for index in ("chunk_search", "message_search"):  # deleted words can stay in an index for a while
             t.execute(f"INSERT INTO {index}({index}) VALUES ('delete-all')")  # noqa: S608

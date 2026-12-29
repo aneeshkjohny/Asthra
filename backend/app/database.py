@@ -169,9 +169,19 @@ def _m005_chunks(c: sqlite3.Connection) -> None:
               " INSERT INTO chunk_search(chunk_search, rowid, text) VALUES ('delete', old.id, old.text); END")
 
 
+def _m006_runs(c: sqlite3.Connection) -> None:
+    """The tests in the playground. Several models can get the same input."""
+    c.execute("CREATE TABLE runs (id TEXT PRIMARY KEY, task TEXT NOT NULL, title TEXT NOT NULL,"
+              " input TEXT NOT NULL, settings TEXT NOT NULL, created_at TEXT NOT NULL)")
+    c.execute("CREATE TABLE run_results (id TEXT PRIMARY KEY, run_id TEXT NOT NULL"
+              " REFERENCES runs(id) ON DELETE CASCADE, model TEXT NOT NULL, content TEXT NOT NULL,"
+              " stats TEXT NOT NULL, created_at TEXT NOT NULL)")
+    c.execute("CREATE INDEX idx_run_results ON run_results(run_id)")
+
+
 # Append only. Never edit or reorder a migration that has been released.
 MIGRATIONS = [_m001_add_columns, _m002_remove_orphans, _m003_extractions, _m004_message_search,
-              _m005_chunks]
+              _m005_chunks, _m006_runs]
 
 
 def _backup(version: int) -> None:

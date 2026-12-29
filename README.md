@@ -178,7 +178,7 @@ CI runs these, and checks for known vulnerabilities, on every pull request. [CON
 | `ASTHRA_CONTEXT_WINDOW` | per model, in `backend/models.json` (8192 if not listed) | Tokens a model reads and writes at once. What does not fit is left out, and Asthra says so. More needs more memory |
 | `ASTHRA_MAX_GENERATIONS` | `1` | How many replies are written at the same time, over all chats. The others wait. Each needs memory of its own |
 | `ASTHRA_MAX_UPLOAD_MB` | `100` | Largest file that can be attached |
-| `ASTHRA_RETENTION_DAYS` | off | Chats not updated for this many days are removed when the app starts |
+| `ASTHRA_RETENTION_DAYS` | off | Chats not updated, and test runs not used, for this many days are removed when the app starts |
 | `ASTHRA_LOG_LEVEL` | `INFO` | How much the server logs. Logs never hold what was said, or file names |
 | `ASTHRA_ENABLE_PYTHON_TOOL` | off | `1` lets models run Python code on your computer, with your permissions |
 | `ASTHRA_ALLOW_CLOUD_MODELS` | off | `1` shows Ollama cloud models. Chats and files sent to them leave your computer |
@@ -192,7 +192,7 @@ python3 backend/backup.py restore ~/asthra-backup    # stop Asthra first
 
 Files that were attached but never sent stay in `uploads/`. `python3 backend/cleanup.py` lists the ones no chat refers to, and `--delete` removes them.
 
-A backup holds the database, uploaded files and skills, with a checksum of each. **It contains your chats and files**: keep it as carefully as the originals, outside the project folder. Restoring checks every file first and deletes nothing: what it replaces is moved to `backend/replaced-<date>`.
+A backup holds the database, uploaded files and skills, with a checksum of each. **It contains your chats, test runs and files**: keep it as carefully as the originals, outside the project folder. Restoring checks every file first and deletes nothing: what it replaces is moved to `backend/replaced-<date>`.
 
 If something goes wrong:
 
@@ -204,9 +204,9 @@ If something goes wrong:
 
 ## 🧹 Export, Delete and Retention
 
-**Settings → Data** downloads a zip of every chat (readable and JSON), project and attached file, or deletes all of them. Deleting also removes the copies kept from upgrades and restores; your skills, the model server address, and backups you saved elsewhere, stay.
+**Settings → Data** downloads a zip of every chat (readable and JSON), test run (JSON), project and attached file, or deletes all of them. Deleting also removes the copies kept from upgrades and restores; your skills, the model server address, and backups you saved elsewhere, stay.
 
-With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at startup, and the log says how many. Backups and the copies kept from upgrades and restores still hold them.
+With `ASTHRA_RETENTION_DAYS` set, chats not updated and test runs not used for that long are removed at startup, and the log says how many. Backups and the copies kept from upgrades and restores still hold them.
 
 ## 🔌 API (If You Want to Script Against It)
 
@@ -217,7 +217,8 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at
 - `POST /api/models/own?name=` — add a model; the body is a GGUF file
 - `POST /api/conversations/{id}/turns` with `{"content", "attachments", "model", "think", "tools"}` — add a message and stream the reply (SSE). Asthra saves both. `{"regenerate": true}` answers the last message again, and `"replaces": "<message id>"` puts the message in the place of an earlier one. [The events](docs/reply-stream.md) are described separately. A chat gets one reply at a time: 409 while it is being written
 - `POST /api/conversations/{id}/stop` — end the reply that is being written; what there is of it is saved
-- `POST /api/playground/runs` with `{"task": "make", "model", "text", "temperature"}` — give one input to a model, outside of any chat, and stream the result (SSE). `make` asks for a web page
+- `POST /api/playground/runs` with `{"task": "make", "model", "text", "temperature"}` — give one input to a model, outside of any chat, and stream the result (SSE). `make` asks for a web page. A complete result is saved, and `done` has the ID of its run
+- `POST /api/playground/runs/{id}/results` with `{"model"}` — give the same input to another model · `GET /api/playground/runs` — the latest 50 · `GET|DELETE /api/playground/runs/{id}`
 - `GET /api/search?q=` — full-text search across all conversations
 - `POST /api/upload` — multipart file upload (images / documents / PDFs) · `GET /api/uploads/{name}`
 - `GET /api/conversations/{id}/export?format=md|html` — download a conversation
@@ -268,7 +269,7 @@ release.sh             # builds a release: see CONTRIBUTING.md
 
 ## 🔒 Privacy
 
-- **Chats and files stay on your computer**, in a local SQLite file and folder, as long as the models run on this computer and cloud models stay off (both are the defaults). If you set another computer's address in **Settings → Models** or `OLLAMA_URL`, chats and attached documents are sent there, unencrypted unless the address is `https` or your network encrypts it.
+- **Chats, test runs and files stay on your computer**, in a local SQLite file and folder, as long as the models run on this computer and cloud models stay off (both are the defaults). If you set another computer's address in **Settings → Models** or `OLLAMA_URL`, chats, tests and attached documents are sent there, unencrypted unless the address is `https` or your network encrypts it.
 - There are no API keys and no telemetry: the server talks only to Ollama, and to Hugging Face or the Ollama library when you look for a model there. They then get what you typed and your internet address, and nothing from your chats.
 - Installing downloads open-source libraries (`pip`, `npm`) and, only if you agree, Ollama and models. Models that you add in the app are downloaded by Ollama, from Hugging Face or its own library.
 - The server only listens on `127.0.0.1` and rejects requests from other websites.

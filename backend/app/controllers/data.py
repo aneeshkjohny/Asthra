@@ -10,8 +10,9 @@ from starlette.background import BackgroundTask
 from .. import config, model_server
 from ..logging_setup import log
 from ..models import conversation, data, message, project
+from ..models import run as runs
 from ..schemas import DeleteEverything
-from ..services import turns
+from ..services import playground, turns
 from ..views import export as views_export
 
 router = APIRouter()
@@ -34,7 +35,7 @@ def about_data() -> dict:
 
 @router.get("/api/export")
 def export_everything() -> StreamingResponse:
-    """A zip of every chat (JSON and Markdown), project and uploaded file."""
+    """A zip of every chat (JSON and Markdown), test run (JSON), project and uploaded file."""
     # A nameless file next to the data: the zip can be large, and nothing is left behind.
     archive = tempfile.TemporaryFile(dir=config.DATA_DIR)  # noqa: SIM115 - closed once sent
     views_export.write_zip(
@@ -42,6 +43,7 @@ def export_everything() -> StreamingResponse:
         ((c, message.list_for(c["id"])) for c in conversation.list_all()),
         ((p, project.file_paths(p["id"])) for p in project.list_all()),
         data.upload_paths(),
+        runs.each(),
     )
     size = archive.tell()
     archive.seek(0)
@@ -57,6 +59,7 @@ def export_everything() -> StreamingResponse:
 @router.delete("/api/data")
 async def delete_everything(_: DeleteEverything) -> dict:
     await turns.stop_all()
+    await playground.stop_all()
     await run_in_threadpool(data.delete_everything)
-    log.warning("All chats, projects and uploaded files were deleted on request")
+    log.warning("All chats, test runs, projects and uploaded files were deleted on request")
     return {"ok": True}

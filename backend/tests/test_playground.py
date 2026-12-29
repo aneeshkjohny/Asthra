@@ -1,9 +1,12 @@
 """A test in the playground: one input for one model, without anything from the chats."""
+import io
+import json
 import threading
 import time
+import zipfile
 
 import pytest
-from conftest import add_history, new_chat, send, sse_events, texts, visit_until
+from conftest import add_history, new_chat, running_app, send, sse_events, texts, visit_until
 
 RUNS = "/api/playground/runs"
 PAGE = "```html\n<!doctype html><title>Tips</title>\n```"
@@ -89,7 +92,10 @@ def test_a_failure_of_our_own_is_reported_without_the_input(client, monkeypatch,
 
 def test_a_model_that_goes_round_in_circles_is_stopped(client, ollama):
     ollama.chat_lines = [{"message": {"content": "Round and round it goes. "}}] * 2000 + [{"done": True}]
-    assert run(client)[-1]["reason"] == "repetition"
+    last = run(client)[-1]
+    assert last["reason"] == "repetition"
+    [result] = client.get(f"{RUNS}/{last['run']}").json()["results"]
+    assert result["content"].count("Round and round") == 1 and result["stats"]["reason"] == "repetition"
 
 
 def test_a_sign_of_life_is_sent_while_nothing_happens(client, slow, background, monkeypatch):
@@ -122,3 +128,135 @@ def test_leaving_ends_the_test_and_makes_room_for_the_next(client, ollama, slow)
     visit_until(client, RUNS, {"task": "make", "model": "m1", "text": "x"}, "first")
     ollama.chat_lines = [{"message": {"content": "next"}}, {"done": True}]
     assert texts(run(client), "status") == ["Waiting for the model…"]  # and not for the one that was left
+
+
+def run_page(client, ollama, text="a tip calculator", **changes):
+    ollama.chat_lines = [{"message": {"content": PAGE}},
+                         {"done": True, "done_reason": "stop", "eval_count": 30}]
+    return run(client, text=text, **changes)[-1]["run"]
+
+
+def add_result(client, run_id, model="m2"):
+    return client.post(f"{RUNS}/{run_id}/results", json={"model": model})
+
+
+def test_a_complete_run_is_still_there_after_a_restart(dirs, ollama):
+    with running_app() as client:
+        saved = run_page(client, ollama, temperature=0.9)
+    with running_app() as client:
+        [listed] = client.get(RUNS).json()
+        assert {k: listed[k] for k in ("id", "task", "title", "models")} == {
+            "id": saved, "task": "make", "title": "Tips", "models": ["m1"]}
+        whole = client.get(f"{RUNS}/{saved}").json()
+    assert whole["created_at"].endswith("+00:00")
+    assert (whole["input"], whole["settings"]) == ({"text": "a tip calculator"}, {"temperature": 0.9})
+    [result] = whole["results"]
+    assert (result["model"], result["content"]) == ("m1", PAGE)
+    assert (result["stats"]["eval_count"], result["stats"]["reason"]) == (30, "stop")
+
+
+@pytest.mark.parametrize("lines", [
+    [{"message": {"content": "par"}}, {"error": "out of memory"}],
+    [{"message": {"content": "par"}}],  # the model server stopped in the middle
+    [{"done": True}],  # not a word
+])
+def test_what_is_not_complete_is_not_saved(client, ollama, lines):
+    ollama.chat_lines = lines
+    assert "run" not in run(client)[-1]
+    assert client.get(RUNS).json() == []
+
+
+def test_a_run_that_was_left_is_not_saved(client, slow):
+    visit_until(client, RUNS, {"task": "make", "model": "m1", "text": "left"}, "first")
+    slow.go_on()
+    run(client, text="next")  # only one at a time: the one that was left has ended by now
+    assert [r["title"] for r in client.get(RUNS).json()] == ["next"]
+
+
+def test_a_run_without_a_title_is_called_like_its_input(client, ollama):
+    ollama.chat_lines = [{"message": {"content": "Sorry."}}, {"done": True}]
+    run(client, text="  First line\nsecond line " + "x" * 100)
+    assert client.get(RUNS).json()[0]["title"] == "First line second line " + "x" * 37
+
+
+def test_another_model_gets_the_same_input_and_settings(client, ollama):
+    first = run_page(client, ollama, temperature=0.9)
+    response = add_result(client, first)
+    assert sse_events(response.text)[-1]["run"] == first
+    one, other = ollama.requests
+    assert other == {**one, "model": "m2"}
+    assert [r["model"] for r in client.get(f"{RUNS}/{first}").json()["results"]] == ["m1", "m2"]
+    assert [r["models"] for r in client.get(RUNS).json()] == [["m1", "m2"]]
+
+
+def test_a_run_that_is_gone_is_not_found(client, ollama):
+    first = run_page(client, ollama)
+    assert client.delete(f"{RUNS}/{first}").json() == {"ok": True}
+    assert client.get(RUNS).json() == []
+    assert [client.get(f"{RUNS}/{first}").status_code, client.delete(f"{RUNS}/{first}").status_code,
+            add_result(client, first).status_code] == [404, 404, 404]
+    assert add_result(client, run_page(client, ollama), "big:cloud").status_code == 400
+
+
+def test_the_latest_runs_come_first(client, ollama):
+    runs = [run_page(client, ollama, text=str(i)) for i in range(52)]
+    assert [r["id"] for r in client.get(RUNS).json()] == runs[:1:-1]
+
+
+@pytest.mark.parametrize("everything", [False, True])
+def test_a_run_deleted_while_a_model_writes_does_not_come_back(client, ollama, slow, background, everything):
+    waits = ollama.chat_lines
+    first = run_page(client, ollama)
+    ollama.chat_lines = waits
+    other = background(add_result, client, first)
+    assert slow.waiting.wait(10)
+    path, body = ("/api/data", {"confirm": "DELETE"}) if everything else (f"{RUNS}/{first}", None)
+    assert client.request("DELETE", path, json=body).is_success
+    slow.go_on()
+    last = sse_events(other.result(10).text)[-1]
+    assert "run" not in last and (last.get("code"), last.get("reason")) == (
+        (None, "stopped") if everything else ("not_saved", None))
+    assert client.get(RUNS).json() == []
+
+
+def test_a_new_run_does_not_outlive_deleting_everything(client, slow, background):
+    new = background(run, client)
+    assert slow.waiting.wait(10)
+    assert client.request("DELETE", "/api/data", json={"confirm": "DELETE"}).is_success
+    slow.go_on()
+    assert new.result(10)[-1] == {"type": "done", "reason": "stopped"}
+    assert client.get(RUNS).json() == []
+
+
+def test_deleting_everything_leaves_nothing_of_a_run_in_the_database(client, ollama, dirs):
+    add_result(client, run_page(client, ollama, text="SECRET-CANARY page"))
+    assert client.request("DELETE", "/api/data", json={"confirm": "DELETE"}).is_success
+    for name in ("asthra.db", "asthra.db-wal"):
+        path = dirs["data"] / name
+        assert not path.exists() or b"SECRET-CANARY" not in path.read_bytes()
+
+
+def test_the_export_has_the_runs(client, ollama):
+    first = run_page(client, ollama)
+    archive = zipfile.ZipFile(io.BytesIO(client.get("/api/export").content))
+    exported = json.loads(archive.read(f"playground/make-{first}.json"))
+    assert exported == client.get(f"{RUNS}/{first}").json()
+
+
+def test_runs_expire_only_if_a_limit_is_set(dirs, ollama, monkeypatch, caplog):
+    with running_app() as client:
+        old, used_again, new = (run_page(client, ollama, text=t) for t in ("old", "used again", "new"))
+        from app import database
+
+        long_ago = "2020-01-01T00:00:00+00:00"
+        database.execute("UPDATE run_results SET created_at=? WHERE run_id<>?", (long_ago, new))
+        database.execute("UPDATE runs SET created_at=? WHERE id<>?", (long_ago, new))
+        add_result(client, used_again)
+    with running_app() as client:
+        assert len(client.get(RUNS).json()) == 3
+    monkeypatch.setenv("ASTHRA_RETENTION_DAYS", "30")
+    caplog.set_level("INFO")
+    with running_app() as client:
+        assert {r["id"] for r in client.get(RUNS).json()} == {used_again, new}
+        assert client.get(f"{RUNS}/{old}").status_code == 404
+    assert "Removed 1 test run(s) not used for 30 days" in caplog.text
