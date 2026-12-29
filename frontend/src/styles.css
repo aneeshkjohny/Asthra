@@ -706,7 +706,9 @@ details.models-part { margin: 0; border-top: 1px solid var(--border); padding-to
 .topbar h1.conv-title { display: block; margin: 0; }
 .pg { flex: 1; min-height: 0; display: grid; grid-template-columns: 308px minmax(0, 1fr); }
 .pg-task { width: 100%; min-height: 36px; font-family: inherit; text-align: left; }
-.pg-task.active .icon { color: var(--accent); }
+.pg-task.active .icon, .pg-old.active > .icon { color: var(--accent); }
+.pg-old .title { line-height: 1.4; }
+.pg-old small { display: block; overflow: hidden; font-size: 12px; font-weight: 400; color: var(--text-muted); text-overflow: ellipsis; }
 
 .pg-setup { display: flex; flex-direction: column; padding: 18px 18px 0; overflow-y: auto; border-right: 1px solid var(--border); }
 .pg-setup h2 { margin: 0 0 12px; font-size: 14px; font-weight: 650; }

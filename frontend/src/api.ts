@@ -223,6 +223,21 @@ export interface RunInput {
   temperature: number
 }
 
+/** A test in the playground that was run before. */
+export interface TestRun {
+  id: string
+  task: RunInput['task']
+  title: string
+  models: string[]
+  created_at: string
+}
+
+export interface TestRunDetails extends Omit<TestRun, 'models'> {
+  input: Pick<RunInput, 'text'>
+  settings: Pick<RunInput, 'temperature'>
+  results: { id: string; model: string; content: string; stats: Partial<Stats> & { reason: string }; created_at: string }[]
+}
+
 const PROTOCOL = 1
 
 const BASE = '' // same-origin; vite proxies /api in dev
@@ -428,6 +443,19 @@ export const api = {
   /** Give the same input to another model. */
   async addResult(run: string, model: string, onEvent: (event: ReplyEvent) => void, signal?: AbortSignal): Promise<void> {
     return follow(await fetch(`${BASE}/api/playground/runs/${run}/results`, { ...sending('POST', { model }), signal }), onEvent)
+  },
+
+  /** The latest ones, without their input and results. */
+  testRuns(): Promise<TestRun[]> {
+    return fetch(`${BASE}/api/playground/runs`).then(r => json<TestRun[]>(r))
+  },
+
+  testRun(id: string): Promise<TestRunDetails> {
+    return fetch(`${BASE}/api/playground/runs/${id}`).then(r => json<TestRunDetails>(r))
+  },
+
+  deleteTestRun(id: string): Promise<void> {
+    return fetch(`${BASE}/api/playground/runs/${id}`, { method: 'DELETE' }).then(ok)
   },
 
   /** End the reply that is being written. What there is of it is saved. */

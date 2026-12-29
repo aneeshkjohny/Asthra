@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import type { Model } from '../../api'
+import { useEffect, useRef, useState } from 'react'
+import type { Model, TestRunDetails } from '../../api'
 import { Icon } from '../../Icon'
 import { ModelMenu } from '../chat/ModelMenu'
 import { MakeView } from './MakeView'
@@ -19,11 +19,11 @@ const NOTES: Record<string, string> = {
 
 function Facts({ result }: { result?: Result }) {
   const { state, about, stats } = result ?? {}
-  const speed = stats && stats.eval_duration_s > 0 ? Math.round(stats.eval_count / stats.eval_duration_s) : 0
+  const speed = stats?.eval_count && stats.eval_duration_s ? Math.round(stats.eval_count / stats.eval_duration_s) : 0
   return (
     <span className="pg-facts" role="status">
       {state === 'failed' ? 'Failed' : state !== 'done' ? about : (
-        <>{stats && describeTime(stats.duration_s)}{speed > 0 && <><i />{speed} tokens/s</>}</>
+        <>{stats?.duration_s != null && describeTime(stats.duration_s)}{speed > 0 && <><i />{speed} tokens/s</>}</>
       )}
     </span>
   )
@@ -51,16 +51,22 @@ interface Props {
   preferred: string // the model of the chat, which is offered first
   reachable: boolean
   elsewhere: string // the other computer that the models are on
+  opened: TestRunDetails | null // an earlier run, to be shown
+  saved: string | null // the run on screen
+  onSaved: (run: string | null) => void
+  onError: (message: string) => void
   onRetry: () => void
   onAddModels: () => void
 }
 
 /** Where models are tested: the input on the left, and what they made of it on the right. */
-export function Playground({ task: id, hidden, models, preferred, reachable, elsewhere, onRetry, onAddModels }: Props) {
+export function Playground({
+  task: id, hidden, models, preferred, reachable, elsewhere, opened, saved, onSaved, onError, onRetry, onAddModels,
+}: Props) {
   const [text, setText] = useState('')
   const [temperature, setTemperature] = useState(0.2)
   const [picked, setPicked] = useState<string[]>([]) // one model, or two to compare
-  const { results, running, missing, run, stop } = useRun()
+  const { results, running, missing, run, stop, show } = useRun(saved, onSaved)
   const stage = useRef<HTMLElement>(null)
 
   const task = taskOf(id)
@@ -72,9 +78,20 @@ export function Playground({ task: id, hidden, models, preferred, reachable, els
 
   const input = { task: id, text, temperature }
   const left = missing(input, names)
-  const ready = !!text.trim() && !!names[0] && reachable && !running
+  const installed = (name: string) => suited.some(m => m.name === name)
+  const ready = !!text.trim() && names.every(installed) && reachable && !running
   const shown = names.map(name => results.find(r => r.model === name))
   const changed = shown.some(Boolean) && left.length === names.length && shown.every(r => r?.state !== 'stopped' && r?.state !== 'failed')
+
+  useEffect(() => {
+    if (!opened) return
+    if (running) return onError('A test is running. Stop it, or wait until it is done.')
+    setText(opened.input.text)
+    setTemperature(opened.settings.temperature)
+    setPicked([...new Set(opened.results.map(r => r.model))].slice(0, 2))
+    show({ task: opened.task, ...opened.input, ...opened.settings }, opened)
+    onSaved(opened.id)
+  }, [opened])
 
   function start() {
     if (!ready) return
@@ -144,6 +161,7 @@ export function Playground({ task: id, hidden, models, preferred, reachable, els
                     </button>
                   )}
                 </header>
+                {name && models.length > 0 && !installed(name) && <p className="pg-note">{name} is not installed, so it cannot be run again.</p>}
                 {result?.state === 'failed' && <p className="pg-note" role="alert">{result.about}</p>}
                 {result?.reason && NOTES[result.reason] && <p className="pg-note">{NOTES[result.reason]}</p>}
                 <div className="pg-body">

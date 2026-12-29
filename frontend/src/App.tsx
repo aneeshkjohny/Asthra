@@ -11,6 +11,7 @@ import { ModelMenu } from './features/chat/ModelMenu'
 import { Playground } from './features/playground/Playground'
 import { TestList } from './features/playground/TestList'
 import { taskOf, type TaskId } from './features/playground/tasks'
+import { useRuns } from './features/playground/useRuns'
 import { WorkspaceSwitch } from './features/workspaces/WorkspaceSwitch'
 import { extractArtifact, type Artifact } from './features/chat/artifact'
 import { useChatStream } from './features/chat/useChatStream'
@@ -75,6 +76,7 @@ export default function App() {
   const [workspace, setWorkspace] = useState<WorkspaceId>('chat')
   const [test, setTest] = useState<TaskId>('make')
   const [playgroundOpened, setPlaygroundOpened] = useState(false)
+  const testRuns = useRuns(setToast)
   const {
     models, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
     ollamaWarning, dismissOllamaWarning, dataInfo, elsewhere,
@@ -246,11 +248,14 @@ export default function App() {
 
   function openWorkspace(id: WorkspaceId) {
     setWorkspace(id)
-    if (id === 'playground') setPlaygroundOpened(true)
+    if (id !== 'playground') return
+    setPlaygroundOpened(true)
+    void testRuns.refresh()
   }
 
-  function openTest(task: TaskId) {
+  function openTest(task: TaskId, run?: string) {
     setTest(task)
+    if (run) void testRuns.open(run)
     if (isNarrow()) setSidebarCollapsed(true)
   }
 
@@ -367,7 +372,10 @@ export default function App() {
         searchResults={searchResults}
         onSearch={doSearch}
         onPickResult={pickResult}
-        instead={workspace === 'playground' ? <TestList current={test} onOpen={openTest} /> : undefined}
+        instead={workspace === 'playground' ? (
+          <TestList task={test} runs={testRuns.runs} current={testRuns.current} onOpen={task => openTest(task)}
+            onOpenRun={run => openTest(run.task, run.id)} onDeleteRun={testRuns.remove} />
+        ) : undefined}
       />
 
       {!sidebarCollapsed && (
@@ -412,6 +420,7 @@ export default function App() {
 
         {playgroundOpened && (
           <Playground task={test} hidden={workspace !== 'playground'} models={models} preferred={model}
+            opened={testRuns.opened} saved={testRuns.current} onSaved={testRuns.show} onError={setToast}
             reachable={!modelsError} elsewhere={elsewhere || ''} onRetry={() => loadModels()} onAddModels={() => openSettings('models')} />
         )}
         {/* Hidden, not removed: a reply goes on, and what was typed stays. */}

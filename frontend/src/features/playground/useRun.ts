@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { api, type ReplyEvent, type RunInput, type Stats } from '../../api'
+import { api, type ReplyEvent, type RunInput, type Stats, type TestRunDetails } from '../../api'
 
 export interface Result {
   model: string
@@ -7,17 +7,17 @@ export interface Result {
   about: string // what is happening, or what went wrong
   content: string
   reason?: string // why it ended, in the words of docs/reply-stream.md
-  stats?: Stats
+  stats?: Partial<Stats>
 }
 
-/** Running a test with one or more models and following the results. */
-export function useRun() {
+/** Running a test with one or more models and following the results. `saved` is the run they belong to. */
+export function useRun(saved: string | null, onSaved: (run: string | null) => void) {
   const [results, setResults] = useState<Result[]>([]) // of one input, and one for each model
-  const [made, setMade] = useState<{ from?: string; run?: string }>({}) // that input, and where they are saved
+  const [madeFrom, setMadeFrom] = useState('') // that input
   const connection = useRef<AbortController | null>(null)
 
   /** The models that have no result for this input yet. */
-  const missing = (input: RunInput, models: string[]) => JSON.stringify(input) !== made.from ? models
+  const missing = (input: RunInput, models: string[]) => JSON.stringify(input) !== madeFrom ? models
     : models.filter(m => !results.some(r => r.model === m && r.state === 'done'))
 
   /** One after the other: together they would share the graphics card, and the times would say nothing. */
@@ -25,10 +25,11 @@ export function useRun() {
     const { signal } = (connection.current = new AbortController())
     const left = missing(input, models)
     const from = JSON.stringify(input)
-    const more = from === made.from && left.length > 0 // for the results that are there already
+    const more = from === madeFrom && left.length > 0 // for the results that are there already
     const todo = left.length ? left : models
-    let saved = more ? made.run : undefined
-    setMade({ from, run: saved })
+    let run = more ? saved : null
+    setMadeFrom(from)
+    onSaved(run)
     setResults(all => [
       ...(more ? all.filter(r => !todo.includes(r.model)) : []),
       ...todo.map((model): Result => ({ model, state: 'waiting', about: 'Waits for the First Model', content: '' })),
@@ -47,16 +48,16 @@ export function useRun() {
         else if (event.type === 'error') change({ state: 'failed', about: event.text })
         else if (event.type === 'done') {
           change({ state: 'done', about: '', reason: event.reason, stats: event.stats })
-          saved = event.run ?? saved
+          run = event.run ?? run
+          if (event.run) onSaved(run)
         }
       }
       change({ state: 'running', about: 'Waiting for the model…' })
       try {
-        await (saved ? api.addResult(saved, model, follow, signal) : api.run({ ...input, model }, follow, signal))
+        await (run ? api.addResult(run, model, follow, signal) : api.run({ ...input, model }, follow, signal))
       } catch (e) {
         change({ state: 'failed', about: e instanceof Error ? e.message : String(e) })
       }
-      if (!signal.aborted) setMade({ from, run: saved })
     }
   }
 
@@ -66,5 +67,12 @@ export function useRun() {
     setResults(all => all.filter(r => r.state !== 'waiting').map(r => (r.state === 'running' ? { ...r, state: 'stopped', about: 'Stopped' } : r)))
   }
 
-  return { results, running: results.some(r => r.state === 'running' || r.state === 'waiting'), missing, run, stop }
+  /** Show what was saved earlier. */
+  function show(input: RunInput, { results: old }: TestRunDetails) {
+    setMadeFrom(JSON.stringify(input))
+    setResults([...new Map(old.map(({ model, content, stats: { reason, ...stats } }): [string, Result] => [
+      model, { model, state: 'done', about: '', content, reason, stats }])).values()])
+  }
+
+  return { results, running: results.some(r => r.state === 'running' || r.state === 'waiting'), missing, run, stop, show }
 }
