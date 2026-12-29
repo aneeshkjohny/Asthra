@@ -16,6 +16,7 @@ export function useTheme() {
     root.style.setProperty('--fill-hover', hover)
     root.style.setProperty('--accent-soft', soft)
     root.style.setProperty('--accent-soft-strong', strong)
+    root.style.setProperty('--logo', shades(accent, 'light').accent) // on a light tile in both themes
     localStorage.setItem('asthra-theme', theme)
     localStorage.setItem('asthra-accent', accent)
   }, [theme, accent])

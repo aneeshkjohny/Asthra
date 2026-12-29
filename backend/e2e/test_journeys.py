@@ -305,8 +305,11 @@ def test_the_accent_colour_is_kept_and_stays_readable(open_app):
     page.get_by_role("button", name="Settings").click()
     page.get_by_role("button", name="Appearance").click()
     expect(page.get_by_role("radio", name="Burgundy")).to_be_checked()
+    arrow = page.locator(".sidebar .logo path")
+    expect(arrow).to_have_css("fill", "rgb(122, 31, 53)")
     page.get_by_text("Cobalt").click()
     expect(new_chat).to_have_css("background-color", "rgb(36, 70, 176)")
+    expect(arrow).to_have_css("fill", "rgb(36, 70, 176)")
     page.reload()
     expect(new_chat).to_have_css("background-color", "rgb(36, 70, 176)")
 
@@ -319,6 +322,8 @@ def test_the_accent_colour_is_kept_and_stays_readable(open_app):
     page.get_by_text("Dark", exact=True).last.click()
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
     assert serious_findings(page) == [], "yellow, dark"
+    page.get_by_text("Cobalt").click()
+    expect(arrow).to_have_css("fill", "rgb(36, 70, 176)")  # as in the light: what is behind it stays light
 
 
 # True once every animation that ends has ended: colours are not measured mid-fade.
