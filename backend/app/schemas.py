@@ -33,10 +33,17 @@ class TurnIn(BaseModel):
 class RunIn(BaseModel):
     """A test in the playground: one input for one model."""
     model_config = ConfigDict(extra="forbid")
-    task: Literal["make", "review"]
+    task: Literal["make", "review", "picture"]
     model: str = Field(min_length=1)
-    text: str = Field(max_length=200_000, pattern=r"\S")  # what to make, or the code
+    text: str = Field(max_length=200_000, pattern=r"\S")  # what to make, the code, or the question
+    picture: str | None = Field(None, pattern=r"^[0-9a-f]{32}\.(?i:png|jpe?g|webp)$")  # the ID of an upload
     temperature: float = Field(0.2, ge=0, le=2)
+
+    @model_validator(mode="after")
+    def _has_a_picture_if_it_is_about_one(self) -> "RunIn":
+        if (self.task == "picture") != (self.picture is not None):
+            raise ValueError("A test about a picture needs one, and no other test has one")
+        return self
 
 
 class ResultIn(BaseModel):

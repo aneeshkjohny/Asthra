@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List uploaded files that no chat refers to, and remove them if asked.
+"""List uploaded files that no chat or test run refers to, and remove them if asked.
 
     python3 backend/cleanup.py             list them, with their total size
     python3 backend/cleanup.py --delete    remove the listed files
@@ -12,16 +12,16 @@ import sys
 import time
 
 from app import config
-from app.models import conversation
+from app.models import upload
 
 MIN_AGE_SECONDS = 24 * 60 * 60  # a file just attached may not have been sent yet
 
 
 def unused() -> list[tuple[str, int]]:
-    """The path and size of each old upload that no message refers to."""
+    """The path and size of each old upload that no message or test run refers to."""
     if not os.path.isfile(config.DB_PATH):  # without it every file would look unused
         raise SystemExit(f"Not done: there is no database at {config.DB_PATH}.")
-    referred = conversation.referenced_files()
+    referred = upload.in_use()
     newest = time.time() - MIN_AGE_SECONDS
     found = []
     with os.scandir(config.UPLOAD_DIR) as entries:
@@ -41,7 +41,7 @@ def main(arguments: list[str]) -> int:
         return 2
     found = unused()
     if not found:
-        print("Nothing to remove: every upload is referred to by a chat, or is less than a day old.")
+        print("Nothing to remove: every upload is in use, or is less than a day old.")
         return 0
     for path, size in found:
         print(f"{size:>12,}  {path}")

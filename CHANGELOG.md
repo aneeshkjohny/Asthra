@@ -10,10 +10,10 @@ What changed for the people who use Asthra, the newest version first. Versions f
 - **Settings → Models**: find models on Hugging Face, see what they can do, how they scored and whether they fit your computer, and download them; add a model of your own from a GGUF file, and remove models. Models can also be on another computer.
 - Editing the last question and answering it again; a separate draft for each chat; renaming chats.
 - **Settings → Data**: export everything, delete everything. Chats can also be removed after a number of days (`ASTHRA_RETENTION_DAYS`).
-- `backend/backup.py` to back up and restore, and `backend/cleanup.py` to find files that no chat refers to.
+- `backend/backup.py` to back up and restore, and `backend/cleanup.py` to find files that no chat or test refers to.
 - Warnings when the model does not get all of a file or chat, when Ollama is not running, and when it is too old.
 - **Settings → Appearance**: light or dark, and the colour of buttons and icons: one of six, or your own.
-- **Playground**, next to the chat: test a model with one input, outside of any chat. **Generate Code**: describe a page, watch the model write it, and use it right there. **Review Code**: the comments of the model are shown below the lines they are about, with suggested fixes. Two models can get the same input, one after the other, to compare them. Tests are saved and can be opened again.
+- **Playground**, next to the chat: test a model with one input, outside of any chat. **Generate Code**: describe a page, watch the model write it, and use it right there. **Review Code**: the comments of the model are shown below the lines they are about, with suggested fixes. **Ask About a Picture**: the answer is shown beside the picture. Two models can get the same input, one after the other, to compare them. Tests are saved and can be opened again.
 - Settings for one chat have a place of their own, at the top of the chat. **Settings** is for the whole app.
 - Use with the keyboard alone, names for screen readers, and better contrast.
 

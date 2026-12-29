@@ -1,4 +1,6 @@
 """The main things a person does, in a real browser."""
+import struct
+import zlib
 from itertools import pairwise
 
 import pytest
@@ -673,6 +675,57 @@ def test_the_buttons_above_a_review_lead_to_its_comments(open_app):
     expect(note).to_be_focused()
 
 
+def png(tmp_path, width=1200, height=800):
+    """A picture of one colour."""
+    def part(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    path = tmp_path / "photo.png"
+    rows = (b"\0" + b"\x2e\x7d\x5b" * width) * height
+    size = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", size) + part(b"IDAT", zlib.compress(rows))
+                     + part(b"IEND", b""))
+    return path
+
+
+def test_a_question_about_a_picture_is_answered_beside_it(open_app, ollama, tmp_path):
+    ollama.capabilities = ["completion", "vision"]
+    page = open_app()
+    open_playground(page, "Ask About a Picture")
+    page.get_by_label("Question").fill("How many are there?")
+    run = page.get_by_role("button", name="Run", exact=True)
+    expect(run).to_be_disabled()  # without a picture there is nothing to ask about
+    (tmp_path / "drawing.svg").write_text("<svg/>")
+    page.get_by_label("Picture", exact=True).set_input_files(tmp_path / "drawing.svg")
+    expect(page.locator(".toast")).to_contain_text("Choose a PNG, JPEG or WebP picture.")
+    page.get_by_label("Picture", exact=True).set_input_files(png(tmp_path))
+    shown = page.get_by_role("img", name="What the question is about")
+    expect(shown).to_be_visible()
+    run.click()
+    result = page.get_by_role("article", name="Result of m1")
+    expect(result.locator("strong")).to_have_text("1 picture")
+    expect(result).to_contain_text("You asked: How many are there?")
+    assert shown.evaluate("e => e.naturalWidth") == 1200
+    left, right = shown.bounding_box(), result.bounding_box()
+    assert left["x"] + left["width"] < right["x"]
+
+    page.reload()
+    open_playground(page, "Ask About a Picture")
+    earlier_runs(page).get_by_role("button", name="How many are there?").click()
+    expect(result.locator("strong")).to_have_text("1 picture")
+    assert shown.evaluate("e => e.decode().then(() => e.naturalWidth)") == 1200
+    expect(run).to_be_enabled()
+
+
+def test_it_says_so_if_no_model_can_look_at_pictures(open_app):
+    page = open_app()
+    open_playground(page, "Ask About a Picture")
+    result = page.get_by_role("article")
+    expect(result).to_contain_text("None of your models can look at pictures.")
+    result.get_by_role("button", name="Add Models…").click()
+    expect(page.get_by_role("dialog")).to_be_visible()
+
+
 def test_each_kind_of_test_keeps_its_own_input_and_goes_on(open_app, ollama):
     page = open_app()
     open_playground(page)
@@ -805,19 +858,29 @@ def test_the_playground_fits_into_the_window(open_app, ollama, width):
     expect(page.locator(".pg .model-btn").first).to_be_in_viewport()  # also where it is below the input
 
 
+@pytest.mark.parametrize("task", ["Review Code", "Ask About a Picture"], ids=["review", "picture"])
 @pytest.mark.parametrize("width", [1440, 1280, 900, 390, 320])
-def test_reviews_fit_into_the_window(open_app, ollama, width):
+def test_reviews_and_pictures_fit_into_the_window(open_app, ollama, tmp_path, task, width):
     ollama.models = ["m1", "a-model-with-quite-a-long-name:12b"]
+    ollama.capabilities = ["completion", "vision"]
     page = open_app(viewport={"width": width, "height": 800})
-    open_playground(page, "Review Code")
-    page.get_by_label("Code to Review").fill("x = '" + "long" * 60 + "'\n" * 6)
+    open_playground(page, task)
+    if task == "Review Code":
+        page.get_by_label("Code to Review").fill("x = '" + "long" * 60 + "'\n" * 6)
+    else:
+        page.get_by_label("Picture", exact=True).set_input_files(png(tmp_path))
+        page.get_by_label("Question").fill("What is it?")
     page.get_by_role("button", name="Compare").click()
     page.get_by_role("button", name="Run Both").click()
-    expect(page.locator(".rv nav")).to_have_count(2)
+    expect(page.locator(".rv nav, .pg-result .md strong")).to_have_count(2)
     one, other = (page.get_by_role("article").nth(i).bounding_box() for i in range(2))
     side_by_side = one["x"] + one["width"] + 20 <= other["x"]
     below = one["x"] == other["x"] and one["y"] + one["height"] <= other["y"]
     assert side_by_side if width > 1080 else below, (one, other)
+    if task != "Review Code":
+        picture = page.get_by_role("img", name="What the question is about").bounding_box()
+        assert picture["y"] + picture["height"] <= one["y"] and picture["height"] < 400
+        assert abs(picture["width"] / picture["height"] - 1.5) < 0.02  # not squeezed
     assert too_wide(page) == []
 
 
@@ -888,6 +951,8 @@ def test_no_serious_accessibility_findings(open_app):
     page.get_by_role("button", name="Run", exact=True).click()
     expect(page.get_by_role("note")).to_have_count(3)
     assert serious_findings(page) == [], "a review"
+    open_playground(page, "Ask About a Picture")
+    assert serious_findings(page) == [], "no model for pictures"
     page.get_by_title("Toggle Theme").click()
     page.get_by_role("group", name="Workspace").get_by_role("button", name="Chat").click()
     page.get_by_role("button", name="Settings for This Chat").click()

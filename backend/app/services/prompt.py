@@ -17,7 +17,8 @@ from .excerpts import File
 from .stores import Projects, Skills
 
 
-def _picture(path: str) -> str:
+def picture(path: str) -> str:
+    """In the form in which it is sent to a model."""
     with open(path, "rb") as f:
         return base64.b64encode(f.read()).decode()
 
@@ -55,7 +56,7 @@ async def _entry(m: dict[str, Any], server: Provider, warnings: list[str], with_
             warnings.append(f"{name}: the stored file is missing, so it was not read.")
             continue
         if a.get("kind") == "image":
-            images.append(await run_in_threadpool(_picture, path))
+            images.append(await run_in_threadpool(picture, path))
             continue
         file = await extraction.read(server, path, name)
         warnings += [f"{name}: {note}" for note in file.notes]

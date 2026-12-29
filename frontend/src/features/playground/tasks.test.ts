@@ -9,6 +9,11 @@ test('only models that can write are offered for generating code', () => {
   expect(suitedTo(taskOf('make'), models).map(m => m.name)).toEqual(['gemma4:12b', 'of-an-old-ollama'])
 })
 
+test('only models that see are offered for pictures', () => {
+  const models = [model('llama3.2:3b', 'completion'), model('gemma4:12b', 'completion', 'vision'), model('glm-ocr', 'completion', 'vision', 'ocr')]
+  expect(suitedTo(taskOf('picture'), models).map(m => m.name)).toEqual(['gemma4:12b'])
+})
+
 describe('pageIn', () => {
   const page = '<!doctype html>\n<title>Tips</title>'
 

@@ -7,6 +7,7 @@ from typing import Any
 from .. import database as db
 from .. import timestamps
 from ..timestamps import with_zone
+from . import upload
 
 LATEST = 50
 
@@ -63,10 +64,17 @@ def each() -> Iterator[dict[str, Any]]:
 
 
 def delete(run_id: str) -> bool:
-    return db.execute("DELETE FROM runs WHERE id=?", (run_id,)) > 0
+    return _delete("id=?", (run_id,)) > 0
 
 
 def delete_not_used_since(time: str) -> int:
     """Remove the runs that no model was given since then, and say how many."""
-    return db.execute("DELETE FROM runs WHERE created_at < ? AND id NOT IN"
-                      " (SELECT run_id FROM run_results WHERE created_at >= ?)", (time, time))
+    return _delete("created_at < ? AND id NOT IN (SELECT run_id FROM run_results WHERE created_at >= ?)",
+                   (time, time))
+
+
+def _delete(which: str, params: tuple) -> int:
+    pictures = upload.of_runs(which, params)
+    deleted = db.execute(f"DELETE FROM runs WHERE {which}", params)  # noqa: S608 - callers pass fixed text
+    upload.remove_unused(pictures)
+    return deleted

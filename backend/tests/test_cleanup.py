@@ -37,6 +37,9 @@ def test_only_old_files_that_nothing_refers_to(client, dirs):
     _, legacy_path = upload(client, dirs, "legacy.txt")
     database.execute("INSERT INTO messages (id, conversation_id, role, content, images, created_at)"
                      " VALUES ('old', ?, 'user', '', ?, '2025')", (chat, f'["{legacy_path.name}"]'))
+    tested, tested_path = upload(client, dirs, "tested.png")
+    client.post("/api/playground/runs", json={"task": "picture", "model": "m1", "text": "What is this?",
+                                              "picture": tested["id"]})
     _, fresh_path = upload(client, dirs, "fresh.txt", hours_old=1)
     _, orphan_path = upload(client, dirs, "orphan.txt")
     project = client.post("/api/projects", json={"name": "p"}).json()["id"]
@@ -47,14 +50,15 @@ def test_only_old_files_that_nothing_refers_to(client, dirs):
     result = run()
     assert result.returncode == 0, result.stderr
     assert str(orphan_path) in result.stdout and "1 file(s), 5 bytes" in result.stdout
-    for kept in (sent_path, legacy_path, fresh_path, project_file):
+    in_use = (sent_path, legacy_path, tested_path, fresh_path, project_file)
+    for kept in in_use:
         assert kept.name not in result.stdout
     assert orphan_path.exists()  # listing removes nothing
 
     result = run("--delete")
     assert result.returncode == 0, result.stderr
     assert not orphan_path.exists()
-    assert all(path.exists() for path in (sent_path, legacy_path, fresh_path, project_file))
+    assert all(path.exists() for path in in_use)
 
 
 def test_without_the_database_nothing_is_called_unused(dirs):
