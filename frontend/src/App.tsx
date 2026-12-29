@@ -473,7 +473,7 @@ export default function App() {
               streaming={streaming}
               think={settings.think ?? false}
               canThink={canThink}
-              onThink={v => setSettings(s => ({ ...s, think: v }))}
+              onThink={think => saveSettings({ ...settings, think })}
               onSend={send}
               onStop={stopStreaming}
               editRequest={editRequest}

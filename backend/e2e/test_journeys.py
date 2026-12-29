@@ -229,6 +229,18 @@ def test_models_on_another_computer(open_app, another_computer):
     expect(page.get_by_text("Can't reach Ollama")).to_have_count(0)
 
 
+def test_a_chat_remembers_whether_the_model_thinks_first(open_app, ollama):
+    ollama.capabilities = ["completion", "thinking"]
+    page = open_app()
+    send(page, "hello")
+    thinking = page.get_by_role("button", name="Thinking", exact=True)
+    expect(thinking).to_have_attribute("aria-pressed", "false")
+    with page.expect_response(lambda r: r.request.method == "PATCH"):
+        thinking.click()
+    page.reload()
+    expect(thinking).to_have_attribute("aria-pressed", "true")
+
+
 def test_a_model_is_picked_with_the_keyboard(open_app, ollama):
     ollama.models = ["alpha", "beta-coder", "nu"]
     page = open_app()
