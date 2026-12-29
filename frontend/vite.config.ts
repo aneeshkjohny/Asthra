@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
@@ -16,4 +16,5 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
   },
+  test: { css: true }, // a test checks the colours in styles.css
 })

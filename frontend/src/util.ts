@@ -1,5 +1,6 @@
 // Small shared UI helpers.
 import type { Attachment, Message, Source } from './api'
+import type { IconName } from './Icon'
 
 /** A message's files. Chats from old versions only stored the names of images. */
 export function attachmentsOf(msg: Message): Attachment[] {
@@ -7,14 +8,14 @@ export function attachmentsOf(msg: Message): Attachment[] {
   return (msg.images || []).map(n => ({ name: n, kind: 'image', url: `/api/uploads/${n}` }))
 }
 
-export const KIND_ICON: Record<string, string> = {
-  image: '🖼️',
-  text: '📄',
-  code: '💻',
-  data: '📊',
-  pdf: '📕',
-  office: '📎',
-  file: '📎',
+export const KIND_ICON: Record<Attachment['kind'], IconName> = {
+  image: 'image',
+  text: 'text',
+  code: 'code',
+  data: 'table',
+  pdf: 'text',
+  office: 'text',
+  file: 'file',
 }
 
 export function fmtBytes(n?: number): string {

@@ -2,6 +2,7 @@ import { memo, useState } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
+import { Icon } from '../../Icon'
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
@@ -15,7 +16,8 @@ function CopyButton({ text }: { text: string }) {
         })
       }}
     >
-      {copied ? '✓ Copied' : 'Copy'}
+      <Icon name={copied ? 'check' : 'copy'} size={14} />
+      {copied ? 'Copied' : 'Copy'}
     </button>
   )
 }

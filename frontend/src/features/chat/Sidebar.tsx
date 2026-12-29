@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type Conversation, type SearchResult, type Project } from '../../api'
+import { Icon, Logo } from '../../Icon'
 
 interface Props {
   collapsed: boolean
@@ -23,7 +24,7 @@ interface Props {
   onPickResult: (r: SearchResult) => void
 }
 
-// Per-chat "⋯" menu: move the chat to a project / General, or delete it.
+// Per-chat menu: move the chat to a project / General, or delete it.
 // Rendered with position:fixed (measured from the button) so it is not clipped
 // by the scrollable list and can open past the sidebar's right edge.
 function ConvMenu({
@@ -86,7 +87,7 @@ function ConvMenu({
           setPos({ x, y })
         }}
       >
-        ⋯
+        <Icon name="more" />
       </button>
       {pos && (
         <>
@@ -94,7 +95,7 @@ function ConvMenu({
           <div ref={menuRef} className="convmenu" style={{ left: pos.x, top: pos.y }} onClick={e => e.stopPropagation()}>
             {draftTitle === null ? (
               <button className="convmenu-item" onClick={() => setDraftTitle(conv.title)}>
-                <span className="convmenu-icon">✎</span>
+                <Icon name="edit" size={16} />
                 <span className="convmenu-name">Rename</span>
               </button>
             ) : (
@@ -120,18 +121,18 @@ function ConvMenu({
                 className={`convmenu-item ${conv.project_id === pr.id ? 'current' : ''}`}
                 onClick={() => { onMove(pr.id); close() }}
               >
-                <span className="convmenu-check">{conv.project_id === pr.id ? '✓' : ''}</span>
-                <span className="convmenu-icon">▣</span>
+                <Icon name="folder" size={16} />
                 <span className="convmenu-name">{pr.name}</span>
+                {conv.project_id === pr.id && <Icon name="check" size={16} />}
               </button>
             ))}
             <button
               className={`convmenu-item ${conv.project_id == null ? 'current' : ''}`}
               onClick={() => { onMove(null); close() }}
             >
-              <span className="convmenu-check">{conv.project_id == null ? '✓' : ''}</span>
-              <span className="convmenu-icon">◦</span>
+              <Icon name="chat" size={16} />
               <span className="convmenu-name">General</span>
+              {conv.project_id == null && <Icon name="check" size={16} />}
             </button>
             <div className="convmenu-sep" />
             {confirming ? (
@@ -142,7 +143,7 @@ function ConvMenu({
               </div>
             ) : (
               <button className="convmenu-item danger" onClick={() => setConfirming(true)}>
-                <span className="convmenu-icon">🗑</span>
+                <Icon name="trash" size={16} />
                 <span className="convmenu-name">Delete chat</span>
               </button>
             )}
@@ -166,17 +167,17 @@ export function Sidebar(p: Props) {
     <aside className={`sidebar ${p.collapsed ? 'collapsed' : ''}`}>
       <div className="sidebar-header">
         <div className="brand">
-          <span className="logo">A</span>
+          <Logo />
           Asthra
         </div>
       </div>
 
       <button className="new-chat-btn" title="New chat (Ctrl/⌘+K)" onClick={() => p.onNew()}>
-        <span className="plus">＋</span> New chat
+        <Icon name="plus" /> New chat
       </button>
 
       <div className="search-wrap">
-        <span className="search-ico">⌕</span>
+        <Icon name="search" size={16} />
         <input
           aria-label="Search chats"
           className="search-input"
@@ -185,7 +186,7 @@ export function Sidebar(p: Props) {
           onChange={e => p.onSearch(e.target.value)}
         />
         {p.searchQuery && (
-          <button className="search-clear" title="Clear search" aria-label="Clear search" onClick={() => p.onSearch('')}>✕</button>
+          <button className="search-clear" title="Clear search" aria-label="Clear search" onClick={() => p.onSearch('')}><Icon name="close" size={14} /></button>
         )}
       </div>
 
@@ -216,10 +217,10 @@ export function Sidebar(p: Props) {
           <div className="proj-section">
             <div className="conv-group-label proj-head">
               <span>Projects</span>
-              <button className="proj-add" title="New project" aria-label="New project" onClick={p.onNewProject}>＋</button>
+              <button className="proj-add" title="New project" aria-label="New project" onClick={p.onNewProject}><Icon name="plus" size={16} /></button>
             </div>
             {projectGroups.length === 0 && (
-              <div className="proj-none">None yet — hit ＋ to group related chats</div>
+              <div className="proj-none">None yet. A project groups related chats.</div>
             )}
             {projectGroups.map(({ pr, convs }) => (
               <div key={pr.id} className="proj-group">
@@ -234,9 +235,9 @@ export function Sidebar(p: Props) {
                     aria-label={isOpen(pr.id) ? 'Collapse' : 'Expand'}
                     onClick={e => { e.stopPropagation(); setOpen(o => ({ ...o, [pr.id]: !isOpen(pr.id) })) }}
                   >
-                    {isOpen(pr.id) ? '▾' : '▸'}
+                    <Icon name={isOpen(pr.id) ? 'down' : 'right'} size={16} />
                   </button>
-                  <button className="proj-name">▣ {pr.name}</button>
+                  <button className="proj-name"><Icon name="folder" size={16} /><span>{pr.name}</span></button>
                   <span className="proj-count">{convs.length}</span>
                   <button
                     className="proj-new"
@@ -244,11 +245,11 @@ export function Sidebar(p: Props) {
                     aria-label="New chat in this project"
                     onClick={e => { e.stopPropagation(); p.onNewInProject(pr.id) }}
                   >
-                    ＋
+                    <Icon name="plus" size={16} />
                   </button>
                 </div>
                 {isOpen(pr.id) && convs.length === 0 && (
-                  <div className="conv-empty proj-sub-empty">No chats yet — use ＋ to start one</div>
+                  <div className="conv-empty proj-sub-empty">No chats yet</div>
                 )}
                 {isOpen(pr.id) && convs.map(c => (
                   <div
@@ -298,10 +299,10 @@ export function Sidebar(p: Props) {
       <div className="sidebar-footer">
         <div className="foot-actions">
           <button className="foot-btn" onClick={p.onOpenSettings} title="Chat settings">
-            ⚙ Settings
+            <Icon name="settings" size={16} />Settings
           </button>
           <button className="foot-btn" onClick={p.onTheme} title="Toggle theme">
-            {p.theme === 'light' ? '☾ Dark' : '☀ Light'}
+            <Icon name={p.theme === 'light' ? 'moon' : 'sun'} size={16} />{p.theme === 'light' ? 'Dark' : 'Light'}
           </button>
         </div>
       </div>

@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
 import type { Settings as S, Skill } from '../../api'
+import type { Look } from '../../useTheme'
+import { Icon } from '../../Icon'
+import { AppearanceSettings } from './AppearanceSettings'
 import { DataSettings } from './DataSettings'
 import { ModelServerSettings } from './ModelServerSettings'
 import { SkillsManager } from '../skills/SkillsManager'
 import { useDialog } from '../../useDialog'
 
-export type Tab = 'prefs' | 'skills' | 'server' | 'data'
+export type Tab = 'prefs' | 'look' | 'skills' | 'server' | 'data'
 
 const TITLES: Record<Tab, string> = {
-  prefs: 'Chat settings', skills: 'Skills', server: 'Model server', data: 'Your data',
+  prefs: 'Chat settings', look: 'Appearance', skills: 'Skills', server: 'Model server', data: 'Your data',
 }
 
 interface Props {
@@ -16,6 +19,7 @@ interface Props {
   modelCapabilities: string[]
   onSave: (s: S) => void
   onClose: () => void
+  look: Look
   initialTab?: Tab
   skills?: Skill[]
   onSkillsChanged?: () => void
@@ -56,10 +60,11 @@ export function SettingsModal(p: Props) {
         role="dialog" aria-modal="true" aria-label={TITLES[tab]}>
         <div className="modal-head">
           <h2>{TITLES[tab]}</h2>
-          <button className="icon-btn" onClick={p.onClose} aria-label="Close">✕</button>
+          <button className="icon-btn" onClick={p.onClose} aria-label="Close"><Icon name="close" /></button>
         </div>
         <div className="modal-tabs">
           <button className={`tab ${tab === 'prefs' ? 'on' : ''}`} onClick={() => setTab('prefs')}>Preferences</button>
+          <button className={`tab ${tab === 'look' ? 'on' : ''}`} onClick={() => setTab('look')}>Appearance</button>
           <button className={`tab ${tab === 'skills' ? 'on' : ''}`} onClick={() => setTab('skills')}>Skills</button>
           <button className={`tab ${tab === 'server' ? 'on' : ''}`} onClick={() => setTab('server')}>Model server</button>
           <button className={`tab ${tab === 'data' ? 'on' : ''}`} onClick={() => setTab('data')}>Data</button>
@@ -123,6 +128,8 @@ export function SettingsModal(p: Props) {
             <button className="btn btn-primary" onClick={save}>Save</button>
           </div>
           </>
+          ) : tab === 'look' ? (
+            <AppearanceSettings look={p.look} />
           ) : tab === 'server' ? (
             <ModelServerSettings onChanged={p.onServerChanged} />
           ) : tab === 'data' ? (

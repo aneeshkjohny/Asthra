@@ -64,7 +64,7 @@ def render_html(conv: dict[str, Any], messages: list[dict[str, Any]]) -> str:
         ".meta{color:#8a857c;font-size:13px;margin-bottom:28px}",
         ".msg{margin-bottom:22px}",
         ".role{font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em;",
-        "color:#d97757;margin-bottom:5px}",
+        "color:#7a1f35;margin-bottom:5px}",
         ".thinking{color:#6e6a62;font-style:italic;background:#faf9f5;border-left:3px solid #ecebe4;",
         "padding:8px 12px;border-radius:6px;margin-bottom:8px;white-space:pre-wrap}",
         ".tools{margin:8px 0;font-size:13px}",

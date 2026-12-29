@@ -10,22 +10,24 @@ import { extractArtifact, type Artifact } from './features/chat/artifact'
 import { useChatStream } from './features/chat/useChatStream'
 import { useConversations } from './features/chat/useConversations'
 import { useModels } from './features/settings/useModels'
+import { Icon, Logo, type IconName } from './Icon'
 import { useTheme } from './useTheme'
 import { useToast } from './useToast'
 
-const SUGGESTIONS = [
-  { icon: '✎', text: 'Explain a concept in simple terms' },
-  { icon: '◆', text: 'Build me a small interactive HTML page or chart' },
-  { icon: '⌘', text: 'Help me write and debug some code' },
-  { icon: '⇄', text: 'Summarize or rewrite a piece of text' },
+const SUGGESTIONS: { icon: IconName; text: string }[] = [
+  { icon: 'bulb', text: 'Explain a concept in simple terms' },
+  { icon: 'artifact', text: 'Build me a small interactive HTML page or chart' },
+  { icon: 'code', text: 'Help me write and debug some code' },
+  { icon: 'text', text: 'Summarize or rewrite a piece of text' },
 ]
 
 /** What the model did not get to read. Stays until dismissed or the next message. */
 function ReplyWarnings({ items, onDismiss }: { items: string[]; onDismiss: () => void }) {
   return (
     <div className="reply-warnings" role="alert">
+      <Icon name="alert" />
       <ul>{items.map(item => <li key={item}>{item}</li>)}</ul>
-      <button onClick={onDismiss} title="Dismiss" aria-label="Dismiss warnings">✕</button>
+      <button onClick={onDismiss} title="Dismiss" aria-label="Dismiss warnings"><Icon name="close" size={16} /></button>
     </div>
   )
 }
@@ -38,16 +40,16 @@ function ExportMenu({ convId, title }: { convId: string; title: string }) {
   }
   return (
     <div className="export-wrap">
-      <button className="hamburger export-btn" onClick={() => setOpen(o => !o)} title="Export conversation" aria-label="Export conversation">
-        ⤓
+      <button className="icon-btn" onClick={() => setOpen(o => !o)} title="Export conversation" aria-label="Export conversation">
+        <Icon name="download" />
       </button>
       {open && (
         <>
           <div className="popover-backdrop" onClick={() => setOpen(false)} />
           <div className="export-menu">
             <div className="export-menu-label">{title}</div>
-            <button onClick={() => go('md')}>⭳ Markdown (.md)</button>
-            <button onClick={() => go('html')}>⭳ HTML (.html)</button>
+            <button onClick={() => go('md')}><Icon name="download" size={16} />Markdown (.md)</button>
+            <button onClick={() => go('html')}><Icon name="download" size={16} />HTML (.html)</button>
           </div>
         </>
       )}
@@ -60,7 +62,7 @@ const isNarrow = () => window.innerWidth <= 720
 
 export default function App() {
   const { toast, setToast } = useToast()
-  const { theme, toggleTheme } = useTheme()
+  const look = useTheme()
   const {
     models, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
     ollamaWarning, dismissOllamaWarning, dataInfo, elsewhere,
@@ -321,14 +323,14 @@ export default function App() {
         collapsed={sidebarCollapsed}
         conversations={conversations}
         activeId={activeId}
-        theme={theme}
+        theme={look.theme}
         projects={projects}
         onNew={newChat}
         onSelect={selectConversation}
         onDelete={deleteConversation}
         onRename={renameConversation}
         onMoveProject={moveConversation}
-        onTheme={toggleTheme}
+        onTheme={look.toggleTheme}
         onOpenSettings={() => openSettings('prefs')}
         onNewProject={() => openProjects(null)}
         onOpenProject={id => openProjects(id)}
@@ -345,12 +347,12 @@ export default function App() {
 
       <div className="main">
         <div className="topbar">
-          <button className="hamburger" onClick={() => setSidebarCollapsed(c => !c)} title="Toggle sidebar" aria-label="Toggle sidebar">
-            ☰
+          <button className="icon-btn" onClick={() => setSidebarCollapsed(c => !c)} title="Toggle sidebar" aria-label="Toggle sidebar">
+            <Icon name="menu" />
           </button>
           {activeProject && (
             <button className="proj-chip" title={`Project: ${activeProject.name}`} onClick={() => openProjects(activeProject.id)}>
-              ▣ {activeProject.name}
+              <Icon name="folder" size={16} /><span>{activeProject.name}</span>
             </button>
           )}
           <div className="conv-title">{activeConv?.title || 'New chat'}</div>
@@ -379,7 +381,7 @@ export default function App() {
                     </option>
                   ))}
                 </select>
-                <span className="chev">▾</span>
+                <span className="chev"><Icon name="down" size={16} /></span>
               </div>
               {elsewhere && <div className="model-host" title={`Models on ${elsewhere}`}>Models on {elsewhere}</div>}
               {!elsewhere && currentModel?.changed && (
@@ -416,7 +418,7 @@ export default function App() {
         >
           {messages.length === 0 ? (
             <div className="empty">
-              <div className="big-logo">A</div>
+              <Logo size={52} />
               <h1>How can I help today?</h1>
               <p>
                 {dataInfo?.models_on_this_computer && !dataInfo.cloud_models
@@ -426,7 +428,7 @@ export default function App() {
               <div className="suggestions">
                 {SUGGESTIONS.map((s, i) => (
                   <button key={i} className="suggestion" onClick={() => send(s.text, [])}>
-                    <span className="s-icon">{s.icon}</span>
+                    <Icon name={s.icon} />
                     {s.text}
                   </button>
                 ))}
@@ -453,9 +455,8 @@ export default function App() {
               {/* Where the reply will appear. Present but empty at first, so the text is announced. */}
               {streaming && messages[messages.length - 1]?.id !== 'streaming' && (
                 <div className="msg assistant">
-                  <div className="avatar">A</div>
                   <div className="body">
-                    <div className="role-label">Asthra</div>
+                    <div className="sr-only">Asthra</div>
                     <div className="progress-line" role="status">{progress}</div>
                   </div>
                 </div>
@@ -499,6 +500,7 @@ export default function App() {
       {showSettings && (
         <SettingsModal
           initial={settings}
+          look={look}
           modelCapabilities={caps}
           onSave={saveSettings}
           onClose={() => setShowSettings(false)}

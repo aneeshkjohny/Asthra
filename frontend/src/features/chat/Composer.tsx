@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment, Skill } from '../../api'
+import { Icon } from '../../Icon'
 import { KIND_ICON, fmtBytes } from '../../util'
 
 export interface PendingFile extends Attachment {
@@ -189,11 +190,11 @@ export function Composer(p: Props) {
         <div className="composer-pending">
           {pinned.map(name => (
             <div className="pending-chip skill-chip" key={name} title={`Skill pinned to this chat`}>
-              <span className="chip-icon">⚡</span>
+              <span className="chip-icon"><Icon name="bolt" /></span>
               <span className="chip-meta">
                 <span className="chip-name">/{name}</span>
               </span>
-              <span className="rm" onClick={() => p.onToggleSkill?.(name, false)}>✕</span>
+              <button className="rm" title="Unpin" aria-label={`Unpin ${name}`} onClick={() => p.onToggleSkill?.(name, false)}><Icon name="close" size={14} /></button>
             </div>
           ))}
         </div>
@@ -206,18 +207,20 @@ export function Composer(p: Props) {
               {f.data_url || (f.kind === 'image' && f.url) ? (
                 <img src={f.data_url || f.url} alt="" />
               ) : (
-                <span className="chip-icon">{f.uploading ? <span className="spinner" /> : KIND_ICON[f.kind] || '📎'}</span>
+                <span className="chip-icon">{f.uploading ? <span className="spinner" /> : <Icon name={KIND_ICON[f.kind] ?? 'file'} />}</span>
               )}
               <span className="chip-meta">
                 <span className="chip-name">{f.uploading ? 'Uploading…' : f.name}</span>
                 {!f.uploading && f.size ? <span className="chip-size">{fmtBytes(f.size)}</span> : null}
               </span>
-              <span
+              <button
                 className="rm"
+                title="Remove"
+                aria-label={`Remove ${f.name}`}
                 onClick={() => setFiles(fs => fs.filter((_, j) => j !== i))}
               >
-                ✕
-              </span>
+                <Icon name="close" size={14} />
+              </button>
             </div>
           ))}
         </div>
@@ -245,7 +248,7 @@ export function Composer(p: Props) {
         ref={taRef}
         rows={1}
         value={text}
-        placeholder="Message Asthra…  (attach files, or type / for skills)"
+        placeholder="Ask anything, or attach a file"
         disabled={p.disabled}
         onChange={e => setText(e.target.value)}
         onKeyDown={e => {
@@ -281,7 +284,7 @@ export function Composer(p: Props) {
                 className={`skill-row ${on ? 'on' : ''}`}
                 onClick={() => p.onToggleSkill?.(s.name, !on)}
               >
-                <span className="skill-check">{on ? '✓' : ''}</span>
+                <span className="skill-check">{on && <Icon name="check" size={14} />}</span>
                 <span className="skill-name">/{s.name}</span>
                 <span className="skill-desc">{s.description}</span>
               </button>
@@ -292,7 +295,7 @@ export function Composer(p: Props) {
               className="skill-add"
               onClick={() => { setSkillPanel(false); p.onAddSkill?.() }}
             >
-              ＋ New skill…
+              <Icon name="plus" size={16} />New skill…
             </button>
           </div>
         </div>
@@ -307,16 +310,18 @@ export function Composer(p: Props) {
           hidden
           onChange={e => addFiles(e.target.files)}
         />
-        <button className="tool-btn" onClick={() => fileRef.current?.click()} title="Attach files">
-          📎
+        <button className="tool-btn" onClick={() => fileRef.current?.click()} title="Attach files" aria-label="Attach files">
+          <Icon name="clip" />
           <span className="tip">Attach files</span>
         </button>
         <button
           className={`tool-btn ${skillPanel ? 'active' : ''} ${pinned.length ? 'has' : ''}`}
           onClick={() => setSkillPanel(v => !v)}
           title="Skills for this chat"
+          aria-label="Skills for this chat"
+          aria-expanded={skillPanel}
         >
-          ⚡
+          <Icon name="bolt" />
           <span className="tip">Skills{pinned.length ? ` (${pinned.length})` : ''}</span>
         </button>
         {p.canThink && (
@@ -327,18 +332,18 @@ export function Composer(p: Props) {
             aria-label="Thinking"
             aria-pressed={p.think}
           >
-            ✦
+            <Icon name="bulb" />
             <span className="tip">{p.think ? 'Thinking: on' : 'Thinking: off'}</span>
           </button>
         )}
         <div className="composer-hint">Enter to send · Shift+Enter for a new line · / for skills</div>
         {p.streaming ? (
-          <button className="stop-btn" onClick={p.onStop} title="Stop generating">
-            <span className="sq" />
+          <button className="stop-btn" onClick={p.onStop} title="Stop generating" aria-label="Stop generating">
+            <Icon name="stop" />
           </button>
         ) : (
           <button className="send-btn" onClick={submit} disabled={!canSend} title="Send" aria-label="Send">
-            ↑
+            <Icon name="send" />
           </button>
         )}
       </div>

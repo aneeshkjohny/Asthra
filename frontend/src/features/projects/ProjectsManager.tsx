@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type Project, type ProjectFile, type Skill } from '../../api'
+import { Icon } from '../../Icon'
 import { KIND_ICON, fmtBytes } from '../../util'
 import { useDialog } from '../../useDialog'
 
@@ -155,7 +156,7 @@ export function ProjectsManager(p: Props) {
         <div className="modal wide" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Projects">
           <div className="modal-head">
             <h2>{editingId ? 'Manage project' : 'New project'}</h2>
-            <button className="icon-btn" onClick={p.onClose} aria-label="Close">✕</button>
+            <button className="icon-btn" onClick={p.onClose} aria-label="Close"><Icon name="close" /></button>
           </div>
           <div className="modal-body">
             <div className="field">
@@ -217,7 +218,7 @@ export function ProjectsManager(p: Props) {
                   <div className="pm-files">
                     {files.map(f => (
                       <div className="pm-file" key={f.id}>
-                        <span className="pm-file-icon">{KIND_ICON[f.kind] || '📄'}</span>
+                        <Icon name={KIND_ICON[f.kind] ?? 'file'} size={16} />
                         <a className="pm-file-name" href={api.projectFileUrl(editingId, f.id)} target="_blank" rel="noreferrer" title={f.name}>
                           {f.name}
                         </a>
@@ -228,7 +229,7 @@ export function ProjectsManager(p: Props) {
                             <button className="btn btn-ghost" onClick={() => setConfirmFile(null)} disabled={busy}>Cancel</button>
                           </span>
                         ) : (
-                          <button className="pm-file-del" title="Remove" aria-label={`Remove ${f.name}`} onClick={() => setConfirmFile(f.id)} disabled={busy}>✕</button>
+                          <button className="pm-file-del" title="Remove" aria-label={`Remove ${f.name}`} onClick={() => setConfirmFile(f.id)} disabled={busy}><Icon name="close" size={14} /></button>
                         )}
                       </div>
                     ))}
@@ -236,7 +237,7 @@ export function ProjectsManager(p: Props) {
                 )}
                 <div className="pm-file-actions">
                   <label className="btn btn-ghost" title={busy ? 'Uploading…' : 'Add files to this project'}>
-                    ＋ Add file
+                    <Icon name="plus" size={16} />Add file
                     <input
                       type="file"
                       multiple
@@ -259,7 +260,7 @@ export function ProjectsManager(p: Props) {
               <button className="btn btn-ghost" onClick={cancel} disabled={busy}>Cancel</button>
               {editingId && (
                 <button className="btn btn-ghost" onClick={() => p.onNewInProject(editingId)} disabled={busy}>
-                  ＋ New chat in project
+                  <Icon name="plus" size={16} />New chat in project
                 </button>
               )}
               <button className="btn btn-primary" onClick={save} disabled={busy}>
@@ -278,7 +279,7 @@ export function ProjectsManager(p: Props) {
       <div className="modal wide" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Projects">
         <div className="modal-head">
           <h2>Projects</h2>
-          <button className="icon-btn" onClick={p.onClose} aria-label="Close">✕</button>
+          <button className="icon-btn" onClick={p.onClose} aria-label="Close"><Icon name="close" /></button>
         </div>
         <div className="modal-body">
           <div className="skills-list-head">
@@ -286,7 +287,7 @@ export function ProjectsManager(p: Props) {
               Projects group related <b>chats</b>, a shared <b>system prompt</b>, <b>default skills</b>, and
               <b> shared documents</b> the model can draw on.
             </div>
-            <button className="btn btn-primary" onClick={startNew}>＋ New project</button>
+            <button className="btn btn-primary" onClick={startNew}><Icon name="plus" size={16} />New project</button>
           </div>
 
           {p.projects.length === 0 && (
@@ -297,7 +298,7 @@ export function ProjectsManager(p: Props) {
             {p.projects.map(pr => (
               <div className="pm-row" key={pr.id}>
                 <button className="skills-row-main" onClick={() => startEdit(pr.id)} title="Manage this project">
-                  <span className="skills-row-name">▣ {pr.name}</span>
+                  <span className="skills-row-name"><Icon name="folder" size={16} />{pr.name}</span>
                   <span className="skills-row-desc">
                     {pr.description || 'No description'} · {pr.n_conversations} chats · {pr.n_files} files
                   </span>
@@ -309,7 +310,7 @@ export function ProjectsManager(p: Props) {
                     <button className="btn btn-ghost" onClick={() => setConfirmDel(null)} disabled={busy}>Cancel</button>
                   </span>
                 ) : (
-                  <button className="skills-row-del" title="Delete project (chats are kept)" aria-label="Delete project (chats are kept)" onClick={() => setConfirmDel(pr.id)}>🗑</button>
+                  <button className="skills-row-del" title="Delete project (chats are kept)" aria-label="Delete project (chats are kept)" onClick={() => setConfirmDel(pr.id)}><Icon name="trash" size={16} /></button>
                 )}
               </div>
             ))}

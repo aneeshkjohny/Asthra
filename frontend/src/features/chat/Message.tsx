@@ -1,6 +1,7 @@
 import { memo, useState } from 'react'
 import { Markdown } from './Markdown'
 import type { Attachment, Message as Msg, ToolCall } from '../../api'
+import { Icon } from '../../Icon'
 import { KIND_ICON, attachmentsOf, describeSources, fmtBytes } from '../../util'
 
 function formatArgs(args?: Record<string, unknown>): string {
@@ -17,11 +18,11 @@ function ToolsBlock({ tools }: { tools: ToolCall[] }) {
   const [open, setOpen] = useState(false)
   return (
     <div className={`thinking tools ${open ? 'open' : ''}`}>
-      <div className="thinking-head" onClick={() => setOpen(o => !o)}>
-        <span className="spark">⚙</span>
+      <button className="thinking-head" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        <Icon name="tool" size={16} />
         <span>Used {tools.length} tool{tools.length > 1 ? 's' : ''}</span>
-        <span className="caret">›</span>
-      </div>
+        <span className="caret"><Icon name="right" size={16} /></span>
+      </button>
       {open && (
         <div className="thinking-body tools-body">
           {tools.map((t, i) => (
@@ -43,11 +44,11 @@ function ThinkingBlock({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   return (
     <div className={`thinking ${open ? 'open' : ''}`}>
-      <div className="thinking-head" onClick={() => setOpen(o => !o)}>
-        <span className="spark">✦</span>
+      <button className="thinking-head" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        <Icon name="bulb" size={16} />
         <span>Thought process</span>
-        <span className="caret">›</span>
-      </div>
+        <span className="caret"><Icon name="right" size={16} /></span>
+      </button>
       {open && <div className="thinking-body">{text}</div>}
     </div>
   )
@@ -64,7 +65,8 @@ function CopyText({ text }: { text: string }) {
         setTimeout(() => setOk(false), 1400)
       }}
     >
-      {ok ? '✓ Copied' : '⧉ Copy'}
+      <Icon name={ok ? 'check' : 'copy'} size={15} />
+      {ok ? 'Copied' : 'Copy'}
     </button>
   )
 }
@@ -95,7 +97,7 @@ function UserAttachments({ msg }: { msg: Msg }) {
         <div className="user-docs">
           {docs.map((a, i) => (
             <span className="doc-chip" key={i} title={a.name}>
-              <span className="doc-icon">{KIND_ICON[a.kind] || '📎'}</span>
+              <Icon name={KIND_ICON[a.kind] ?? 'file'} size={16} />
               <span className="doc-name">{a.name}</span>
               {a.size ? <span className="doc-size">{fmtBytes(a.size)}</span> : null}
             </span>
@@ -122,13 +124,10 @@ export const Message = memo(function Message({ msg, streaming, stats, isLast, on
 
   return (
     <div className={`msg ${isUser ? 'user' : 'assistant'}`}>
-      <div className="avatar">{isUser ? 'You' : 'A'}</div>
+      {/* Beside the question, so that appearing after a reply does not push the reply down. */}
+      {onEdit && <button className="action edit-action" onClick={onEdit}><Icon name="edit" size={15} />Edit</button>}
       <div className="body">
-        <div className="role-label">
-          {isUser ? 'You' : 'Asthra'}
-          {/* On the name's line, so that appearing after a reply does not push the reply down. */}
-          {onEdit && <button className="edit-action" onClick={onEdit}>✎ Edit</button>}
-        </div>
+        <div className="sr-only">{isUser ? 'You' : 'Asthra'}</div>
 
         {isUser ? (
           <>
@@ -147,17 +146,17 @@ export const Message = memo(function Message({ msg, streaming, stats, isLast, on
               <div className="msg-actions">
                 {hasArtifact && onOpenArtifact && (
                   <button className="action artifact-action" onClick={onOpenArtifact}>
-                    ◆ Open artifact
+                    <Icon name="artifact" size={15} />Open artifact
                   </button>
                 )}
                 {msg.content && <CopyText text={msg.content} />}
                 {isLast && onRegenerate && (
                   <button className="action" onClick={onRegenerate}>
-                    ↻ Regenerate
+                    <Icon name="refresh" size={15} />Regenerate
                   </button>
                 )}
                 {stats && (
-                  <span className="action" style={{ cursor: 'default' }}>
+                  <span className="msg-stats">
                     {((stats.eval_count || 0) / (stats.duration_s || 1)).toFixed(1)} tok/s · {stats.duration_s}s
                   </span>
                 )}
