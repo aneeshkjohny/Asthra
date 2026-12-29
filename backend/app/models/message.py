@@ -1,10 +1,10 @@
 """Message model: data access for chat turns and their attachments."""
 import re
 import uuid
-from datetime import datetime
 from typing import Any
 
 from .. import database as db
+from .. import timestamps
 from ..views.serializers import row_to_message
 
 
@@ -34,7 +34,7 @@ def add(conv_id: str, role: str, content: str,
     image_names = [a.get("name") for a in attachments if a.get("kind") == "image"]
     tools = tools or []
     msg_id = uuid.uuid4().hex
-    now = datetime.utcnow().isoformat()
+    now = timestamps.now()
     with db.transaction() as t:
         if replace_last:
             _delete_last_assistant(t, conv_id)
@@ -47,7 +47,7 @@ def add(conv_id: str, role: str, content: str,
         )
         t.execute(
             "UPDATE conversations SET updated_at=? WHERE id=?",
-            (datetime.utcnow().isoformat(), conv_id),
+            (timestamps.now(), conv_id),
         )
     return {
         "id": msg_id, "conversation_id": conv_id, "role": role, "content": content,
@@ -141,6 +141,6 @@ def search(q: str, limit: int = 50) -> list[dict[str, Any]]:
             "message_id": r["message_id"],
             "role": r["role"],
             "snippet": snippet,
-            "created_at": r["created_at"],
+            "created_at": timestamps.with_zone(r["created_at"]),
         })
     return out

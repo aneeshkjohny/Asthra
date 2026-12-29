@@ -14,10 +14,9 @@ import json
 import os
 import shutil
 import uuid
-from datetime import datetime
 from typing import Any
 
-from .. import config
+from .. import config, timestamps
 from .. import database as db
 from ..views.serializers import row_to_project, to_project_file
 
@@ -36,7 +35,7 @@ def create(name: str, description: str = "", system_prompt: str = "",
     name = (name or "").strip() or "Untitled project"
     skills = default_skills or []
     pid = uuid.uuid4().hex
-    now = datetime.utcnow().isoformat()
+    now = timestamps.now()
     db.execute(
         "INSERT INTO projects (id, name, description, system_prompt, default_skills, created_at, updated_at)"
         " VALUES (?,?,?,?,?,?,?)",
@@ -76,7 +75,7 @@ def update(project_id: str, body: dict[str, Any]) -> dict[str, Any] | None:
             values.append(json.dumps(body[key]) if key == "default_skills" else (body[key] or ""))
     if fields:
         fields.append("updated_at=?")
-        values.append(datetime.utcnow().isoformat())
+        values.append(timestamps.now())
         values.append(project_id)
         db.execute(f"UPDATE projects SET {', '.join(fields)} WHERE id=?",  # noqa: S608 - fixed column names
                    values)
@@ -100,7 +99,7 @@ def delete(project_id: str) -> None:
 def add_file(project_id: str, meta: dict[str, Any]) -> dict[str, Any]:
     """Record a file already written into file_dir(project_id)."""
     fid = uuid.uuid4().hex
-    now = datetime.utcnow().isoformat()
+    now = timestamps.now()
     db.execute(
         "INSERT INTO project_files (id, project_id, filename, name, kind, mime, size, created_at)"
         " VALUES (?,?,?,?,?,?,?,?)",
