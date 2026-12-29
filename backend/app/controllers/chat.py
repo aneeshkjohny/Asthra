@@ -2,7 +2,6 @@
 import json
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
-from dataclasses import replace
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -12,14 +11,13 @@ from fastapi.responses import StreamingResponse
 from .. import config, model_server, providers
 from ..models import conversation as conversations
 from ..models import skills as skills_model
-from ..providers.base import Provider, TooLong, Unavailable
+from ..providers.base import Unavailable
 from ..schemas import TurnIn
 from ..services import chat as chat_service
-from ..services import context, prompt, turns
+from ..services import turns
 
 router = APIRouter()
 PROTOCOL = 1  # see docs/reply-stream.md for when this changes
-MAX_ATTEMPTS = 4  # to fit a prompt into the model's window
 
 
 @router.get("/api/models")
@@ -29,40 +27,6 @@ async def list_models() -> Any:
         return await server.list_models(timeout=10)
     except Unavailable as e:
         raise HTTPException(502, f"Ollama unreachable at {model_server.shown(server.address)}: {e}") from None
-
-
-async def _reply(server: Provider, conv: dict[str, Any], body: TurnIn, invoked: list[str],
-                 history: list[dict[str, Any]]) -> AsyncIterator[turns.Event]:
-    """The events of a reply. `status` and `warning` events come first and are not part of it."""
-    system, proj = await run_in_threadpool(prompt.instructions, conv, invoked)
-    # Reading attachments (and OCR) can take minutes, so the reader is told about it.
-    if any(m.get("attachments") for m in history) or (proj and proj["n_files"]):
-        yield {"type": "status", "text": "Reading attachments…"}
-    unread: list[str] = []
-    details = await server.details(conv["model"])
-    entries = await prompt.entries(server, history, "vision" in details.capabilities, unread)
-    files = await prompt.project_files(server, proj, unread) if proj else []
-    for warning in dict.fromkeys(unread):  # history is read again, so a file can repeat
-        yield {"type": "warning", "text": warning}
-    yield {"type": "status", "text": "Waiting for the model…"}
-
-    size = context.window(conv["model"], details.context_length)
-    room = context.room(size, conv["settings"].get("max_tokens"))
-    scale = 1.0  # real tokens for each estimated one
-    for attempt in range(MAX_ATTEMPTS):
-        request, warnings = prompt.request(conv, body, size, int(room / scale), entries, files, system)
-        if attempt == MAX_ATTEMPTS - 1 and not request.truncate:
-            request = replace(request, truncate=True)
-            warnings.append(f"This chat is longer than {conv['model']} can read at once. "
-                            "Some of it may be missing.")
-        try:
-            async for event in chat_service.generate(server, request):
-                while warnings:
-                    yield {"type": "warning", "text": warnings.pop(0)}
-                yield event
-            return
-        except TooLong as e:
-            scale = max(scale * 1.1, 1.02 * e.tokens / context.prompt_tokens(request.messages, request.tools))
 
 
 async def _as_sse(events: AsyncGenerator[turns.Event | None]) -> AsyncIterator[str]:
@@ -94,7 +58,7 @@ async def add_turn(conv_id: str, body: TurnIn) -> StreamingResponse:
     question = None if body.regenerate else turns.Question(text, body.attachments, body.replaces)
     try:
         turn = await turns.start(conv_id, conv["model"], question,
-                                 lambda history: _reply(server, conv, body, invoked, history))
+                                 lambda history: chat_service.reply(server, conv, body, invoked, history))
     except turns.Busy:
         raise HTTPException(409, "This chat is still getting a reply. Stop it, or wait for it.") from None
     except LookupError as e:
