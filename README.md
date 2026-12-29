@@ -41,7 +41,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 - **Search & export** — find any message across all chats; download a conversation as Markdown or HTML
 - **Multiple models** — switch between any Ollama model on the fly, on this computer or on another one (**Settings → Model Server**)
 - **Conversations** — sidebar history, auto-titled, persisted in SQLite, rename/delete
-- **Projects** — group related chats, each group with its own system prompt, default skills, and shared documents the model draws on; move any existing chat in or out from the menu beside its name
+- **Projects** — group related chats, each group with its own instructions, default skills, and shared documents the model draws on; move any existing chat in or out from the menu beside its name
 - **Stop, regenerate, edit** — stop a running reply, redo the last answer, or edit your last question
 - **Light & dark themes and your own colour** (**Settings → Appearance**), keyboard-first (Enter to send, Shift+Enter for newline, **Ctrl/⌘+K** or **N** for a new chat)
 

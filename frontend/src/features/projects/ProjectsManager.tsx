@@ -180,13 +180,14 @@ export function ProjectsManager(p: Props) {
             </div>
 
             <div className="field">
-              <label>Project System Prompt</label>
+              <label htmlFor="project-system">Instructions</label>
               <textarea
+                id="project-system"
                 value={system}
                 onChange={e => setSystem(e.target.value)}
-                placeholder="Applies to every chat in this project, unless a chat sets its own."
+                placeholder="For example: These chats are about our website. Answer in British English."
               />
-              <div className="hint">Used as the base system prompt for all chats in this project.</div>
+              <div className="hint">Count for every chat in this project, together with the chat's own.</div>
             </div>
 
             <div className="field">
@@ -284,7 +285,7 @@ export function ProjectsManager(p: Props) {
         <div className="modal-body">
           <div className="skills-list-head">
             <div className="hint">
-              Projects group related <b>chats</b>, a shared <b>system prompt</b>, <b>default skills</b>, and
+              Projects group related <b>chats</b>, shared <b>instructions</b>, <b>default skills</b>, and
               <b> shared documents</b> the model can draw on.
             </div>
             <button className="btn btn-primary" onClick={startNew}><Icon name="plus" size={16} />New Project</button>
