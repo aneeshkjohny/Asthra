@@ -3,8 +3,8 @@ import { api, type DataInfo } from '../../api'
 
 function AboutData({ info }: { info: DataInfo }) {
   return (
-    <section className="field about-data" aria-label="About your data">
-      <h3>About your data</h3>
+    <section className="field about-data" aria-label="About Your Data">
+      <h3>About Your Data</h3>
       <dl>
         <dt>Chats</dt><dd><code>{info.database}</code></dd>
         <dt>Files</dt><dd><code>{info.uploads}</code></dd>
@@ -50,14 +50,14 @@ export function DataSettings({ onError }: { onError?: (msg: string) => void }) {
       {info && <AboutData info={info} />}
 
       <div className="field">
-        <a className="btn btn-ghost btn-link" href={api.exportAllUrl} download>Export everything</a>
+        <a className="btn btn-ghost btn-link" href={api.exportAllUrl} download>Export Everything</a>
         <div className="hint">
           A zip of every chat, project and attached file. It is not encrypted: keep it private.
         </div>
       </div>
 
       <form className="field" onSubmit={e => { e.preventDefault(); if (word === 'DELETE') deleteEverything() }}>
-        <label htmlFor="set-delete">Delete everything: type DELETE to confirm</label>
+        <label htmlFor="set-delete">Delete Everything: Type DELETE to Confirm</label>
         <input id="set-delete" type="text" autoComplete="off" value={word} onChange={e => setWord(e.target.value)} />
         <div className="hint">
           Removes all chats, projects and uploaded files, with the copies kept from upgrades and restores.
@@ -65,7 +65,7 @@ export function DataSettings({ onError }: { onError?: (msg: string) => void }) {
         </div>
         <div className="modal-actions">
           <button type="submit" className="btn btn-danger" disabled={word !== 'DELETE' || busy}>
-            Delete everything
+            Delete Everything
           </button>
         </div>
       </form>

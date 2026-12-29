@@ -43,7 +43,7 @@ export function ArtifactPane({ artifact, onClose }: Props) {
           <span className="artifact-type">{artifact.type}</span>
         </div>
         <div className="artifact-actions">
-          <button className="abtn" onClick={copy} title="Copy code">
+          <button className="abtn" onClick={copy} title="Copy Code">
             <Icon name={copied ? 'check' : 'copy'} /><span className="tip">{copied ? 'Copied' : 'Copy'}</span>
           </button>
           <button className="abtn" onClick={download} title="Download">

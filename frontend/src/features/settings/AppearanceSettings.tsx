@@ -32,8 +32,8 @@ export function AppearanceSettings({ look }: { look: Look }) {
           ))}
         </div>
         <label className={`choice own ${own ? 'on' : ''}`}>
-          <input type="color" aria-label="Your own colour" value={look.accent} onChange={e => look.setAccent(e.target.value)} />
-          Your own colour
+          <input type="color" aria-label="Your Own Colour" value={look.accent} onChange={e => look.setAccent(e.target.value)} />
+          Your Own Colour
           {own && <Icon name="check" size={16} />}
         </label>
         <div className="hint">

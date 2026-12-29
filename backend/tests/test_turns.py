@@ -72,6 +72,22 @@ def wait_for_words(chat):
     until(lambda: turns.is_running(chat) and turns._running[chat].content)
 
 
+@pytest.mark.parametrize("title, then", [
+    ("New Chat", "What is due?"),
+    ("New chat", "What is due?"),  # as the versions before wrote it
+    ("Invoices", "Invoices"),
+])
+def test_a_chat_without_a_name_is_named_after_its_first_question(client, ollama, title, then):
+    chat = new_chat(client, title=title)
+    post_turn(client, chat, "What is due?")
+    assert client.get(f"/api/conversations/{chat}").json()["title"] == then
+
+
+def test_a_new_chat_and_a_new_project_have_a_title(client):
+    assert client.post("/api/conversations", json={"model": "m1"}).json()["title"] == "New Chat"
+    assert client.post("/api/projects", json={"name": " "}).json()["name"] == "Untitled Project"
+
+
 def test_everything_about_a_reply_is_saved(client, ollama):
     call = {"function": {"name": "calculator", "arguments": {"expression": "6*7"}}}
     ollama.chat_lines = lambda body: (

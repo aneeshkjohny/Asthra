@@ -90,7 +90,7 @@ def referenced_files(where: str = "", params: tuple = ()) -> set:
 def set_title_if_default(conv_id: str, title: str) -> None:
     """Auto-title a conversation from its first user message."""
     cur = db.execute(
-        "UPDATE conversations SET title=? WHERE id=? AND title='New chat'",
+        "UPDATE conversations SET title=? WHERE id=? AND title IN ('New Chat', 'New chat')",
         (title, conv_id),
     )
     if cur:

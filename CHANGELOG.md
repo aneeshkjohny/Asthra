@@ -7,7 +7,7 @@ What changed for the people who use Asthra, the newest version first. Versions f
 ### Added
 
 - Files longer than a model can read at once: the model gets their start and the parts that match the question, and the reply says which parts these were.
-- Models on another computer, set up in **Settings → Model server**.
+- Models on another computer, set up in **Settings → Model Server**.
 - Editing the last question and answering it again; a separate draft for each chat; renaming chats.
 - **Settings → Data**: export everything, delete everything. Chats can also be removed after a number of days (`ASTHRA_RETENTION_DAYS`).
 - `backend/backup.py` to back up and restore, and `backend/cleanup.py` to find files that no chat refers to.
@@ -23,7 +23,7 @@ What changed for the people who use Asthra, the newest version first. Versions f
 - **Attention:** the tool that runs Python code is off unless `ASTHRA_ENABLE_PYTHON_TOOL=1` is set, and cloud models are hidden unless they are allowed.
 - **Attention:** the database is upgraded when the app starts, after a copy of it was made (`asthra.db.bak-…` in the data folder). To go back to an older version of the app, put that copy back.
 - **Attention:** another model reads scanned pages: `glm-ocr`. It keeps the columns of tables. Get it with `ollama pull glm-ocr`; the one before it is no longer used unless `ASTHRA_OCR_MODEL` names it.
-- A new look, with icons in place of emojis. The list of models says what each of them can do.
+- A new look, with icons in place of emojis and with buttons, menus and headings in title case. The list of models says what each of them can do.
 - A reply goes on when the page is closed, and is saved by the server.
 - Pages that a model writes open only when asked, without access to the network.
 - Search finds words in any order, and parts of words.

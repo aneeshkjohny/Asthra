@@ -155,12 +155,12 @@ export function ProjectsManager(p: Props) {
       <div className="overlay" onClick={e => e.target === e.currentTarget && p.onClose()}>
         <div className="modal wide" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Projects">
           <div className="modal-head">
-            <h2>{editingId ? 'Manage project' : 'New project'}</h2>
+            <h2>{editingId ? 'Manage Project' : 'New Project'}</h2>
             <button className="icon-btn" onClick={p.onClose} aria-label="Close"><Icon name="close" /></button>
           </div>
           <div className="modal-body">
             <div className="field">
-              <label>Project name</label>
+              <label>Project Name</label>
               <input
                 type="text"
                 value={name}
@@ -180,7 +180,7 @@ export function ProjectsManager(p: Props) {
             </div>
 
             <div className="field">
-              <label>Project system prompt</label>
+              <label>Project System Prompt</label>
               <textarea
                 value={system}
                 onChange={e => setSystem(e.target.value)}
@@ -190,7 +190,7 @@ export function ProjectsManager(p: Props) {
             </div>
 
             <div className="field">
-              <label>Default skills</label>
+              <label>Default Skills</label>
               {p.skills.length === 0 ? (
                 <div className="hint">No skills available yet — create one in Settings → Skills.</div>
               ) : (
@@ -212,7 +212,7 @@ export function ProjectsManager(p: Props) {
 
             {editingId ? (
               <div className="field">
-                <label>Shared documents</label>
+                <label>Shared Documents</label>
                 <div className="hint">Attached to every chat in this project as context (text & documents are read; images are ignored here).</div>
                 {files.length > 0 && (
                   <div className="pm-files">
@@ -236,8 +236,8 @@ export function ProjectsManager(p: Props) {
                   </div>
                 )}
                 <div className="pm-file-actions">
-                  <label className="btn btn-ghost" title={busy ? 'Uploading…' : 'Add files to this project'}>
-                    <Icon name="plus" size={16} />Add file
+                  <label className="btn btn-ghost" title={busy ? 'Uploading…' : 'Add Files to This Project'}>
+                    <Icon name="plus" size={16} />Add File
                     <input
                       type="file"
                       multiple
@@ -260,11 +260,11 @@ export function ProjectsManager(p: Props) {
               <button className="btn btn-ghost" onClick={cancel} disabled={busy}>Cancel</button>
               {editingId && (
                 <button className="btn btn-ghost" onClick={() => p.onNewInProject(editingId)} disabled={busy}>
-                  <Icon name="plus" size={16} />New chat in project
+                  <Icon name="plus" size={16} />New Chat in Project
                 </button>
               )}
               <button className="btn btn-primary" onClick={save} disabled={busy}>
-                {busy ? 'Saving…' : editingId ? 'Save changes' : 'Create project'}
+                {busy ? 'Saving…' : editingId ? 'Save Changes' : 'Create Project'}
               </button>
             </div>
           </div>
@@ -287,7 +287,7 @@ export function ProjectsManager(p: Props) {
               Projects group related <b>chats</b>, a shared <b>system prompt</b>, <b>default skills</b>, and
               <b> shared documents</b> the model can draw on.
             </div>
-            <button className="btn btn-primary" onClick={startNew}><Icon name="plus" size={16} />New project</button>
+            <button className="btn btn-primary" onClick={startNew}><Icon name="plus" size={16} />New Project</button>
           </div>
 
           {p.projects.length === 0 && (
@@ -297,20 +297,20 @@ export function ProjectsManager(p: Props) {
           <div className="skills-rows">
             {p.projects.map(pr => (
               <div className="pm-row" key={pr.id}>
-                <button className="skills-row-main" onClick={() => startEdit(pr.id)} title="Manage this project">
+                <button className="skills-row-main" onClick={() => startEdit(pr.id)} title="Manage This Project">
                   <span className="skills-row-name"><Icon name="folder" size={16} />{pr.name}</span>
                   <span className="skills-row-desc">
                     {pr.description || 'No description'} · {pr.n_conversations} chats · {pr.n_files} files
                   </span>
                 </button>
-                <button className="btn btn-ghost" onClick={() => p.onNewInProject(pr.id)} disabled={busy}>New chat</button>
+                <button className="btn btn-ghost" onClick={() => p.onNewInProject(pr.id)} disabled={busy}>New Chat</button>
                 {confirmDel === pr.id ? (
                   <span className="skills-row-confirm">
                     <button className="btn btn-danger" onClick={() => remove(pr.id)} disabled={busy}>Delete</button>
                     <button className="btn btn-ghost" onClick={() => setConfirmDel(null)} disabled={busy}>Cancel</button>
                   </span>
                 ) : (
-                  <button className="skills-row-del" title="Delete project (chats are kept)" aria-label="Delete project (chats are kept)" onClick={() => setConfirmDel(pr.id)}><Icon name="trash" size={16} /></button>
+                  <button className="skills-row-del" title="Delete Project (Chats Are Kept)" aria-label="Delete Project (Chats Are Kept)" onClick={() => setConfirmDel(pr.id)}><Icon name="trash" size={16} /></button>
                 )}
               </div>
             ))}

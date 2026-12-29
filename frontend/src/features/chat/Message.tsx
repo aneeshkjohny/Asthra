@@ -20,7 +20,7 @@ function ToolsBlock({ tools }: { tools: ToolCall[] }) {
     <div className={`thinking tools ${open ? 'open' : ''}`}>
       <button className="thinking-head" aria-expanded={open} onClick={() => setOpen(o => !o)}>
         <Icon name="tool" size={16} />
-        <span>Used {tools.length} tool{tools.length > 1 ? 's' : ''}</span>
+        <span>Used {tools.length} {tools.length > 1 ? 'Tools' : 'Tool'}</span>
         <span className="caret"><Icon name="right" size={16} /></span>
       </button>
       {open && (
@@ -46,7 +46,7 @@ function ThinkingBlock({ text }: { text: string }) {
     <div className={`thinking ${open ? 'open' : ''}`}>
       <button className="thinking-head" aria-expanded={open} onClick={() => setOpen(o => !o)}>
         <Icon name="bulb" size={16} />
-        <span>Thought process</span>
+        <span>Thought Process</span>
         <span className="caret"><Icon name="right" size={16} /></span>
       </button>
       {open && <div className="thinking-body">{text}</div>}
@@ -146,7 +146,7 @@ export const Message = memo(function Message({ msg, streaming, stats, isLast, on
               <div className="msg-actions">
                 {hasArtifact && onOpenArtifact && (
                   <button className="action artifact-action" onClick={onOpenArtifact}>
-                    <Icon name="artifact" size={15} />Open artifact
+                    <Icon name="artifact" size={15} />Open Artifact
                   </button>
                 )}
                 {msg.content && <CopyText text={msg.content} />}

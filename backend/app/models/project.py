@@ -33,7 +33,7 @@ def file_dir(project_id: str) -> str:
 
 def create(name: str, description: str = "", system_prompt: str = "",
            default_skills: list[str] | None = None) -> dict[str, Any]:
-    name = (name or "").strip() or "Untitled project"
+    name = (name or "").strip() or "Untitled Project"
     skills = default_skills or []
     pid = uuid.uuid4().hex
     now = timestamps.now()

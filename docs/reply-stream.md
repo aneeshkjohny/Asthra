@@ -1,4 +1,4 @@
-# The stream of a reply
+# The Stream of a Reply
 
 `POST /api/conversations/{id}/turns` answers with server-sent events (`text/event-stream`). Each event is one `data:` line with a JSON object, followed by an empty line.
 

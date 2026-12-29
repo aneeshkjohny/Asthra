@@ -108,13 +108,13 @@ function ConvMenu({
                   close()
                 }}
               >
-                <input autoFocus aria-label="Chat name" maxLength={100} value={draftTitle}
+                <input autoFocus aria-label="Chat Name" maxLength={100} value={draftTitle}
                   onChange={e => setDraftTitle(e.target.value)} />
                 <button className="btn btn-primary" type="submit">Save</button>
               </form>
             )}
             <div className="convmenu-sep" />
-            <div className="convmenu-label">Move to</div>
+            <div className="convmenu-label">Move To</div>
             {projects.map(pr => (
               <button
                 key={pr.id}
@@ -137,14 +137,14 @@ function ConvMenu({
             <div className="convmenu-sep" />
             {confirming ? (
               <div className="convmenu-confirm">
-                <span>Delete for good?</span>
+                <span>Delete for Good?</span>
                 <button className="btn btn-danger" onClick={() => { onDelete(); close() }}>Delete</button>
                 <button className="btn btn-ghost" onClick={() => setConfirming(false)}>Cancel</button>
               </div>
             ) : (
               <button className="convmenu-item danger" onClick={() => setConfirming(true)}>
                 <Icon name="trash" size={16} />
-                <span className="convmenu-name">Delete chat</span>
+                <span className="convmenu-name">Delete Chat</span>
               </button>
             )}
           </div>
@@ -172,21 +172,21 @@ export function Sidebar(p: Props) {
         </div>
       </div>
 
-      <button className="new-chat-btn" title="New chat (Ctrl/⌘+K)" onClick={() => p.onNew()}>
-        <Icon name="plus" /> New chat
+      <button className="new-chat-btn" title="New Chat (Ctrl/⌘+K)" onClick={() => p.onNew()}>
+        <Icon name="plus" /> New Chat
       </button>
 
       <div className="search-wrap">
         <Icon name="search" size={16} />
         <input
-          aria-label="Search chats"
+          aria-label="Search Chats"
           className="search-input"
-          placeholder="Search chats…"
+          placeholder="Search Chats…"
           value={p.searchQuery}
           onChange={e => p.onSearch(e.target.value)}
         />
         {p.searchQuery && (
-          <button className="search-clear" title="Clear search" aria-label="Clear search" onClick={() => p.onSearch('')}><Icon name="close" size={14} /></button>
+          <button className="search-clear" title="Clear Search" aria-label="Clear Search" onClick={() => p.onSearch('')}><Icon name="close" size={14} /></button>
         )}
       </div>
 
@@ -205,7 +205,7 @@ export function Sidebar(p: Props) {
               >
                 <div className="sr-title">
                   <span className="sr-name">{r.conversation_title}</span>
-                  <span className="sr-role">{r.role === 'user' ? 'you' : 'asthra'}</span>
+                  <span className="sr-role">{r.role === 'user' ? 'You' : 'Asthra'}</span>
                 </div>
                 <div className="sr-snippet">{r.snippet}</div>
               </button>
@@ -217,7 +217,7 @@ export function Sidebar(p: Props) {
           <div className="proj-section">
             <div className="conv-group-label proj-head">
               <span>Projects</span>
-              <button className="proj-add" title="New project" aria-label="New project" onClick={p.onNewProject}><Icon name="plus" size={16} /></button>
+              <button className="proj-add" title="New Project" aria-label="New Project" onClick={p.onNewProject}><Icon name="plus" size={16} /></button>
             </div>
             {projectGroups.length === 0 && (
               <div className="proj-none">None yet. A project groups related chats.</div>
@@ -227,7 +227,7 @@ export function Sidebar(p: Props) {
                 <div
                   className="proj-row"
                   onClick={() => p.onOpenProject(pr.id)}
-                  title="Manage this project"
+                  title="Manage This Project"
                 >
                   <button
                     className="proj-caret"
@@ -241,8 +241,8 @@ export function Sidebar(p: Props) {
                   <span className="proj-count">{convs.length}</span>
                   <button
                     className="proj-new"
-                    title="New chat in this project"
-                    aria-label="New chat in this project"
+                    title="New Chat in This Project"
+                    aria-label="New Chat in This Project"
                     onClick={e => { e.stopPropagation(); p.onNewInProject(pr.id) }}
                   >
                     <Icon name="plus" size={16} />
@@ -298,10 +298,10 @@ export function Sidebar(p: Props) {
 
       <div className="sidebar-footer">
         <div className="foot-actions">
-          <button className="foot-btn" onClick={p.onOpenSettings} title="Chat settings">
+          <button className="foot-btn" onClick={p.onOpenSettings} title="Chat Settings">
             <Icon name="settings" size={16} />Settings
           </button>
-          <button className="foot-btn" onClick={p.onTheme} title="Toggle theme">
+          <button className="foot-btn" onClick={p.onTheme} title="Toggle Theme">
             <Icon name={p.theme === 'light' ? 'moon' : 'sun'} size={16} />{p.theme === 'light' ? 'Dark' : 'Light'}
           </button>
         </div>

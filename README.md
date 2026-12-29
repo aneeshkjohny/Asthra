@@ -39,7 +39,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 - **Skills** — reusable instruction bundles: pin them to a chat, or invoke any time with `/name`
 - **Artifacts** — a generated HTML or SVG page opens in an interactive side pane when you click it; the preview is sandboxed
 - **Search & export** — find any message across all chats; download a conversation as Markdown or HTML
-- **Multiple models** — switch between any Ollama model on the fly, on this computer or on another one (**Settings → Model server**)
+- **Multiple models** — switch between any Ollama model on the fly, on this computer or on another one (**Settings → Model Server**)
 - **Conversations** — sidebar history, auto-titled, persisted in SQLite, rename/delete
 - **Projects** — group related chats, each group with its own system prompt, default skills, and shared documents the model draws on; move any existing chat in or out from the menu beside its name
 - **Stop, regenerate, edit** — stop a running reply, redo the last answer, or edit your last question
@@ -73,7 +73,7 @@ That works well for a question about something particular, best with words that 
 
 Each file is read once and its text is kept in the database until the file is deleted. Reading also stops after 500 PDF pages, 1,000,000 spreadsheet cells or 30 seconds, and a Word or Excel file that unpacks to more than 200 MB is refused. A process of its own reads each file, so that a file which makes a parser hang or crash does not stop Asthra. That process is ended after 60 seconds; on Linux it also gets no more than 2 GB of memory, a limit that macOS and Windows do not enforce.
 
-## 🚀 Getting started
+## 🚀 Getting Started
 
 **Prerequisites**
 
@@ -98,7 +98,7 @@ Then open **http://localhost:8787** in your browser.
 
 > **Already have everything?** `start.sh` is idempotent — it detects what's already installed and skips straight to launching. Re-run it any time to bring the app up.
 
-### Useful flags
+### Useful Flags
 
 ```bash
 ./start.sh --dev      # Vite dev server on :5173 (hot reload) + backend on :8787
@@ -107,11 +107,11 @@ Then open **http://localhost:8787** in your browser.
 ./start.sh --help     # show all options
 ```
 
-### Development mode (hot reload)
+### Development Mode (Hot Reload)
 
 `./start.sh --dev` runs the backend on `:8787` plus the Vite dev server with HMR on `:5173`.
 
-### Updating dependencies
+### Updating Dependencies
 
 Both halves install exact, checksummed versions.
 
@@ -153,7 +153,7 @@ CI runs these, and checks for known vulnerabilities, on every pull request. [CON
 
 | Env var | Default | Purpose |
 |---|---|---|
-| `OLLAMA_URL` | `http://localhost:11434` | Where the backend finds Ollama. An address saved in the app (**Settings → Model server**) wins over it |
+| `OLLAMA_URL` | `http://localhost:11434` | Where the backend finds Ollama. An address saved in the app (**Settings → Model Server**) wins over it |
 | `ASTHRA_PORT` | `8787` | Port for the FastAPI server |
 | `ASTHRA_HOST` | `127.0.0.1` | Bind address. Loopback only: there is no authentication |
 | `ASTHRA_DATA_DIR` | `backend/` | Where the database and uploaded files are kept |
@@ -171,7 +171,7 @@ CI runs these, and checks for known vulnerabilities, on every pull request. [CON
 | `ASTHRA_ENABLE_PYTHON_TOOL` | off | `1` lets models run Python code on your computer, with your permissions |
 | `ASTHRA_ALLOW_CLOUD_MODELS` | off | `1` shows Ollama cloud models. Chats and files sent to them leave your computer |
 
-## 💾 Backup and recovery
+## 💾 Backup and Recovery
 
 ```bash
 python3 backend/backup.py backup  ~/asthra-backup    # safe while Asthra is running
@@ -190,13 +190,13 @@ If something goes wrong:
 - **A model download was interrupted:** run `ollama pull <model>` again; it carries on where it stopped.
 - **Moving to a new computer:** install Asthra there, copy the backup over and restore it before you start chatting. Models are not in the backup: pull them again.
 
-## 🧹 Export, delete and retention
+## 🧹 Export, Delete and Retention
 
 **Settings → Data** downloads a zip of every chat (readable and JSON), project and attached file, or deletes all of them. Deleting also removes the copies kept from upgrades and restores; your skills, the model server address, and backups you saved elsewhere, stay.
 
 With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at startup, and the log says how many. Backups and the copies kept from upgrades and restores still hold them.
 
-## 🔌 API (if you want to script against it)
+## 🔌 API (If You Want to Script Against It)
 
 - `GET /api/models` — list Ollama models + capabilities
 - `POST /api/conversations/{id}/turns` with `{"content", "attachments", "model", "think", "tools"}` — add a message and stream the reply (SSE). Asthra saves both. `{"regenerate": true}` answers the last message again, and `"replaces": "<message id>"` puts the message in the place of an earlier one. [The events](docs/reply-stream.md) are described separately. A chat gets one reply at a time: 409 while it is being written
@@ -215,7 +215,7 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at
 - `GET /api/health` — is the server up, and is Ollama recent enough
 - `GET /api/ready` — can it answer a chat: database, Ollama, a model, a writable data folder (503 if not)
 
-## 📁 Project layout
+## 📁 Project Layout
 
 ```
 assets/logo.svg        # the logo, as in the app and this README
@@ -251,13 +251,13 @@ release.sh             # builds a release: see CONTRIBUTING.md
 
 ## 🔒 Privacy
 
-- **Chats and files stay on your computer**, in a local SQLite file and folder, as long as the models run on this computer and cloud models stay off (both are the defaults). If you set another computer's address in **Settings → Model server** or `OLLAMA_URL`, chats and attached documents are sent there, unencrypted unless the address is `https` or your network encrypts it.
+- **Chats and files stay on your computer**, in a local SQLite file and folder, as long as the models run on this computer and cloud models stay off (both are the defaults). If you set another computer's address in **Settings → Model Server** or `OLLAMA_URL`, chats and attached documents are sent there, unencrypted unless the address is `https` or your network encrypts it.
 - There are no API keys and no telemetry: the server talks only to Ollama.
 - Installing downloads open-source libraries (`pip`, `npm`) and, only if you agree, Ollama and models.
 - The server only listens on `127.0.0.1` and rejects requests from other websites.
 - Only your account can open the data folder (on macOS and Linux), but Asthra does not encrypt it: turn on full-disk encryption to protect it if the computer is lost. **Settings → Data** says where it is and what your settings let leave this computer.
 
-## 📜 Licences of what Asthra uses
+## 📜 Licences of What Asthra Uses
 
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists the packages Asthra uses. Models are not part of Asthra: you download them, and each has its own licence. These are the ones Asthra suggests or uses, as their pages said on 28 December 2026:
 

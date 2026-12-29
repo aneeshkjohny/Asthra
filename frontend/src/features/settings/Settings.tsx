@@ -11,7 +11,7 @@ import { useDialog } from '../../useDialog'
 export type Tab = 'prefs' | 'look' | 'skills' | 'server' | 'data'
 
 const TITLES: Record<Tab, string> = {
-  prefs: 'Chat settings', look: 'Appearance', skills: 'Skills', server: 'Model server', data: 'Your data',
+  prefs: 'Chat Settings', look: 'Appearance', skills: 'Skills', server: 'Model Server', data: 'Your Data',
 }
 
 interface Props {
@@ -66,14 +66,14 @@ export function SettingsModal(p: Props) {
           <button className={`tab ${tab === 'prefs' ? 'on' : ''}`} onClick={() => setTab('prefs')}>Preferences</button>
           <button className={`tab ${tab === 'look' ? 'on' : ''}`} onClick={() => setTab('look')}>Appearance</button>
           <button className={`tab ${tab === 'skills' ? 'on' : ''}`} onClick={() => setTab('skills')}>Skills</button>
-          <button className={`tab ${tab === 'server' ? 'on' : ''}`} onClick={() => setTab('server')}>Model server</button>
+          <button className={`tab ${tab === 'server' ? 'on' : ''}`} onClick={() => setTab('server')}>Model Server</button>
           <button className={`tab ${tab === 'data' ? 'on' : ''}`} onClick={() => setTab('data')}>Data</button>
         </div>
         <div className="modal-body">
           {tab === 'prefs' ? (
           <>
           <div className="field">
-            <label htmlFor="set-system">System prompt</label>
+            <label htmlFor="set-system">System Prompt</label>
             <textarea
               id="set-system"
               value={system}
@@ -98,7 +98,7 @@ export function SettingsModal(p: Props) {
           </div>
 
           <div className="field">
-            <label htmlFor="set-max">Reply length limit</label>
+            <label htmlFor="set-max">Reply Length Limit</label>
             <input
               id="set-max"
               type="text"

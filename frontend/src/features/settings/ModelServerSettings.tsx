@@ -92,9 +92,9 @@ export function ModelServerSettings({ onChanged }: { onChanged?: () => void }) {
       ) : (
         <div className="modal-actions">
           {server?.saved && (
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={backToDefault}>Use default</button>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={backToDefault}>Use Default</button>
           )}
-          <button type="button" className="btn btn-ghost" disabled={loading || busy} onClick={test}>Test connection</button>
+          <button type="button" className="btn btn-ghost" disabled={loading || busy} onClick={test}>Test Connection</button>
           <button type="submit" className="btn btn-primary" disabled={loading || busy || address === server?.url}>Save</button>
         </div>
       )}
