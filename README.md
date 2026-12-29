@@ -149,6 +149,7 @@ CI runs these, and checks for known vulnerabilities, on every pull request.
 | `ASTHRA_MAX_EXTRACT_CHARS` | `20000` | Characters read from each file |
 | `ASTHRA_PROJECT_DOCS_LIMIT` | `120000` | Characters of project documents sent with a message |
 | `ASTHRA_CONTEXT_WINDOW` | per model, in `backend/models.json` (8192 if not listed) | Tokens a model reads and writes at once. What does not fit is left out, and Asthra says so. More needs more memory |
+| `ASTHRA_MAX_GENERATIONS` | `1` | How many replies are written at the same time, over all chats. The others wait. Each needs memory of its own |
 | `ASTHRA_MAX_UPLOAD_MB` | `100` | Largest file that can be attached |
 | `ASTHRA_RETENTION_DAYS` | off | Chats not updated for this many days are removed when the app starts |
 | `ASTHRA_LOG_LEVEL` | `INFO` | How much the server logs. Logs never hold what was said, or file names |
