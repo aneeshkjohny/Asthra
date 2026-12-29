@@ -3,8 +3,12 @@ from conftest import FRONTEND, free_port
 from playwright.sync_api import expect
 
 
+def model_button(page):
+    return page.locator(".model-btn")
+
+
 def ask(page, text):
-    expect(page.get_by_label("Model")).to_have_value("m1")  # the models have loaded
+    expect(model_button(page)).to_have_text("m1")  # the models have loaded
     page.get_by_label("Message").fill(text)
     page.get_by_label("Message").press("Enter")
 
@@ -193,7 +197,7 @@ def test_everything_can_be_exported_and_then_deleted(open_app):
 
 def test_models_on_another_computer(open_app, another_computer):
     page = open_app()
-    expect(page.get_by_label("Model", exact=True)).to_have_value("m1")
+    expect(model_button(page)).to_have_text("m1")
     page.get_by_role("button", name="Settings").click()
     page.get_by_role("button", name="Model server").click()
     page.get_by_label("Address of Ollama").fill(another_computer.url + "/")
@@ -209,7 +213,7 @@ def test_models_on_another_computer(open_app, another_computer):
     page.get_by_role("button", name="Save").click()
     page.get_by_role("button", name="Use 127.0.0.2").click()
     expect(page.get_by_text("Models on 127.0.0.2")).to_be_visible()
-    expect(page.get_by_label("Model", exact=True)).to_have_value("m2")
+    expect(model_button(page)).to_have_text("m2")
     assert serious_findings(page) == [], "model server settings"
     page.keyboard.press("Escape")
     page.get_by_label("Message").fill("over there")
@@ -225,12 +229,60 @@ def test_models_on_another_computer(open_app, another_computer):
     expect(page.get_by_text("Can't reach Ollama")).to_have_count(0)
 
 
+def test_a_model_is_picked_with_the_keyboard(open_app, ollama):
+    ollama.models = ["alpha", "beta-coder", "nu"]
+    page = open_app()
+    button = model_button(page)
+    expect(button).to_have_text("alpha")
+    page.get_by_label("Message").fill("not sent yet")
+    button.press("Enter")
+    options = page.get_by_role("menuitemradio")
+    expect(options).to_have_count(3)
+    expect(options.nth(0)).to_be_focused()
+    expect(options.nth(0)).to_have_attribute("aria-checked", "true")
+    assert serious_findings(page) == [], "the models"
+    page.keyboard.press("ArrowDown")
+    expect(options.nth(1)).to_be_focused()
+    page.keyboard.press("n")  # looks for a model, and does not start a new chat
+    expect(options.nth(2)).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(options).to_have_count(0)
+    expect(button).to_be_focused()
+    expect(button).to_have_text("alpha")
+    button.press("Enter")
+    page.keyboard.press("End")
+    page.keyboard.press("Enter")
+    expect(button).to_have_text("nu")
+    expect(button).to_be_focused()
+    expect(page.get_by_label("Message")).to_have_value("not sent yet")
+
+
 def test_a_model_that_goes_round_in_circles_is_stopped(open_app):
     page = open_app()
     send(page, "talk in circles")
     reply = page.locator(".msg.assistant")
     expect(reply).to_contain_text("(Stopped: the model kept repeating itself.)")
     assert reply.inner_text().count("Round and round") == 1
+
+
+def test_a_workspace_can_be_looked_at_while_a_reply_is_written(open_app):
+    page = open_app()
+    switch = page.get_by_role("group", name="Workspace")
+    ask(page, "tell it slowly")
+    expect(page.locator(".msg.assistant")).to_contain_text("The first words")
+    page.get_by_label("Message").fill("half a thought")
+    for name, title in (("Detect", "Detection is not ready yet"), ("Code", "Coding is not ready yet")):
+        switch.get_by_role("button", name=name).click()
+        expect(page.get_by_role("heading", name=title)).to_be_visible()
+        expect(page.get_by_label("Message")).to_be_hidden()
+        assert serious_findings(page) == [], name
+    page.get_by_role("button", name="Back to the chat").click()
+    expect(switch.get_by_role("button", name="Chat")).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_label("Message")).to_have_value("half a thought")
+    expect(page.get_by_title("Stop generating")).to_be_visible()  # the reply went on
+    switch.get_by_role("button", name="Code").click()
+    page.locator(".conv-item").click()  # a chat opens in the chat
+    expect(page.locator(".msg.assistant")).to_contain_text("The first words")
 
 
 def test_the_accent_colour_is_kept_and_stays_readable(open_app):

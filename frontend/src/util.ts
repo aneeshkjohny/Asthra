@@ -1,5 +1,5 @@
 // Small shared UI helpers.
-import type { Attachment, Message, Source } from './api'
+import type { Attachment, Message, Model, Source } from './api'
 import type { IconName } from './Icon'
 
 /** A message's files. Chats from old versions only stored the names of images. */
@@ -16,6 +16,16 @@ export const KIND_ICON: Record<Attachment['kind'], IconName> = {
   pdf: 'text',
   office: 'text',
   file: 'file',
+}
+
+const ABILITIES: [capability: string, shown: string][] = [
+  ['completion', 'Chat'], ['vision', 'pictures'], ['tools', 'tools'], ['thinking', 'thinking'],
+]
+
+/** The size of a model and what it can do. An old Ollama does not say the latter. */
+export function describeModel(m: Pick<Model, 'parameter_size' | 'capabilities'>): string {
+  const can = ABILITIES.filter(([capability]) => m.capabilities.includes(capability)).map(([, shown]) => shown).join(', ')
+  return [m.parameter_size, can].filter(Boolean).join(' · ')
 }
 
 export function fmtBytes(n?: number): string {

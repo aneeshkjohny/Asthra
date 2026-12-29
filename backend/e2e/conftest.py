@@ -51,6 +51,7 @@ class FakeOllama:
 
     def __init__(self, host="127.0.0.1", model="m1"):
         self.version = "0.40.0"
+        self.models = [model]
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -58,7 +59,7 @@ class FakeOllama:
                 pass
 
             def do_GET(self):
-                models = [{"name": model, "details": {}, "capabilities": ["completion"]}]
+                models = [{"name": m, "details": {}, "capabilities": ["completion"]} for m in fake.models]
                 body = {"version": fake.version} if self.path == "/api/version" else {"models": models}
                 data = json.dumps(body).encode()
                 self.send_response(200)

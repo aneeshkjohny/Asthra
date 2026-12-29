@@ -1,11 +1,14 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { api, type Message, type Settings, type Skill, type SearchResult } from './api'
+import { api, type Message, type Model, type Settings, type Skill, type SearchResult } from './api'
 import { Sidebar } from './features/chat/Sidebar'
 import { Message as MessageView } from './features/chat/Message'
 import { Composer, type PendingFile } from './features/chat/Composer'
 import { SettingsModal, type Tab as SettingsTab } from './features/settings/Settings'
 import { ProjectsManager } from './features/projects/ProjectsManager'
 import { ArtifactPane } from './features/chat/ArtifactPane'
+import { ModelMenu } from './features/chat/ModelMenu'
+import { ComingSoon } from './features/workspaces/ComingSoon'
+import { WorkspaceSwitch } from './features/workspaces/WorkspaceSwitch'
 import { extractArtifact, type Artifact } from './features/chat/artifact'
 import { useChatStream } from './features/chat/useChatStream'
 import { useConversations } from './features/chat/useConversations'
@@ -13,6 +16,7 @@ import { useModels } from './features/settings/useModels'
 import { Icon, Logo, type IconName } from './Icon'
 import { useTheme } from './useTheme'
 import { useToast } from './useToast'
+import { workspaceFor, type WorkspaceId } from './workspaces'
 
 const SUGGESTIONS: { icon: IconName; text: string }[] = [
   { icon: 'bulb', text: 'Explain a concept in simple terms' },
@@ -63,6 +67,7 @@ const isNarrow = () => window.innerWidth <= 720
 export default function App() {
   const { toast, setToast } = useToast()
   const look = useTheme()
+  const [workspace, setWorkspace] = useState<WorkspaceId>('chat')
   const {
     models, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
     ollamaWarning, dismissOllamaWarning, dataInfo, elsewhere,
@@ -131,10 +136,11 @@ export default function App() {
   useEffect(() => {
     const el = wrapRef.current
     if (el && stickToBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'instant' })
-  }, [messages, streaming, progress])
+  }, [messages, streaming, progress, workspace])
 
   async function selectConversation(id: string) {
     if (isNarrow()) setSidebarCollapsed(true)
+    setWorkspace('chat')
     stopStreaming()
     setActiveId(id)
     setStats(null)
@@ -150,6 +156,7 @@ export default function App() {
   }
 
   async function newChat(projectId: string | null = null) {
+    setWorkspace('chat')
     stopStreaming()
     setActiveId(null)
     setMessages([])
@@ -205,8 +212,10 @@ export default function App() {
     }
   }
 
-  function setModelForAll(name: string) {
+  function pickModel(picked: Model) {
+    const { name } = picked
     setModel(name)
+    setWorkspace(workspaceFor(picked))
     // persist to active conversation if any
     if (activeId) {
       api.updateConversation(activeId, { model: name }).then(() => refreshConversations()).catch(() => {})
@@ -350,39 +359,22 @@ export default function App() {
           <button className="icon-btn" onClick={() => setSidebarCollapsed(c => !c)} title="Toggle sidebar" aria-label="Toggle sidebar">
             <Icon name="menu" />
           </button>
-          {activeProject && (
+          {workspace === 'chat' && activeProject && (
             <button className="proj-chip" title={`Project: ${activeProject.name}`} onClick={() => openProjects(activeProject.id)}>
               <Icon name="folder" size={16} /><span>{activeProject.name}</span>
             </button>
           )}
-          <div className="conv-title">{activeConv?.title || 'New chat'}</div>
+          <div className="conv-title">{workspace === 'chat' && (activeConv?.title || 'New chat')}</div>
+          <WorkspaceSwitch current={workspace} onSwitch={setWorkspace} />
           <div className="topbar-right">
-            {activeId && (
+            {workspace === 'chat' && activeId && (
               <ExportMenu
                 convId={activeId}
                 title={conversations.find(c => c.id === activeId)?.title || 'Conversation'}
               />
             )}
             <div className="model-pick">
-              <div className="model-select-wrap">
-                <span className={`dot ${modelsError || !model ? 'off' : ''}`} />
-                <select
-                  aria-label="Model"
-                  className="model-select"
-                  value={model}
-                  onChange={e => setModelForAll(e.target.value)}
-                >
-                  {/* A chat's model may no longer be installed; still show which one it is. */}
-                  {!currentModel && <option value={model}>{model || 'no model'}</option>}
-                  {models.map(m => (
-                    <option key={m.name} value={m.name}>
-                      {m.name}
-                      {m.parameter_size ? ` · ${m.parameter_size}` : ''}
-                    </option>
-                  ))}
-                </select>
-                <span className="chev"><Icon name="down" size={16} /></span>
-              </div>
+              <ModelMenu models={models} model={model} reachable={!modelsError} onPick={pickModel} />
               {elsewhere && <div className="model-host" title={`Models on ${elsewhere}`}>Models on {elsewhere}</div>}
               {!elsewhere && currentModel?.changed && (
                 <div className="model-host" title={`${model} was changed by its publisher since Asthra listed it, so it may behave differently.`}>
@@ -393,7 +385,9 @@ export default function App() {
           </div>
         </div>
 
-        <div className="panes">
+        {workspace !== 'chat' && <ComingSoon workspace={workspace} onBack={() => setWorkspace('chat')} />}
+        {/* Hidden, not removed: a reply goes on, and what was typed stays. */}
+        <div className="panes" hidden={workspace !== 'chat'}>
         <div className="chat-col">
         {modelsError && (
           <div className="runtime-banner" role="alert">
