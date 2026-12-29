@@ -35,6 +35,13 @@ def _changed(name: str, digest: str | None) -> bool:
     return True
 
 
+def _reads_pages(name: str) -> bool:
+    """Whether a model only reads scanned pages. Asked anything else, it writes nonsense."""
+    entry = manifest.find(name)
+    return bool(name == config.OCR_MODEL or (entry and "ocr" in entry.capabilities)
+                or re.search(r"ocr(?![a-z])", name, re.I))  # Ollama does not say, but their names do
+
+
 def _model(info: dict[str, Any]) -> Model:
     details = info.get("details") or {}
     return Model(
@@ -43,7 +50,7 @@ def _model(info: dict[str, Any]) -> Model:
         family=details.get("family", ""),
         parameter_size=details.get("parameter_size", ""),
         quantization=details.get("quantization_level", ""),
-        capabilities=info.get("capabilities") or [],
+        capabilities=[*(info.get("capabilities") or []), *(["ocr"] if _reads_pages(info["name"]) else [])],
         changed=_changed(info["name"], info.get("digest")),
     )
 

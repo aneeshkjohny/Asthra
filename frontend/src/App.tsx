@@ -16,6 +16,7 @@ import { useModels } from './features/settings/useModels'
 import { Icon, Logo, type IconName } from './Icon'
 import { useTheme } from './useTheme'
 import { useToast } from './useToast'
+import { readsPages } from './util'
 import { workspaceFor, type WorkspaceId } from './workspaces'
 
 const SUGGESTIONS: { icon: IconName; text: string }[] = [
@@ -394,6 +395,11 @@ export default function App() {
             <span>Can't reach Ollama{elsewhere && ` on ${elsewhere}`}, so messages can't be sent. Your chats are safe.</span>
             {elsewhere && <button className="btn btn-ghost" onClick={() => openSettings('server')}>Model server…</button>}
             <button className="btn btn-ghost" onClick={() => loadModels()}>Retry</button>
+          </div>
+        )}
+        {currentModel && readsPages(currentModel) && (
+          <div className="runtime-banner caution" role="status">
+            <span>{model} only reads scanned pages. It is not made for chatting, so its answers may make no sense. Choose another model above.</span>
           </div>
         )}
         {ollamaWarning && (

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, type DataInfo, type Model } from '../../api'
+import { chatFirst } from '../../util'
 
 /** The models that can be used, the selected one, and what is known about the server they are on. */
 export function useModels() {
@@ -23,7 +24,7 @@ export function useModels() {
       ? `Ollama ${ollama.version} has known security flaws. Update it to ${ollama.minimum} or newer.`
       : null)).catch(() => {})
     try {
-      const ms = await api.models()
+      const ms = chatFirst(await api.models())
       setModels(ms)
       setModelsError(null)
       setModel(prev => (prev && (!moved || ms.some(m => m.name === prev)) ? prev : ms[0]?.name || ''))

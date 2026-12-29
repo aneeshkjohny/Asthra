@@ -257,6 +257,19 @@ def test_a_model_is_picked_with_the_keyboard(open_app, ollama):
     expect(page.get_by_label("Message")).to_have_value("not sent yet")
 
 
+def test_a_model_that_only_reads_pages_is_not_chosen_by_itself(open_app, ollama):
+    ollama.models = ["glm-ocr:latest", "m1"]
+    page = open_app()
+    expect(model_button(page)).to_have_text("m1")
+    model_button(page).click()
+    options = page.get_by_role("menuitemradio")
+    expect(options.nth(1)).to_contain_text("Reads scanned pages, not for chatting")
+    note = page.get_by_text("It is not made for chatting")
+    expect(note).to_have_count(0)
+    options.nth(1).click()
+    expect(note).to_be_visible()
+
+
 def test_a_model_that_goes_round_in_circles_is_stopped(open_app):
     page = open_app()
     send(page, "talk in circles")

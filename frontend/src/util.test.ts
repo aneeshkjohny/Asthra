@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Message, Source } from './api'
-import { KIND_ICON, attachmentsOf, describeModel, describeSources, fmtBytes } from './util'
+import { KIND_ICON, attachmentsOf, chatFirst, describeModel, describeSources, fmtBytes } from './util'
 
 const message = (parts: Partial<Message>): Message => ({
   id: 'm', conversation_id: 'c', role: 'user', content: '', images: [], created_at: '', ...parts,
@@ -43,10 +43,16 @@ describe('describeModel', () => {
   test.each([
     ['its size and what it can do', '12B', ['completion', 'vision', 'tools', 'thinking'], '12B · Chat, pictures, tools, thinking'],
     ['only the size, when Ollama does not say more', '3.2B', [], '3.2B'],
+    ['what a model that only reads pages is for', '2.9B', ['completion', 'vision', 'ocr'], '2.9B · Reads scanned pages, not for chatting'],
     ['nothing about abilities that mean nothing to people', '', ['completion', 'insert'], 'Chat'],
   ])('says %s', (_, parameter_size, capabilities, shown) => {
     expect(describeModel({ parameter_size, capabilities })).toBe(shown)
   })
+})
+
+test('models that only read pages come last, so that none is chosen by itself', () => {
+  const models = [['glm-ocr', 'ocr'], ['a', 'completion'], ['other-ocr', 'ocr'], ['b']].map(([name, ...capabilities]) => ({ name: name!, capabilities }))
+  expect(chatFirst(models).map(m => m.name)).toEqual(['a', 'b', 'glm-ocr', 'other-ocr'])
 })
 
 describe('describeSources', () => {

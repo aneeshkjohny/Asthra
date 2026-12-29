@@ -55,3 +55,15 @@ def test_what_is_used_for_models_that_are_not_listed(client):
     assert manifest.context(SMALL["name"]) == SMALL["context"]
     assert manifest.context("mine:1b") == MANIFEST["default_context"]
     assert manifest.find("qwen3.8") == manifest.find("qwen3.8:latest") is not None  # as Ollama does
+
+
+def test_models_that_only_read_pages_say_so(client, ollama, monkeypatch):
+    from app import config
+
+    monkeypatch.setattr(config, "OCR_MODEL", "my-reader:1b")
+    names = ["glm-ocr:latest", "hf.co/someone/Unlimited-OCR-GGUF:Q4_K_M", "my-reader:1b",
+             "llama3.2:3b", "democracy:7b"]
+    ollama.models = [{"name": name, "capabilities": ["completion"]} for name in names]
+    listed = client.get("/api/models").json()
+    assert [m["name"] for m in listed if "ocr" in m["capabilities"]] == names[:3]
+    assert all("completion" in m["capabilities"] for m in listed)
