@@ -15,7 +15,7 @@ class Model:
     family: str
     parameter_size: str
     quantization: str
-    capabilities: list[str]
+    capabilities: list[str]  # in Ollama's words, and "ocr" if it only reads pages
     changed: bool  # not the build that models.json describes
 
 

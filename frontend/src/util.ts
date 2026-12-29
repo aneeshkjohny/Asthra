@@ -22,10 +22,18 @@ const ABILITIES: [capability: string, shown: string][] = [
   ['completion', 'Chat'], ['vision', 'pictures'], ['tools', 'tools'], ['thinking', 'thinking'],
 ]
 
+/** Such a model answers with nonsense when it is asked anything else. */
+export const readsPages = (m: Pick<Model, 'capabilities'>) => m.capabilities.includes('ocr')
+
+/** In the same order, but with those that only read pages at the end. */
+export function chatFirst<T extends Pick<Model, 'capabilities'>>(models: T[]): T[] {
+  return [...models.filter(m => !readsPages(m)), ...models.filter(readsPages)]
+}
+
 /** The size of a model and what it can do. An old Ollama does not say the latter. */
 export function describeModel(m: Pick<Model, 'parameter_size' | 'capabilities'>): string {
   const can = ABILITIES.filter(([capability]) => m.capabilities.includes(capability)).map(([, shown]) => shown).join(', ')
-  return [m.parameter_size, can].filter(Boolean).join(' · ')
+  return [m.parameter_size, readsPages(m) ? 'Reads scanned pages, not for chatting' : can].filter(Boolean).join(' · ')
 }
 
 export function fmtBytes(n?: number): string {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Model } from '../../api'
 import { Icon } from '../../Icon'
-import { describeModel } from '../../util'
+import { describeModel, readsPages } from '../../util'
 import { WORKSPACES, workspaceFor } from '../../workspaces'
 
 interface Props {
@@ -60,7 +60,7 @@ export function ModelMenu({ models, model, reachable, onPick }: Props) {
             {models.map(m => (
               <button key={m.name} role="menuitemradio" aria-checked={m.name === model} tabIndex={-1}
                 onClick={() => { onPick(m); close() }}>
-                <Icon name={WORKSPACES.find(w => w.id === workspaceFor(m))!.icon} />
+                <Icon name={readsPages(m) ? 'text' : WORKSPACES.find(w => w.id === workspaceFor(m))!.icon} />
                 <span className="model-text">
                   <span className="model-name">{m.name}</span>
                   <span className="model-about">{describeModel(m)}</span>

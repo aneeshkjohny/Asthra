@@ -34,6 +34,6 @@ What changed for the people who use Asthra, the newest version first. Versions f
 
 - Scanned PDFs no longer stop a chat, and the scanned pages of a mixed PDF are read.
 - Line breaks in messages, headers in Word files, and numbers in scanned pages are kept.
-- A model that repeats itself without end is stopped, and the repeated text is kept only once.
+- A model that repeats itself without end is stopped, and the repeated text is kept only once. Models that only read scanned pages are marked as such and no longer chosen for a chat by themselves.
 - Stopping a reply keeps what was written, and answering again does not repeat the chat.
 - Deleting a chat deletes its files.
