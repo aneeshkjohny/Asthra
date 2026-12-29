@@ -26,5 +26,8 @@ class Provider(Protocol):
     async def list_models(self, timeout: float) -> list[Model]:
         """The models that may be used."""
 
+    async def ocr(self, image_b64: str) -> str:
+        """The text in the picture of a page, read by the OCR model."""
+
     def is_cloud_model(self, name: str) -> bool:
         """Whether the model of this name would run on somebody else's computers."""

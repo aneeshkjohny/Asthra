@@ -17,11 +17,11 @@ def read_pdf(client, monkeypatch):
         monkeypatch.setattr(ingest, "render_pdf_pages_b64",
                             lambda p, pages: rendered.extend(pages) or [f"img{i}" for i in pages])
 
-        async def fake_ocr(client_, b64):
-            return ocr(b64)
+        class Server:
+            async def ocr(self, b64):
+                return ocr(b64)
 
-        monkeypatch.setattr(chat, "_ocr_page", fake_ocr)
-        text, images = asyncio.run(chat._read_pdf("x.pdf", None))
+        text, images = asyncio.run(chat._read_pdf("x.pdf", Server()))
         return text, images, rendered
 
     return run
