@@ -1,11 +1,14 @@
 """Ollama: its addresses, and the form of its requests and answers. Nothing else in the app knows them."""
+import json
 import re
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
 
 from .. import config
-from .base import Model, Unavailable
+from ..model_server import shown
+from .base import Delta, Done, Event, Failed, Model, Request, ToolCalls, Unavailable, Usage
 
 
 def _is_cloud(name: str, info: dict[str, Any]) -> bool:
@@ -37,6 +40,61 @@ def _clean_ocr(text: str) -> str:
     """Strip the OCR model's layout markers. Numbers inside the document are kept."""
     text = _OCR_REGION.sub("", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _merge_tool_calls(merged: list[dict[str, Any]], incoming: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Accumulate Ollama/OpenAI-style tool calls, which may stream across chunks.
+
+    Handles dict `arguments` (single chunk) as well as JSON-string fragments, and
+    parallel calls keyed by `function.index`.
+    """
+    for tc in incoming:
+        fn = tc.get("function", {})
+        idx = fn.get("index", 0)
+        while len(merged) <= idx:
+            merged.append({"function": {"index": idx, "name": "", "arguments": {}}})
+        target = merged[idx]
+        if "id" in tc and "id" not in target:
+            target["id"] = tc["id"]
+        tfn = target["function"]
+        if fn.get("name"):
+            tfn["name"] = fn["name"]
+        args = fn.get("arguments")
+        if isinstance(args, dict):
+            tfn["arguments"].update(args)
+        elif isinstance(args, str) and args:
+            target.setdefault("_raw_args", "")
+            target["_raw_args"] += args
+    return merged
+
+
+def _finalize_tool_calls(tool_calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ensure every call has a dict `arguments`; parse any accumulated JSON string."""
+    out: list[dict[str, Any]] = []
+    for tc in tool_calls:
+        t = dict(tc)
+        raw = t.pop("_raw_args", None)
+        fn = dict(t.get("function", {}))
+        args = fn.get("arguments")
+        if isinstance(args, str):
+            try:
+                fn["arguments"] = json.loads(args or "{}")
+            except ValueError:
+                fn["arguments"] = {}
+        if raw:
+            try:
+                fn["arguments"] = json.loads(raw)
+            except ValueError:
+                pass
+        fn.setdefault("arguments", {})
+        t["function"] = fn
+        out.append(t)
+    return out
+
+
+def _usage(chunk: dict[str, Any]) -> Usage:
+    return Usage(total_ns=chunk.get("total_duration") or 0, reply_tokens=chunk.get("eval_count") or 0,
+                 reply_ns=chunk.get("eval_duration") or 0, prompt_tokens=chunk.get("prompt_eval_count") or 0)
 
 
 class Ollama:
@@ -80,6 +138,61 @@ class Ollama:
 
     def is_cloud_model(self, name: str) -> bool:
         return _is_cloud(name, {})
+
+    async def stream_chat(self, request: Request) -> AsyncIterator[Event]:
+        try:
+            async for event in self._chat(request):
+                yield event
+        except httpx.TimeoutException:
+            yield Failed("The model took too long to respond.", "timeout")
+        except httpx.HTTPError:
+            yield Failed(f"Lost the connection to Ollama at {shown(self.address)}. Is it running?",
+                         "runtime_unavailable")
+
+    async def _chat(self, request: Request) -> AsyncIterator[Event]:
+        body: dict[str, Any] = {
+            "model": request.model, "messages": request.messages, "stream": True,
+            "options": {"temperature": request.temperature},
+        }
+        if request.max_tokens:
+            body["options"]["num_predict"] = request.max_tokens
+        if request.think:
+            body["think"] = True
+        if request.tools:
+            body["tools"] = request.tools
+
+        calls: list[dict[str, Any]] = []
+        done: Done | None = None
+        async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10)) as client:
+            async with client.stream("POST", f"{self.address}/api/chat", json=body) as response:
+                if response.status_code != 200:
+                    text = (await response.aread()).decode("utf-8", "replace")
+                    yield Failed(text, "model_error", response.status_code)
+                    return
+                async for line in response.aiter_lines():
+                    if not line.strip():
+                        continue
+                    try:
+                        chunk = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if chunk.get("error"):  # Ollama reports mid-stream failures this way
+                        yield Failed(str(chunk["error"]), "model_error")
+                        return
+                    message = chunk.get("message", {})
+                    # Tool calls can arrive in any chunk, also before the final one.
+                    if message.get("tool_calls"):
+                        _merge_tool_calls(calls, message["tool_calls"])
+                    if chunk.get("done"):
+                        done = Done(chunk.get("done_reason") or "stop", _usage(chunk))
+                    if message.get("content") or message.get("thinking"):
+                        yield Delta(message.get("content") or "", message.get("thinking") or "")
+        if not done:
+            yield Failed("The model stopped before finishing its reply.", "interrupted")
+            return
+        if calls:
+            yield ToolCalls(_finalize_tool_calls(calls))
+        yield done
 
     async def ocr(self, image_b64: str) -> str:
         body = {
