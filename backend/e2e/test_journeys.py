@@ -503,9 +503,12 @@ def test_the_code_of_a_reply_can_be_copied(open_app):
     assert copied.startswith("<!doctype html>\n<html><head><title>Demo</title>") and "object" not in copied
 
 
-def open_playground(page):
+def open_playground(page, task="Generate Code"):
     page.get_by_role("group", name="Workspace").get_by_role("button", name="Playground").click()
-    expect(page.get_by_role("heading", name="Generate Code")).to_be_visible()
+    if page.viewport_size["width"] <= 720:
+        page.get_by_role("button", name="Toggle Sidebar").click()
+    page.get_by_role("navigation", name="Playground").get_by_role("button", name=task, exact=True).click()
+    expect(page.get_by_role("heading", name=task, level=1)).to_be_visible()
 
 
 def test_chat_and_playground_go_on_while_the_other_one_is_looked_at(open_app):
@@ -629,6 +632,71 @@ def test_the_second_model_gets_its_turn_when_the_first_one_fails(open_app, ollam
     expect(result_of(page, "m2").locator("iframe")).to_be_visible()
 
 
+def test_a_review_shows_each_comment_below_its_line(open_app, ollama, outside):
+    page = open_app()
+    open_playground(page, "Review Code")
+    page.get_by_role("button", name="An average that fails for an empty list").click()
+    page.get_by_role("button", name="Run", exact=True).click()
+    result = page.get_by_role("article", name="Result of m1")
+    notes = result.get_by_role("note")
+    expect(notes).to_have_count(3)
+    assert ollama.asked[0]["messages"][1]["content"].startswith("1 | def average(prices):\n2 | ")
+    names = [note.get_attribute("aria-label") for note in notes.all()]
+    assert names == ["Security, Whole Code", "Suggestion, Line 1", "Bug, Line 5"]
+    expect(notes.first).to_contain_text("The names are <b>public</b>.")  # not taken as part of the page
+    above = page.locator(".rv-line", has=page.get_by_text("return total / len(prices)", exact=True))
+    assert above.bounding_box()["y"] < notes.last.bounding_box()["y"]
+    expect(notes.last).to_contain_text("Suggested Fix")
+    expect(notes.last.locator("pre")).to_have_text("    return total / (len(prices) or 1)")
+    assert outside == []
+
+    # What is shown is the code that was reviewed, also while other code is typed.
+    page.get_by_label("Code to Review").fill("good code")
+    expect(result.get_by_role("region", name="Code")).to_contain_text("def average(prices):")
+    expect(page.get_by_text("Run again to use what you changed.")).to_be_visible()
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(result).to_contain_text("No comments: the model found nothing to change.")
+    expect(result.get_by_role("region", name="Code")).to_contain_text("good code")
+
+
+def test_the_buttons_above_a_review_lead_to_its_comments(open_app):
+    page = open_app(viewport={"width": 1280, "height": 500})
+    open_playground(page, "Review Code")
+    page.get_by_label("Code to Review").fill("\n" * 4 + "wrong" + "\n" * 120 + "end")
+    page.get_by_role("button", name="Run", exact=True).click()
+    comments = page.get_by_role("navigation", name="Comments").get_by_role("button")
+    expect(comments).to_have_text(["Line 1", "Line 5", "Line 99"])
+    note = page.get_by_role("note", name="Security, Line 99")
+    expect(note).not_to_be_in_viewport()
+    comments.last.click()
+    expect(note).to_be_in_viewport()
+    expect(note).to_be_focused()
+
+
+def test_each_kind_of_test_keeps_its_own_input_and_goes_on(open_app, ollama):
+    page = open_app()
+    open_playground(page)
+    page.get_by_label("What to Build").fill("write it slowly")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.get_by_text("Writing…")).to_be_visible()
+    open_playground(page, "Review Code")
+    expect(page.get_by_label("Code to Review")).to_have_value("")
+    page.get_by_label("Code to Review").fill("some code")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.get_by_text("Waiting for another reply to finish…")).to_be_visible()
+    open_playground(page)
+    expect(page.get_by_label("What to Build")).to_have_value("write it slowly")
+    page.get_by_role("button", name="Stop", exact=True).click()
+    open_playground(page, "Review Code")
+    expect(page.get_by_role("note")).to_have_count(3)
+    saved = earlier_runs(page).get_by_role("button", name="some code")
+    expect(saved).to_have_attribute("aria-current", "true")
+    open_playground(page)
+    expect(saved).not_to_have_attribute("aria-current", "true")
+    saved.click()  # leads to the kind of test it is
+    expect(page.get_by_role("heading", name="Review Code", level=1)).to_be_visible()
+
+
 def test_one_model_alone_cannot_be_compared(open_app):
     page = open_app()
     open_playground(page)
@@ -709,6 +777,15 @@ def test_the_playground_says_when_ollama_is_down(open_app):
     expect(page.get_by_role("button", name="Run", exact=True)).to_be_disabled()
 
 
+def too_wide(page):
+    """What reaches over the right edge of the window."""
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    return page.evaluate("""() => [...document.querySelectorAll('.main, .main *')]
+        .filter(e => e.checkVisibility() && !e.closest('pre'))
+        .filter(e => e.getBoundingClientRect().right > innerWidth + 1)
+        .map(e => e.className || e.tagName)""")
+
+
 @pytest.mark.parametrize("width", [1440, 1280, 900, 390, 320])
 def test_the_playground_fits_into_the_window(open_app, ollama, width):
     ollama.models = ["m1", "a-model-with-quite-a-long-name:12b"]
@@ -724,13 +801,24 @@ def test_the_playground_fits_into_the_window(open_app, ollama, width):
         assert one["x"] + one["width"] + 20 <= other["x"]
     else:
         assert one["x"] == other["x"] and one["y"] + one["height"] <= other["y"], "on top of each other"
-    wide = page.evaluate("""() => [...document.querySelectorAll('.main, .main *')]
-        .filter(e => e.checkVisibility() && !e.closest('pre'))
-        .filter(e => e.getBoundingClientRect().right > innerWidth + 1)
-        .map(e => e.className || e.tagName)""")
-    assert wide == []
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert too_wide(page) == []
     expect(page.locator(".pg .model-btn").first).to_be_in_viewport()  # also where it is below the input
+
+
+@pytest.mark.parametrize("width", [1440, 1280, 900, 390, 320])
+def test_reviews_fit_into_the_window(open_app, ollama, width):
+    ollama.models = ["m1", "a-model-with-quite-a-long-name:12b"]
+    page = open_app(viewport={"width": width, "height": 800})
+    open_playground(page, "Review Code")
+    page.get_by_label("Code to Review").fill("x = '" + "long" * 60 + "'\n" * 6)
+    page.get_by_role("button", name="Compare").click()
+    page.get_by_role("button", name="Run Both").click()
+    expect(page.locator(".rv nav")).to_have_count(2)
+    one, other = (page.get_by_role("article").nth(i).bounding_box() for i in range(2))
+    side_by_side = one["x"] + one["width"] + 20 <= other["x"]
+    below = one["x"] == other["x"] and one["y"] + one["height"] <= other["y"]
+    assert side_by_side if width > 1080 else below, (one, other)
+    assert too_wide(page) == []
 
 
 def test_the_accent_colour_is_kept_and_stays_readable(open_app):
@@ -795,6 +883,11 @@ def test_no_serious_accessibility_findings(open_app):
     assert serious_findings(page) == [], "a result, dark"
     page.get_by_title("Toggle Theme").click()
     assert serious_findings(page) == [], "a result"
+    open_playground(page, "Review Code")
+    page.get_by_label("Code to Review").fill("some code")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.get_by_role("note")).to_have_count(3)
+    assert serious_findings(page) == [], "a review"
     page.get_by_title("Toggle Theme").click()
     page.get_by_role("group", name="Workspace").get_by_role("button", name="Chat").click()
     page.get_by_role("button", name="Settings for This Chat").click()

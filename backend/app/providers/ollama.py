@@ -324,6 +324,10 @@ class Ollama:
             body["think"] = True
         if request.tools:
             body["tools"] = request.tools
+        if request.form:
+            body["format"] = request.form
+            # Unless told otherwise, some models think first, and may then never come to such an answer.
+            body["think"] = False
 
         calls: list[dict[str, Any]] = []
         done: Done | None = None

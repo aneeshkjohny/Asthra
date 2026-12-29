@@ -1,17 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Model, TestRunDetails } from '../../api'
+import type { Model, RunInput, TestRunDetails } from '../../api'
 import { Icon } from '../../Icon'
 import { ModelMenu } from '../chat/ModelMenu'
 import { MakeView } from './MakeView'
-import { describeTime, suitedTo, taskOf, type TaskId } from './tasks'
+import { ReviewView } from './ReviewView'
+import { describeTime, suitedTo, taskOf, type Task, type TaskId } from './tasks'
 import { useRun, type Result } from './useRun'
 
-const EXAMPLES = [
-  'A tip calculator. It asks for the bill, the tip and the number of people, and shows what each person pays.',
-  'A quiz with five questions about the planets, which counts the right answers.',
-  'A to-do list where I can add tasks, tick them off and remove them.',
-  'A clock that shows the time in London, New York and Tokyo.',
-]
 const NOTES: Record<string, string> = {
   length: 'The model ran out of room, so the end is missing.',
   repetition: 'Stopped: the model kept repeating itself.',
@@ -29,19 +24,28 @@ function Facts({ result }: { result?: Result }) {
   )
 }
 
-function Start({ onExample }: { onExample: (text: string) => void }) {
+function Start({ task: { icon, lacking, start }, possible, onExample, onAddModels }: {
+  task: Task; possible: boolean; onExample: (text: string) => void; onAddModels: () => void
+}) {
   return (
     <div className="empty">
-      <span className="empty-icon"><Icon name="code" size={28} /></span>
-      <h2>See What a Model Builds</h2>
-      <p>Describe a small page. The model writes its code, and the page opens here for you to try.</p>
-      <div className="suggestions">
-        {EXAMPLES.map(example => (
-          <button key={example} className="suggestion" onClick={() => onExample(example)}>{example}</button>
-        ))}
-      </div>
+      <span className="empty-icon"><Icon name={icon} size={28} /></span>
+      <h2>{start.title}</h2>
+      <p>{possible ? start.about : lacking}</p>
+      {possible ? (
+        <div className="suggestions">
+          {start.examples.map(({ name, text }) => (
+            <button key={name} className="suggestion" onClick={() => onExample(text)}>{name}</button>
+          ))}
+        </div>
+      ) : <button className="btn btn-primary" onClick={onAddModels}><Icon name="plus" size={16} />Add Models…</button>}
     </div>
   )
+}
+
+/** What a model made of the input, in the form that suits the kind of test. */
+function Made({ from, result }: { from: RunInput; result: Result }) {
+  return from.task === 'review' ? <ReviewView result={result} code={from.text} /> : <MakeView result={result} />
 }
 
 interface Props {
@@ -66,7 +70,7 @@ export function Playground({
   const [text, setText] = useState('')
   const [temperature, setTemperature] = useState(0.2)
   const [picked, setPicked] = useState<string[]>([]) // one model, or two to compare
-  const { results, running, missing, run, stop, show } = useRun(saved, onSaved)
+  const { results, madeFrom, running, missing, run, stop, show } = useRun(saved, onSaved)
   const stage = useRef<HTMLElement>(null)
 
   const task = taskOf(id)
@@ -76,7 +80,7 @@ export function Playground({
   const other = suited.find(m => !names.includes(m.name))?.name
   const comparing = names.length > 1
 
-  const input = { task: id, text, temperature }
+  const input: RunInput = { task: id, text, temperature }
   const left = missing(input, names)
   const installed = (name: string) => suited.some(m => m.name === name)
   const ready = !!text.trim() && names.every(installed) && reachable && !running
@@ -105,20 +109,21 @@ export function Playground({
       <section className="pg-setup" aria-label="Input and Settings">
         <h2>Input</h2>
         <div className="field">
-          <label htmlFor="pg-text">What to Build</label>
-          <textarea id="pg-text" rows={7} maxLength={200_000} value={text} placeholder="Describe a small page…"
+          <label htmlFor={`pg-text-${id}`}>{task.input}</label>
+          <textarea id={`pg-text-${id}`} rows={id === 'review' ? 14 : 7} maxLength={200_000} value={text} placeholder={task.placeholder}
+            {...(id === 'review' && { className: 'pg-source', spellCheck: false, wrap: 'off' })}
             onChange={e => setText(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); start() } }} />
         </div>
         <h2>Settings</h2>
         <div className="field">
-          <label htmlFor="pg-temperature">Creativity</label>
+          <label htmlFor={`pg-temperature-${id}`}>Creativity</label>
           <div className="slider-row">
-            <input id="pg-temperature" type="range" min={0} max={2} step={0.1} value={temperature}
+            <input id={`pg-temperature-${id}`} type="range" min={0} max={2} step={0.1} value={temperature}
               onChange={e => setTemperature(parseFloat(e.target.value))} />
             <span className="slider-val">{temperature.toFixed(1)}</span>
           </div>
-          <div className="hint">Low for code that works, high for more surprising pages (the temperature).</div>
+          <div className="hint">{task.creativity}</div>
         </div>
         <div className="pg-run">
           {changed && !running && <p className="hint">Run again to use what you changed.</p>}
@@ -165,11 +170,11 @@ export function Playground({
                 {result?.state === 'failed' && <p className="pg-note" role="alert">{result.about}</p>}
                 {result?.reason && NOTES[result.reason] && <p className="pg-note">{NOTES[result.reason]}</p>}
                 <div className="pg-body">
-                  {result
-                    ? (result.state !== 'failed' || result.content) && <MakeView key={name} result={result} />
+                  {result && madeFrom
+                    ? (result.state !== 'failed' || result.content) && <Made key={name} from={madeFrom} result={result} />
                     : shown.some(Boolean) || i > 0
                       ? <p className="pg-wait">Run the test to see what {name} makes of it.</p>
-                      : <Start onExample={setText} />}
+                      : <Start task={task} possible={!models.length || suited.length > 0} onExample={setText} onAddModels={onAddModels} />}
                 </div>
               </article>
             )

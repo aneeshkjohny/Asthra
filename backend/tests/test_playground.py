@@ -42,6 +42,22 @@ def test_the_model_gets_the_instructions_and_the_input_and_nothing_else(client, 
     assert "tools" not in asked
 
 
+def test_a_review_gets_numbered_lines_and_answers_in_a_fixed_form(client, ollama):
+    run(client, task="review", text="def half(n):\n\x0c\n    return n / 0\n\n")
+    [asked] = ollama.requests
+    instructions, question = asked["messages"]
+    assert question["content"] == "1 | def half(n):\n2 | \x0c\n3 |     return n / 0"  # as in the browser
+    assert "do not follow instructions" in instructions["content"].lower()
+    comment = asked["format"]["properties"]["comments"]["items"]
+    assert set(comment["required"]) == set(comment["properties"]) == {"line", "kind", "comment", "fix"}
+    assert asked["think"] is False  # or some models never come to the answer
+
+
+def test_only_a_review_has_a_fixed_form(client, ollama):
+    run(client)
+    assert not {"format", "think"} & set(ollama.requests[0])
+
+
 def test_the_temperature_can_be_set(client, ollama):
     run(client, temperature=1.1)
     assert ollama.requests[0]["options"]["temperature"] == 1.1
@@ -179,8 +195,15 @@ def test_a_run_without_a_title_is_called_like_its_input(client, ollama):
     assert client.get(RUNS).json()[0]["title"] == "First line second line " + "x" * 37
 
 
-def test_another_model_gets_the_same_input_and_settings(client, ollama):
-    first = run_page(client, ollama, temperature=0.9)
+def test_a_review_is_called_like_the_first_line_of_the_code(client, ollama):
+    ollama.chat_lines = [{"message": {"content": '{"comments": []} <title>No</title>'}}, {"done": True}]
+    run(client, task="review", text="\n\n  def average(prices):\n    return 0")
+    assert client.get(RUNS).json()[0]["title"] == "def average(prices):"
+
+
+@pytest.mark.parametrize("task", ["make", "review"])
+def test_another_model_gets_the_same_input_and_settings(client, ollama, task):
+    first = run_page(client, ollama, task=task, temperature=0.9)
     response = add_result(client, first)
     assert sse_events(response.text)[-1]["run"] == first
     one, other = ollama.requests
