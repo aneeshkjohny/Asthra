@@ -27,12 +27,12 @@ def test_everything_uses_the_saved_server_until_it_is_forgotten(client, ollama, 
     assert answer.json() == client.get("/api/model-server").json() == {
         "url": other.url, "default_url": ollama.url, "saved": True, "this_computer": True}
     assert models(client) == ["m2"] and client.get("/api/health").json()["ollama"]["version"] == "0.41.0"
-    assert send(client)[-1]["done"] and len(other.requests) == 1 and ollama.requests == []
+    assert send(client)[-1]["type"] == "done" and len(other.requests) == 1 and ollama.requests == []
     other.models = []
     assert client.get("/api/ready").json()["checks"]["model"] is False
 
     assert client.delete("/api/model-server").json()["saved"] is False
-    assert models(client) == ["m1"] and send(client)[-1]["done"] and len(ollama.requests) == 1
+    assert models(client) == ["m1"] and send(client)[-1]["type"] == "done" and len(ollama.requests) == 1
 
 
 def test_the_address_outlives_a_restart(dirs, ollama, other):
@@ -65,7 +65,7 @@ def test_a_reply_in_progress_stays_on_its_server(client, ollama, other):
         return [{"message": {"tool_calls": [call]}}, {"done": True}]
 
     ollama.chat_lines = lines
-    assert send(client, tools=True)[-1]["done"]
+    assert send(client, tools=True)[-1]["type"] == "done"
     assert len(ollama.requests) == 2 and other.requests == []
 
 

@@ -4,8 +4,8 @@ from conftest import send
 def test_error_line_from_ollama_is_reported(client, ollama):
     ollama.chat_lines = [{"message": {"content": "par"}}, {"error": "out of memory"}]
     events = send(client)
-    assert events[-1] == {"error": "out of memory", "code": "model_error"}
-    assert not any(e.get("done") for e in events)
+    assert events[-1] == {"type": "error", "text": "out of memory", "code": "model_error"}
+    assert "done" not in [e["type"] for e in events]
 
 
 def test_truncated_stream_is_not_success(client, ollama):
@@ -22,10 +22,10 @@ def test_ollama_down_gives_an_error_event(client, monkeypatch):
 
 def test_done_says_why_the_reply_ended(client, ollama):
     ollama.chat_lines = [{"message": {"content": "a"}}, {"done": True, "done_reason": "length"}]
-    assert send(client)[-1]["finish_reason"] == "length"
+    assert send(client)[-1]["reason"] == "length"
 
 
 def test_endless_tool_requests_are_reported(client, ollama):
     call = {"function": {"name": "now", "arguments": {}}}
     ollama.chat_lines = [{"message": {"tool_calls": [call]}}, {"done": True}]
-    assert send(client, tools=True)[-1]["finish_reason"] == "tool_limit"
+    assert send(client, tools=True)[-1]["reason"] == "tool_limit"

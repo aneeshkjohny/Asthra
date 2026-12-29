@@ -14,7 +14,8 @@ from fastapi.concurrency import run_in_threadpool
 from ..logging_setup import log, request_id, where
 from ..models import message as messages
 
-Event = dict[str, Any]
+Event = dict[str, Any]  # as described in docs/reply-stream.md
+HEARTBEAT_SECONDS = 15
 STOPPED = "*(Stopped.)*"
 INTERRUPTED = "*(Reply interrupted.)*"
 
@@ -45,10 +46,20 @@ class Turn:
         self.task: asyncio.Task[None] | None = None
         self.closed = asyncio.Event()
 
-    async def listen(self) -> AsyncGenerator[Event]:
-        """The events of the reply, for the one who asked. The reply ends when they stop listening."""
+    async def listen(self) -> AsyncGenerator[Event | None]:
+        """The events of the reply, for the one who asked. The reply ends when they stop listening.
+
+        None means that nothing has happened for a while.
+        """
         try:
-            while (event := await self.events.get()) is not None:
+            while True:
+                try:
+                    event = await asyncio.wait_for(self.events.get(), HEARTBEAT_SECONDS)
+                except TimeoutError:
+                    yield None
+                    continue
+                if event is None:
+                    return
                 yield event
         finally:
             self.end("interrupted")
@@ -67,7 +78,7 @@ class Turn:
             if not self.ended:
                 self.writing = True
                 async for event in events:
-                    if "done" in event or "error" in event:
+                    if event["type"] in ("done", "error"):
                         last = event
                     else:
                         self._collect(event)
@@ -79,7 +90,7 @@ class Turn:
             last = _failure("Something went wrong while preparing the reply", "internal")
         self.writing = False
         if not last and self.ended == "stopped":
-            last = {"done": True, "finish_reason": "stopped"}
+            last = {"type": "done", "reason": "stopped"}
         try:
             await run_in_threadpool(self._save, last)
         except LookupError:
@@ -88,18 +99,23 @@ class Turn:
             log.error("Could not save the reply. %s", where(e))
             last = _failure("The reply could not be saved", "not_saved")
         _log_reply(self.model, history, last, started)
-        self.events.put_nowait(last or {"error": "The reply was interrupted.", "code": "interrupted"})
+        self.events.put_nowait(last or {"type": "error", "text": "The reply was interrupted.",
+                                        "code": "interrupted"})
         self.close()
 
     def _collect(self, event: Event) -> None:
-        self.content += event.get("content", "")
-        self.thinking += event.get("thinking", "")
-        if "tool" in event:
-            self.tools.append(event["tool"])
+        if event["type"] == "delta":
+            self.content += event["text"]
+        elif event["type"] == "thinking":
+            self.thinking += event["text"]
+        elif event["type"] == "tool":
+            self.tools.append({k: event[k] for k in ("name", "args", "result")})
 
     def _save(self, last: Event) -> None:
         """Save the reply, marked if it is not complete. A new reply that failed never replaces an old one."""
-        mark = STOPPED if last.get("finish_reason") == "stopped" else "" if "done" in last else INTERRUPTED
+        mark = "" if last.get("type") == "done" else INTERRUPTED
+        if last.get("reason") == "stopped":
+            mark = STOPPED
         worth_saving = self.content or (mark != STOPPED and (self.thinking or self.tools))
         if not worth_saving or (mark == INTERRUPTED and self.regenerate):
             return
@@ -162,7 +178,8 @@ async def stop_all(how: str = "stopped") -> None:
 
 
 def _failure(what: str, code: str) -> Event:
-    return {"error": f"{what} (request ID {request_id.get()}). The server log has the details.", "code": code}
+    text = f"{what} (request ID {request_id.get()}). The server log has the details."
+    return {"type": "error", "text": text, "code": code}
 
 
 def _log_reply(model: str, history: list[dict[str, Any]], last: Event, started: float) -> None:
@@ -170,8 +187,8 @@ def _log_reply(model: str, history: list[dict[str, Any]], last: Event, started: 
     attachments = [a for m in history for a in (m.get("attachments") or [])]
     size = sum(a["size"] for a in attachments if isinstance(a.get("size"), int))
     stats = last.get("stats", {})
-    if "done" in last:
-        outcome = f"finish={last['finish_reason']}"
+    if last.get("type") == "done":
+        outcome = f"finish={last['reason']}"
     else:  # no last event: the browser went away
         outcome = f"error={last.get('code', 'interrupted')}"
         if "status" in last:

@@ -26,7 +26,7 @@ def test_no_tool_runs_when_the_request_did_not_ask_for_tools(client, ollama, dir
     marker = dirs["root"] / "marker"
     ollama.chat_lines = _asks_for_python(marker)
     events = send(client, tools=False)
-    assert not any("tool" in e for e in events)
+    assert "tool" not in [e["type"] for e in events]
     assert not marker.exists()
 
 

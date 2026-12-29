@@ -123,7 +123,7 @@ def test_stopping_keeps_what_was_written(client, slow, background):
     wait_for_words(chat)
     assert client.post(f"/api/conversations/{chat}/stop").json() == {"stopped": True}
     assert saved(client, chat)[-1] == ("assistant", "first\n\n*(Stopped.)*")  # by the time it answers
-    assert reply.result(10)[-1] == {"done": True, "finish_reason": "stopped"}
+    assert reply.result(10)[-1] == {"type": "done", "reason": "stopped"}
     assert client.post(f"/api/conversations/{chat}/stop").json() == {"stopped": False}
 
 
@@ -136,7 +136,7 @@ def test_stopping_before_the_first_word_keeps_the_old_reply(client, ollama, back
     assert waiting.wait(10)
     client.post(f"/api/conversations/{chat}/stop")
     on.set()
-    assert reply.result(10)[-1]["finish_reason"] == "stopped"
+    assert reply.result(10)[-1]["reason"] == "stopped"
     assert saved(client, chat) == [("user", "question"), ("assistant", "old answer")]
 
 
@@ -150,7 +150,7 @@ def test_one_reply_at_a_time_in_a_chat(client, slow, background):
     assert client.delete(f"/api/conversations/{chat}/messages/{question['id']}").status_code == 409
     slow.go_on()
     first.result(10)
-    assert send(client, chat, "two")[-1]["done"]
+    assert send(client, chat, "two")[-1]["type"] == "done"
     assert saved(client, chat) == [("user", "one"), ("assistant", "first second"),
                                    ("user", "two"), ("assistant", "first second")]
 
@@ -164,7 +164,7 @@ def test_deleting_a_chat_ends_its_reply(client, slow, background, everything):
     wait_for_words(chat)
     path, body = ("/api/data", {"confirm": "DELETE"}) if everything else (f"/api/conversations/{chat}", None)
     assert client.request("DELETE", path, json=body).is_success
-    assert reply.result(10)[-1]["done"]
+    assert reply.result(10)[-1]["type"] == "done"
     assert database.get_all("SELECT * FROM messages") == []
 
 

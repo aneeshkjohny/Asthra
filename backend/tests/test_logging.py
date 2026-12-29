@@ -29,7 +29,7 @@ def test_a_chat_leaves_no_trace_of_what_was_said(client, ollama, caplog):
     events = send(client, chat, f"{CANARY} in the question", attachments=[file])
     client.get(f"/api/search?q={CANARY}")
 
-    assert events[-1]["done"]
+    assert events[-1]["type"] == "done"
     assert CANARY in json.dumps(ollama.requests[-1])  # it did reach the model
     assert "/api/search" in logged(caplog)
     assert CANARY not in logged(caplog)
@@ -71,7 +71,7 @@ def test_a_failing_reply_is_logged_by_place_not_by_message(client, monkeypatch, 
 
     last = sse_events(response.text)[-1]
     assert last["code"] == "internal"
-    assert response.headers["x-request-id"] in last["error"]
+    assert response.headers["x-request-id"] in last["text"]
     text = logged(caplog)
     assert "ValueError" in text and "KeyError" in text and "in boom" in text
     assert "error=internal" in text
@@ -82,7 +82,7 @@ def test_an_error_from_the_model_is_logged_without_its_text(client, ollama, capl
     ollama.chat_status = 404
     ollama.chat_lines = [{"error": f"{CANARY} not found"}]
     caplog.set_level(logging.DEBUG)
-    assert CANARY in send(client)[-1]["error"]  # the person still sees it
+    assert CANARY in send(client)[-1]["text"]  # the person still sees it
     assert "error=model_error status=404" in logged(caplog)
     assert CANARY not in logged(caplog)
 

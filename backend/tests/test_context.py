@@ -1,6 +1,6 @@
 """A request fits into the model's context window, and what is left out is said."""
 import pytest
-from conftest import new_chat
+from conftest import new_chat, texts
 from conftest import send as send_turn
 
 MODEL = "llama3.2:3b"
@@ -23,8 +23,8 @@ def send(client, messages, system="", **fields):
     for m in history:
         message.add(chat, m["role"], m["content"], m.get("attachments"))
     events = send_turn(client, chat, latest["content"], attachments=latest.get("attachments", []))
-    assert events[-1].get("done"), events
-    return [e["warning"] for e in events if "warning" in e]
+    assert events[-1]["type"] == "done", events
+    return texts(events, "warning")
 
 
 def turns(*texts):

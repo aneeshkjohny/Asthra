@@ -2,7 +2,7 @@
 import os
 
 import pytest
-from conftest import make_pdf, new_chat, send
+from conftest import make_pdf, new_chat, send, texts
 
 PAGE = "A cover page with plenty of selectable text on it."
 
@@ -25,10 +25,10 @@ def _project_chat(client, *files):
 def _warnings(client, chat, attachments=()):
     """Send one message and return its warnings, which must come before the reply."""
     events = send(client, chat, attachments=list(attachments))
-    assert events[-1].get("done"), events
-    reply_starts = next(i for i, event in enumerate(events) if "content" in event)
-    assert not any("warning" in event for event in events[reply_starts:])
-    return [event["warning"] for event in events if "warning" in event]
+    assert events[-1]["type"] == "done", events
+    kinds = [event["type"] for event in events]
+    assert "warning" not in kinds[kinds.index("delta"):]
+    return texts(events, "warning")
 
 
 def test_small_files_give_no_warnings(client):
