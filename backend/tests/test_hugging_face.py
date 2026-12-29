@@ -51,6 +51,20 @@ def test_a_link_shows_the_versions_that_can_be_downloaded(client, hub):
             {"name": f"{name}:Q8_0", "label": "Q8_0", "size": 10 * GB, "balanced": False}]}
 
 
+def test_a_version_that_is_also_there_in_parts_is_asked_for_by_its_file(client, hub):
+    """Hugging Face takes the short name for the parts, which Ollama cannot download."""
+    files = ["some-q2_k.gguf", "some-q4_k_m.gguf",
+             "some-q4_k_m-00001-of-00002.gguf", "some-q4_k_m-00002-of-00002.gguf",
+             "some-q8_0-00001-of-00002.gguf", "some-q8_0-00002-of-00002.gguf"]
+    hub.answers[REPO] = (200, {"id": "someone/Some-GGUF", "siblings": [
+        {"rfilename": name, "size": size} for size, name in enumerate(files, 1)]})
+    repo = find(client, "hf.co/someone/Some-GGUF").json()["repo"]
+    assert [(v["name"], v["label"], v["balanced"]) for v in repo["versions"]] == [
+        ("hf.co/someone/Some-GGUF:Q2_K", "q2_k", False),
+        ("hf.co/someone/Some-GGUF:some-q4_k_m.gguf", "q4_k_m", True)]
+    assert repo["split"] == 1  # Q8_0, which is only there in parts
+
+
 def test_a_model_that_is_not_public_can_be_tried_with_its_version(client, hub):
     """Ollama has a key that its owner can give to Hugging Face. Asthra has none, so it cannot look."""
     private = "hf.co/me/my-model:Q4_K_M"

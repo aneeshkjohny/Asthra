@@ -139,12 +139,16 @@ async def versions(name: str) -> dict[str, Any]:
     # Ollama downloads the file for reading pictures as well.
     pictures = min((size for file, size in every.items() if "mmproj" in file), default=0)
     whole = {file: model_names.version(file) for file in files if not _PART_OF_MANY.search(file)}
-    split = {_PART_OF_MANY.sub("", file) for file in files if _PART_OF_MANY.search(file)}
-    asked = [tag for _, tag in whole.values()]
+    split = {_PART_OF_MANY.sub(".gguf", file) for file in files if _PART_OF_MANY.search(file)}
+    tags = [tag for _, tag in whole.values()]
+    # If a version is there both ways, its short name is for the parts, which Ollama cannot download.
+    in_parts = {model_names.version(file)[1] for file in split}
     offers: list[dict[str, Any]] = []
     for file, (label, tag) in whole.items():
-        if asked.count(tag) > 1:  # several models in one place
+        if tags.count(tag) > 1:  # several models in one place
             label, tag = file.rsplit("/", 1)[-1].removesuffix(".gguf"), file
+        elif tag in in_parts:
+            tag = file
         if "/" in file and tag.endswith(".gguf"):
             continue  # in a folder: there is no name to ask for it
         offers.append({"name": f"{model_names.HUB}{repo}:{tag}", "label": label,
@@ -155,5 +159,5 @@ async def versions(name: str) -> dict[str, Any]:
     scores = await _scores(original) if original else []
     licence = card.get("license")
     return {**about, "licence": licence if isinstance(licence, str) else "",
-            "split": len(split), "scores": scores, "scores_of": original if scores else "",
+            "split": len(split - whole.keys()), "scores": scores, "scores_of": original if scores else "",
             "versions": [offer | {"balanced": i == best} for i, offer in enumerate(offers)]}
