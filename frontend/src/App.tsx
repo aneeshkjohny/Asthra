@@ -7,6 +7,7 @@ import { SettingsModal, type Tab as SettingsTab } from './components/Settings'
 import { ProjectsManager } from './components/ProjectsManager'
 import { ArtifactPane } from './components/ArtifactPane'
 import { extractArtifact, type Artifact } from './artifact'
+import { useToast } from './useToast'
 import { attachmentsOf } from './util'
 
 const SUGGESTIONS = [
@@ -55,6 +56,7 @@ function ExportMenu({ convId, title }: { convId: string; title: string }) {
 const isNarrow = () => window.innerWidth <= 720
 
 export default function App() {
+  const { toast, setToast } = useToast()
   const [models, setModels] = useState<Model[]>([])
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -75,7 +77,6 @@ export default function App() {
   const [replyIn, setReplyIn] = useState<string | null>(null) // the chat whose reply is being written
   const [stats, setStats] = useState<Stats | null>(null)
   const [showSettings, setShowSettings] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [modelsError, setModelsError] = useState<string | null>(null)
   const [ollamaWarning, setOllamaWarning] = useState<string | null>(null)
@@ -106,13 +107,6 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', theme)
     localStorage.setItem('asthra-theme', theme)
   }, [theme])
-
-  // Toast auto-clear
-  useEffect(() => {
-    if (!toast) return
-    const t = setTimeout(() => setToast(null), /error/i.test(toast) ? 8000 : 2600)
-    return () => clearTimeout(t)
-  }, [toast])
 
   // Follow new text only while the reader is already at the bottom.
   useEffect(() => {
