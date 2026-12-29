@@ -225,4 +225,4 @@ start.sh               # interactive first-run setup + one-command launcher
 - There are no API keys and no telemetry: the server talks only to Ollama.
 - Installing downloads open-source libraries (`pip`, `npm`) and, only if you agree, Ollama and models.
 - The server only listens on `127.0.0.1` and rejects requests from other websites.
-- Asthra does not encrypt your chats and files. **Settings → Data** says where they are and what your settings let leave this computer.
+- Only your account can open the data folder (on macOS and Linux), but Asthra does not encrypt it: turn on full-disk encryption to protect it if the computer is lost. **Settings → Data** says where it is and what your settings let leave this computer.

@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, config, datalock, logging_setup, ollama_version, readiness, retention
+from . import __version__, config, datalock, logging_setup, ollama_version, private, readiness, retention
 from . import database as db
 from .controllers import chat, conversations, data, projects, skills, uploads
 from .security import LOOPBACK_HOSTS, LocalOnlyGuard
@@ -17,6 +17,7 @@ from .security import LOOPBACK_HOSTS, LocalOnlyGuard
 async def lifespan(_: FastAPI):
     with datalock.hold():  # a restore waits until the server has stopped
         db.init_db()
+        private.protect()
         if config.RETENTION_DAYS:
             retention.remove_older_than(config.RETENTION_DAYS)
         await ollama_version.status()  # logs a warning if Ollama is out of date
@@ -80,5 +81,6 @@ def run() -> None:
             f"Refusing to listen on {config.HOST}: Asthra has no authentication, "
             "so it only runs on 127.0.0.1. Unset ASTHRA_HOST."
         )
+    private.for_new_files()
     # No access log: it records full addresses, which include what was searched for.
     uvicorn.run(app, host=config.HOST, port=config.PORT, access_log=False)

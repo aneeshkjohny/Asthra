@@ -63,7 +63,9 @@ def no_real_server(monkeypatch):
     import uvicorn
     calls = []
     monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: calls.append(kwargs))
-    return calls
+    before = os.umask(0o022)  # a usual one: main.run() changes it for the whole process
+    yield calls
+    os.umask(before)
 
 
 @pytest.fixture()
