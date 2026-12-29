@@ -13,7 +13,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from .. import config
 from ..logging_setup import log, request_id, where
-from ..models import message as messages
+from .stores import Messages
 
 Event = dict[str, Any]  # as described in docs/reply-stream.md
 HEARTBEAT_SECONDS = 15
@@ -28,6 +28,14 @@ class Busy(Exception):
     """The chat is still getting a reply."""
 
 
+class NotFound(Exception):
+    """The chat, or the message to replace, is gone."""
+
+
+class NothingToAnswer(Exception):
+    """The chat has no message by the user."""
+
+
 @dataclass
 class Question:
     content: str
@@ -36,7 +44,8 @@ class Question:
 
 
 class Turn:
-    def __init__(self, chat: str, model: str, regenerate: bool) -> None:
+    def __init__(self, messages: Messages, chat: str, model: str, regenerate: bool) -> None:
+        self.messages = messages
         self.chat = chat
         self.model = model
         self.regenerate = regenerate
@@ -124,8 +133,9 @@ class Turn:
         worth_saving = self.content or (mark != STOPPED and (self.thinking or self.tools))
         if not worth_saving or (mark == INTERRUPTED and self.regenerate):
             return
-        messages.add(self.chat, "assistant", f"{self.content}\n\n{mark}".strip() if mark else self.content,
-                     thinking=self.thinking or None, tools=self.tools, replace_last=self.regenerate)
+        content = f"{self.content}\n\n{mark}".strip() if mark else self.content
+        self.messages.add(self.chat, "assistant", content, thinking=self.thinking or None,
+                          tools=self.tools, replace_last=self.regenerate)
 
     def close(self) -> None:
         self.events.put_nowait(None)
@@ -133,18 +143,18 @@ class Turn:
         _running.pop(self.chat, None)
 
 
-async def start(chat: str, model: str, question: Question | None,
+async def start(messages: Messages, chat: str, model: str, question: Question | None,
                 reply: Callable[[list[dict[str, Any]]], AsyncIterator[Event]]) -> Turn:
     """Save the question and begin the reply. Without a question, the last one is answered again.
 
     `reply` gets the chat's messages, which end with the question, and gives the events of the reply.
-    Raises Busy, or LookupError if there is nothing to answer or to replace; then nothing has changed.
+    Raises Busy, NotFound or NothingToAnswer. Then nothing has changed.
     """
     if chat in _running:
         raise Busy
-    turn = _running[chat] = Turn(chat, model, regenerate=question is None)
+    turn = _running[chat] = Turn(messages, chat, model, regenerate=question is None)
     try:
-        history = await run_in_threadpool(_ask, chat, question)
+        history = await run_in_threadpool(_ask, messages, chat, question)
     except BaseException:
         turn.close()
         raise
@@ -152,15 +162,18 @@ async def start(chat: str, model: str, question: Question | None,
     return turn
 
 
-def _ask(chat: str, question: Question | None) -> list[dict[str, Any]]:
+def _ask(messages: Messages, chat: str, question: Question | None) -> list[dict[str, Any]]:
     if question:
-        messages.add(chat, "user", question.content, question.attachments, replaces=question.replaces)
+        try:
+            messages.add(chat, "user", question.content, question.attachments, replaces=question.replaces)
+        except LookupError as e:
+            raise NotFound(str(e)) from None
         messages.auto_title(chat, question.content)
     history = messages.list_for(chat)
     if not question and history and history[-1]["role"] == "assistant":
         history.pop()  # it stays in the chat until the new one is there
     if not any(m["role"] == "user" for m in history):
-        raise LookupError("There is no message to answer")
+        raise NothingToAnswer("There is no message to answer")
     return history
 
 

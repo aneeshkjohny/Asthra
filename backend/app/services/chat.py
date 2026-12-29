@@ -1,14 +1,15 @@
-"""One reply: what goes to the model, and its answer with the tools it asks for along the way."""
+"""A turn of a chat: what goes to the model, and its answer with the tools it asks for along the way."""
 from collections.abc import AsyncIterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
 
-from .. import tools
+from .. import config, tools
 from ..providers.base import Delta, Failed, Provider, Request, ToolCalls, TooLong, Usage
 from ..schemas import TurnIn
 from . import context, prompt, turns
+from .stores import Conversations, Messages, Projects, Skills
 
 # How often the model may ask for tools in one reply. They are fast and local; this
 # guards against a model that keeps asking.
@@ -16,38 +17,68 @@ MAX_ROUNDS = 6
 MAX_ATTEMPTS = 4  # to fit a prompt into the model's window
 
 
-async def reply(server: Provider, conv: dict[str, Any], body: TurnIn, invoked: list[str],
-                history: list[dict[str, Any]]) -> AsyncIterator[turns.Event]:
-    """The events of a reply. `status` and `warning` events come first and are not part of it."""
-    system, proj = await run_in_threadpool(prompt.instructions, conv, invoked)
-    # Reading attachments (and OCR) can take minutes, so the reader is told about it.
-    if any(m.get("attachments") for m in history) or (proj and proj["n_files"]):
-        yield {"type": "status", "text": "Reading attachments…"}
-    unread: list[str] = []
-    details = await server.details(conv["model"])
-    entries = await prompt.entries(server, history, "vision" in details.capabilities, unread)
-    files = await prompt.project_files(server, proj, unread) if proj else []
-    for warning in dict.fromkeys(unread):  # history is read again, so a file can repeat
-        yield {"type": "warning", "text": warning}
-    yield {"type": "status", "text": "Waiting for the model…"}
+class NotAllowed(Exception):
+    """The settings of the app rule this out."""
 
-    size = context.window(conv["model"], details.context_length)
-    room = context.room(size, conv["settings"].get("max_tokens"))
-    scale = 1.0  # real tokens for each estimated one
-    for attempt in range(MAX_ATTEMPTS):
-        request, warnings = prompt.request(conv, body, size, int(room / scale), entries, files, system)
-        if attempt == MAX_ATTEMPTS - 1 and not request.truncate:
-            request = replace(request, truncate=True)
-            warnings.append(f"This chat is longer than {conv['model']} can read at once. "
-                            "Some of it may be missing.")
-        try:
-            async for event in generate(server, request):
-                while warnings:
-                    yield {"type": "warning", "text": warnings.pop(0)}
-                yield event
-            return
-        except TooLong as e:
-            scale = max(scale * 1.1, 1.02 * e.tokens / context.prompt_tokens(request.messages, request.tools))
+
+@dataclass(frozen=True)
+class Chats:
+    """Takes questions and has them answered by the model server, with what the repositories hold."""
+    server: Provider
+    conversations: Conversations
+    messages: Messages
+    projects: Projects
+    skills: Skills
+
+    async def start(self, chat: str, body: TurnIn) -> turns.Turn:
+        """Save the question and begin its reply, which can then be listened to.
+
+        Raises NotAllowed, turns.NotFound, turns.Busy or turns.NothingToAnswer. Then nothing has changed.
+        """
+        conv = await run_in_threadpool(self.conversations.get, chat)
+        if not conv:
+            raise turns.NotFound("Conversation not found")
+        conv["model"] = body.model or conv["model"]
+        if not config.ALLOW_CLOUD_MODELS and self.server.is_cloud_model(conv["model"]):
+            raise NotAllowed("Cloud models are disabled on this server")
+        text, invoked = await run_in_threadpool(self.skills.extract_invocations, body.content)
+        question = None if body.regenerate else turns.Question(text, body.attachments, body.replaces)
+        return await turns.start(self.messages, chat, conv["model"], question,
+                                 lambda history: self._reply(conv, body, invoked, history))
+
+    async def _reply(self, conv: dict[str, Any], body: TurnIn, invoked: list[str],
+                     history: list[dict[str, Any]]) -> AsyncIterator[turns.Event]:
+        """The events of a reply. `status` and `warning` events come first and are not part of it."""
+        system, proj = await run_in_threadpool(prompt.instructions, self.projects, self.skills, conv, invoked)
+        # Reading attachments (and OCR) can take minutes, so the reader is told about it.
+        if any(m.get("attachments") for m in history) or (proj and proj["n_files"]):
+            yield {"type": "status", "text": "Reading attachments…"}
+        unread: list[str] = []
+        details = await self.server.details(conv["model"])
+        entries = await prompt.entries(self.server, history, "vision" in details.capabilities, unread)
+        files = await prompt.project_files(self.projects, self.server, proj, unread) if proj else []
+        for warning in dict.fromkeys(unread):  # history is read again, so a file can repeat
+            yield {"type": "warning", "text": warning}
+        yield {"type": "status", "text": "Waiting for the model…"}
+
+        size = context.window(conv["model"], details.context_length)
+        room = context.room(size, conv["settings"].get("max_tokens"))
+        scale = 1.0  # real tokens for each estimated one
+        for attempt in range(MAX_ATTEMPTS):
+            request, warnings = prompt.request(conv, body, size, int(room / scale), entries, files, system)
+            if attempt == MAX_ATTEMPTS - 1 and not request.truncate:
+                request = replace(request, truncate=True)
+                warnings.append(f"This chat is longer than {conv['model']} can read at once. "
+                                "Some of it may be missing.")
+            try:
+                async for event in generate(self.server, request):
+                    while warnings:
+                        yield {"type": "warning", "text": warnings.pop(0)}
+                    yield event
+                return
+            except TooLong as e:
+                guess = context.prompt_tokens(request.messages, request.tools)
+                scale = max(scale * 1.1, 1.02 * e.tokens / guess)
 
 
 async def generate(server: Provider, request: Request) -> AsyncIterator[dict[str, Any]]:

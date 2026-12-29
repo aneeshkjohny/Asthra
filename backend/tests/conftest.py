@@ -136,11 +136,16 @@ def dirs(tmp_path, monkeypatch, ollama):
     return {"root": tmp_path, "data": data, "dist": dist, "skills": skills}
 
 
+def forget_app():
+    """Make the next import of the app a fresh one, which reads the settings of this test."""
+    for name in [m for m in sys.modules if m == "app" or m.startswith("app.")]:
+        del sys.modules[name]
+
+
 @contextmanager
 def running_app():
     """The app, freshly imported and started on the test folders, and stopped at the end."""
-    for name in [m for m in sys.modules if m == "app" or m.startswith("app.")]:
-        del sys.modules[name]
+    forget_app()
     from fastapi.testclient import TestClient
 
     from app.main import app
