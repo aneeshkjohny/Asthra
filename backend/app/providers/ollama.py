@@ -9,7 +9,9 @@ import httpx
 from .. import config, manifest
 from ..logging_setup import log
 from ..model_server import shown
-from .base import Delta, Details, Done, Event, Failed, Model, Request, ToolCalls, Unavailable, Usage
+from .base import Delta, Details, Done, Event, Failed, Model, Request, ToolCalls, TooLong, Unavailable, Usage
+
+_TOO_LONG = re.compile(r"request \((\d+) tokens\) exceeds the available context size")
 
 
 def _is_cloud(name: str, info: dict[str, Any]) -> bool:
@@ -178,6 +180,7 @@ class Ollama:
     async def _chat(self, request: Request) -> AsyncIterator[Event]:
         body: dict[str, Any] = {
             "model": request.model, "messages": request.messages, "stream": True,
+            "truncate": request.truncate,
             "options": {"temperature": request.temperature, "num_ctx": request.context},
         }
         if request.max_tokens:
@@ -193,6 +196,8 @@ class Ollama:
             async with client.stream("POST", f"{self.address}/api/chat", json=body) as response:
                 if response.status_code != 200:
                     text = (await response.aread()).decode("utf-8", "replace")
+                    if too_long := _TOO_LONG.search(text):
+                        raise TooLong(int(too_long[1]))
                     yield Failed(text, "model_error", response.status_code)
                     return
                 async for line in response.aiter_lines():

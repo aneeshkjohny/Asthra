@@ -26,7 +26,7 @@ data: {"type": "done", "reason": "stop", "stats": {"duration_s": 2.0, "eval_coun
 
 - The last event is always one `done` or one `error`. A stream that ends without either was interrupted.
 - `reason` is `stop` (the model was finished), `length` (it ran out of tokens), `tool_limit` (it kept asking for tools), `stopped` (by you), or another word from the model server.
-- `code` is `runtime_unavailable` (no connection to the model server), `model_error` (it reported a problem), `interrupted`, `not_saved` or `internal`.
+- `code` is `runtime_unavailable` (no connection to the model server), `timeout` (it did not answer), `model_error` (it reported a problem), `interrupted`, `not_saved` or `internal`.
 - A line that starts with a colon is a comment. One is sent after every 15 seconds without an event, so that nothing in between takes the connection for dead.
 - Closing the connection ends the reply. To end it and know when it has been saved, use `POST /api/conversations/{id}/stop`.
 

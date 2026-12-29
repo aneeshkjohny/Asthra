@@ -8,7 +8,7 @@ MODEL = "llama3.2:3b"
 
 @pytest.fixture()
 def small(client, monkeypatch):
-    """A window of 2,048 tokens: 1,792 for the prompt, or about 5,300 letters."""
+    """A window of 2,048 tokens: 1,792 for the prompt. An "x " or a "語" is about one."""
     from app import config
 
     monkeypatch.setattr(config, "CONTEXT_WINDOW", 2048)
@@ -36,7 +36,7 @@ def sent(ollama):
 
 
 def attach(client, name, size):
-    return client.post("/api/upload", files={"file": (name, b"x" * size, "text/plain")}).json()
+    return client.post("/api/upload", files={"file": (name, b"x " * (size // 2), "text/plain")}).json()
 
 
 def test_the_window_is_sent_with_every_request(client, ollama, monkeypatch):
@@ -56,7 +56,7 @@ def test_never_more_than_the_model_was_made_for(client, ollama):
 
 
 def test_the_oldest_messages_go_first(client, ollama, small):
-    history = turns(*[f"{i} " + "x" * 1500 for i in range(6)], "the question")
+    history = turns(*[f"{i} " + "x " * 500 for i in range(6)], "the question")
     [warning] = send(client, history, system="Be brief.")
     kept = sent(ollama)
     assert kept[0] == {"role": "system", "content": "Be brief."}
@@ -75,7 +75,7 @@ def test_a_long_file_is_cut_but_the_question_is_not(client, ollama, small):
     [warning] = send(client, [question])
     [message] = sent(ollama)
     assert message["content"].startswith("What is this?\n\nAttached file contents:")
-    assert 4000 < len(message["content"]) < 5400 and "long.txt" in warning
+    assert 3000 < len(message["content"]) < 3700 and "long.txt" in warning
 
 
 def test_a_file_from_earlier_in_the_chat_is_cut_rather_than_dropped(client, ollama, small):
@@ -86,22 +86,59 @@ def test_a_file_from_earlier_in_the_chat_is_cut_rather_than_dropped(client, olla
 
 
 def test_a_question_that_is_too_long_is_sent_whole_with_a_warning(client, ollama, small):
-    [warning] = send(client, turns("a", "b", "y" * 9000))
-    assert [m["content"] for m in sent(ollama)] == ["y" * 9000] and "longer than" in warning
+    [warning] = send(client, turns("a", "b", "y " * 3000))
+    assert [m["content"] for m in sent(ollama)] == ["y " * 3000] and "longer than" in warning
 
 
 def test_project_documents_get_what_is_left(client, ollama, small):
     project = client.post("/api/projects", json={"name": "p"}).json()["id"]
-    client.post(f"/api/projects/{project}/files", files={"file": ("doc.txt", b"d" * 9000, "text/plain")})
-    [warning] = send(client, turns("q" * 1500, "a" * 1500, "now"), project_id=project)
+    client.post(f"/api/projects/{project}/files", files={"file": ("doc.txt", b"d " * 4500, "text/plain")})
+    [warning] = send(client, turns("q " * 500, "a " * 500, "now"), project_id=project)
     documents = sent(ollama)[-2]["content"]
     assert [m["role"] for m in sent(ollama)] == ["user", "assistant", "user", "user"]
-    assert 1000 < documents.count("d") < 2400 and "doc.txt was cut short" in warning
+    assert 500 < documents.count("d ") < 800 and "doc.txt was cut short" in warning
 
 
-def test_letters_that_need_more_tokens_count_for_more(client, ollama, small):
-    history = turns("語" * 1500, "b", "c")  # 1,500 characters, and about as many tokens
-    assert send(client, history) == []
-    history = turns("語" * 2000, "b", "c")
+@pytest.mark.parametrize("sample, real", [  # counted by Ollama for llama3.2:3b
+    ("Although the committee had not yet reached a decision, several members expressed concern "
+     "about the proposed schedule. " * 5, 96),
+    ("def total(items):\n    result = 0\n    for item in items:\n        result += item['price'] * "
+     "item.get('n', 1)\n    return result\n" * 4, 144),
+    ("尽管委员会尚未作出决定，但几位成员对拟议的时间表表示关切。" * 6, 126),
+    ("Хотя комитет ещё не принял решения, несколько членов выразили обеспокоенность. " * 5, 101),
+    ("| name | price |\n|---|---|\n| apples | 1.20 |\n| pears | 2.35 |\n" * 5, 135),
+], ids=["English", "code", "Chinese", "Russian", "table"])
+def test_the_estimate_is_of_the_right_size(client, sample, real):
+    from app.services import context
+
+    assert 0.9 * real <= context.tokens(sample) <= 1.5 * real
+    assert context.cut(sample, 5) and context.tokens(context.cut(sample, 5)) == 5
+    assert context.cut(sample, 0) == "" and context.cut(sample, 9999) == sample
+
+
+def test_the_real_count_corrects_the_estimate(client, ollama, small):
+    """Some text needs far more tokens than estimated. Ollama says how many, and leaves nothing out itself."""
+    ollama.count = len  # a token for each letter
+    history = turns(*[f"{i} " + "xyz " * 100 for i in range(8)], "the question")
     [warning] = send(client, history)
-    assert "first 2 messages" in warning
+    assert "first 4 messages" in warning  # not twice, for the attempt that was refused as well
+    assert [m["content"].split()[0] for m in sent(ollama)] == ["4", "5", "6", "7", "the"]
+    assert 1500 < sum(len(m["content"]) for m in sent(ollama)) <= 2048
+    assert 2 <= len(ollama.requests) <= 3
+
+
+def test_a_prompt_that_never_fits_is_sent_in_the_end(client, ollama, small):
+    ollama.count = lambda text: 9999
+    [*_, warning] = send(client, turns("a", "b", "c"))
+    assert "longer than" in warning and len(ollama.requests) <= 5
+    assert ollama.requests[-1]["truncate"] is True and sent(ollama)[-1]["content"] == "c"
+
+
+def test_tool_results_may_push_out_the_oldest_messages(client, ollama):
+    """In the middle of a reply it is too late to choose, and better than to fail."""
+    call = {"function": {"name": "calculator", "arguments": {"expression": "6*7"}}}
+    ollama.chat_lines = lambda body: (
+        [{"message": {"content": "42"}}, {"done": True}] if body["messages"][-1]["role"] == "tool"
+        else [{"message": {"tool_calls": [call]}}, {"done": True}])
+    send_turn(client, tools=True)
+    assert [r["truncate"] for r in ollama.requests] == [False, True]

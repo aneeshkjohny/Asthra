@@ -35,6 +35,14 @@ class Request:
     max_tokens: int | None = None
     think: bool = False
     tools: list[dict[str, Any]] = field(default_factory=list)
+    truncate: bool = False  # if the prompt is too long, drop its oldest messages, without saying so
+
+
+class TooLong(Exception):
+    """The prompt does not fit into the context, and was not to be truncated."""
+    def __init__(self, tokens: int) -> None:
+        super().__init__(tokens)
+        self.tokens = tokens  # as counted by the model server
 
 
 @dataclass(frozen=True)
