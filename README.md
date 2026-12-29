@@ -147,7 +147,7 @@ pip install -r requirements-e2e.txt && python -m playwright install chromium   #
 python -m pytest e2e -q
 ```
 
-CI runs these, and checks for known vulnerabilities, on every pull request.
+CI runs these, and checks for known vulnerabilities, on every pull request. [CONTRIBUTING.md](CONTRIBUTING.md) says how to propose a change.
 
 ## ⚙️ Configuration
 
@@ -243,6 +243,7 @@ frontend/
     styles.css         # design tokens + component styles (light/dark)
     features/          # chat, projects, skills and settings: the components and hooks of each
 start.sh               # interactive first-run setup + one-command launcher
+release.sh             # builds a release: see CONTRIBUTING.md
 ```
 
 ## 🔒 Privacy
