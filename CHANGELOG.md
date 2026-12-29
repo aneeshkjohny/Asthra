@@ -24,6 +24,7 @@ What changed for the people who use Asthra, the newest version first. Versions f
 - A reply goes on when the page is closed, and is saved by the server.
 - Pages that a model writes open only when asked, without access to the network.
 - Search finds words in any order, and parts of words.
+- The pages about the API (`/docs` and `/redoc`) are gone. They loaded scripts from the internet.
 - `.doc`, `.xls`, `.ppt`, `.pptx`, `.odt`, `.ods` and `.parquet` files are refused, because they were never read properly.
 
 ### Fixed
