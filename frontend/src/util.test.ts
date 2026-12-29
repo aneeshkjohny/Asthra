@@ -34,7 +34,7 @@ describe('attachmentsOf', () => {
 })
 
 test('every kind of attachment has an icon', () => {
-  for (const kind of ['image', 'text', 'code', 'data', 'pdf', 'office', 'file']) {
+  for (const kind of ['image', 'text', 'code', 'data', 'pdf', 'office', 'file'] as const) {
     expect(KIND_ICON[kind]).toBeTruthy()
   }
 })

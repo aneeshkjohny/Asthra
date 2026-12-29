@@ -12,6 +12,7 @@ What changed for the people who use Asthra, the newest version first. Versions f
 - **Settings → Data**: export everything, delete everything. Chats can also be removed after a number of days (`ASTHRA_RETENTION_DAYS`).
 - `backend/backup.py` to back up and restore, and `backend/cleanup.py` to find files that no chat refers to.
 - Warnings when the model does not get all of a file or chat, when Ollama is not running, and when it is too old.
+- **Settings → Appearance**: light or dark, and the colour of buttons and icons: one of six, or your own.
 - Use with the keyboard alone, names for screen readers, and better contrast.
 
 ### Changed
@@ -21,6 +22,7 @@ What changed for the people who use Asthra, the newest version first. Versions f
 - **Attention:** the tool that runs Python code is off unless `ASTHRA_ENABLE_PYTHON_TOOL=1` is set, and cloud models are hidden unless they are allowed.
 - **Attention:** the database is upgraded when the app starts, after a copy of it was made (`asthra.db.bak-…` in the data folder). To go back to an older version of the app, put that copy back.
 - **Attention:** another model reads scanned pages: `glm-ocr`. It keeps the columns of tables. Get it with `ollama pull glm-ocr`; the one before it is no longer used unless `ASTHRA_OCR_MODEL` names it.
+- A new look, with icons in place of emojis.
 - A reply goes on when the page is closed, and is saved by the server.
 - Pages that a model writes open only when asked, without access to the network.
 - Search finds words in any order, and parts of words.

@@ -2,10 +2,6 @@
 from conftest import FRONTEND, free_port
 from playwright.sync_api import expect
 
-# The orange accent is below the contrast guideline. It is a known, open design
-# decision, so findings about that colour alone are not failures here.
-ACCENT = {"#d97757"}
-
 
 def ask(page, text):
     expect(page.get_by_label("Model")).to_have_value("m1")  # the models have loaded
@@ -237,13 +233,36 @@ def test_a_model_that_goes_round_in_circles_is_stopped(open_app):
     assert reply.inner_text().count("Round and round") == 1
 
 
+def test_the_accent_colour_is_kept_and_stays_readable(open_app):
+    page = open_app()
+    new_chat = page.locator(".new-chat-btn")
+    expect(new_chat).to_have_css("background-color", "rgb(122, 31, 53)")  # Burgundy, unless changed
+    page.get_by_role("button", name="Settings").click()
+    page.get_by_role("button", name="Appearance").click()
+    expect(page.get_by_role("radio", name="Burgundy")).to_be_checked()
+    page.get_by_text("Cobalt").click()
+    expect(new_chat).to_have_css("background-color", "rgb(36, 70, 176)")
+    page.reload()
+    expect(new_chat).to_have_css("background-color", "rgb(36, 70, 176)")
+
+    page.get_by_role("button", name="Settings").click()
+    page.get_by_role("button", name="Appearance").click()
+    page.get_by_label("Your own colour").fill("#ffff00")  # white text on it could not be read
+    expect(page.get_by_role("radio", name="Cobalt")).not_to_be_checked()
+    expect(new_chat).not_to_have_css("background-color", "rgb(36, 70, 176)")
+    assert serious_findings(page) == [], "yellow"
+    page.get_by_text("Dark", exact=True).last.click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    assert serious_findings(page) == [], "yellow, dark"
+
+
 # True once every animation that ends has ended: colours are not measured mid-fade.
 SETTLED = """() => document.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity)
     .every(a => a.playState === 'finished')"""
 
 
 def serious_findings(page):
-    """What axe-core calls serious or critical, leaving out the known accent contrast."""
+    """What axe-core calls serious or critical."""
     page.wait_for_function(SETTLED)
     page.evaluate((FRONTEND / "node_modules" / "axe-core" / "axe.min.js").read_text())
     report = page.evaluate("() => axe.run(document, {resultTypes: ['violations']})")
@@ -252,10 +271,7 @@ def serious_findings(page):
         if violation["impact"] not in ("serious", "critical"):
             continue
         for node in violation["nodes"]:
-            data = next((check.get("data") for check in node["any"]), None) or {}
-            colours = {data.get("fgColor"), data.get("bgColor")} if isinstance(data, dict) else set()
-            if not (violation["id"] == "color-contrast" and colours & ACCENT):
-                found.append(f"{violation['id']} at {node['target']}: {node['failureSummary']}")
+            found.append(f"{violation['id']} at {node['target']}: {node['failureSummary']}")
     return found
 
 
@@ -271,3 +287,7 @@ def test_no_serious_accessibility_findings(open_app):
     assert serious_findings(page) == [], "settings"
     page.get_by_role("button", name="Data", exact=True).click()
     assert serious_findings(page) == [], "your data"
+    page.get_by_role("button", name="Appearance").click()
+    assert serious_findings(page) == [], "appearance, dark"
+    page.get_by_text("Light", exact=True).last.click()
+    assert serious_findings(page) == [], "appearance"

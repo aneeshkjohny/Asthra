@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, type Skill } from '../../api'
+import { Icon } from '../../Icon'
 
 interface Props {
   skills: Skill[]
@@ -136,7 +137,7 @@ export function SkillsManager({ skills, onChanged, onError }: Props) {
           Reusable instructions you can pin to a chat or call with <code>/name</code>.
           Each is a <code>.md</code> file stored in <code>skills/</code>.
         </div>
-        <button className="btn btn-primary" onClick={startNew}>＋ New skill</button>
+        <button className="btn btn-primary" onClick={startNew}><Icon name="plus" size={16} />New skill</button>
       </div>
 
       {skills.length === 0 && (
@@ -156,7 +157,7 @@ export function SkillsManager({ skills, onChanged, onError }: Props) {
                 <button className="btn btn-ghost" onClick={() => setConfirmDel(null)} disabled={busy}>Cancel</button>
               </span>
             ) : (
-              <button className="skills-row-del" title="Delete skill" aria-label="Delete skill" onClick={() => setConfirmDel(s.name)}>🗑</button>
+              <button className="skills-row-del" title="Delete skill" aria-label="Delete skill" onClick={() => setConfirmDel(s.name)}><Icon name="trash" size={16} /></button>
             )}
           </div>
         ))}

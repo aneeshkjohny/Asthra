@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#"><img src="https://img.shields.io/badge/local%20LLM-Ollama-d97757?style=flat-square" alt="Local LLM via Ollama"/></a>
+  <a href="#"><img src="https://img.shields.io/badge/local%20LLM-Ollama-7a1f35?style=flat-square" alt="Local LLM via Ollama"/></a>
   <a href="#"><img src="https://img.shields.io/badge/stack-React%20%2B%20FastAPI-4b5563?style=flat-square" alt="Stack: React and FastAPI"/></a>
   <a href="#"><img src="https://img.shields.io/badge/private-by%20default-111827?style=flat-square" alt="Private by default"/></a>
 </p>
@@ -41,9 +41,9 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 - **Search & export** — find any message across all chats; download a conversation as Markdown or HTML
 - **Multiple models** — switch between any Ollama model on the fly, on this computer or on another one (**Settings → Model server**)
 - **Conversations** — sidebar history, auto-titled, persisted in SQLite, rename/delete
-- **Projects** — group related chats under a workspace, each with its own system prompt, default skills, and shared documents the model draws on; move any existing chat in or out from its ⋯ menu
+- **Projects** — group related chats, each group with its own system prompt, default skills, and shared documents the model draws on; move any existing chat in or out from the menu beside its name
 - **Stop, regenerate, edit** — stop a running reply, redo the last answer, or edit your last question
-- **Light & dark themes**, keyboard-first (Enter to send, Shift+Enter for newline, **Ctrl/⌘+K** or **N** for a new chat)
+- **Light & dark themes and your own colour** (**Settings → Appearance**), keyboard-first (Enter to send, Shift+Enter for newline, **Ctrl/⌘+K** or **N** for a new chat)
 
 ## 📎 Attachments
 
@@ -206,7 +206,7 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at
 - `GET /api/conversations/{id}/export?format=md|html` — download a conversation
 - `GET|POST|PATCH|DELETE /api/conversations[/{id}]` — conversation CRUD
 - `POST /api/conversations/{id}/messages` · `DELETE …/messages/{message_id}` — add a message of yours without asking for a reply, or remove one and all after it
-- `GET|POST|PATCH|DELETE /api/projects[/{id}]` — projects (workspaces that group chats)
+- `GET|POST|PATCH|DELETE /api/projects[/{id}]` — projects (groups of chats)
 - `POST /api/projects/{id}/files` · `GET /api/projects/{id}/files` · `DELETE …/files/{fid}` — shared project documents
 - `GET|POST|PUT|DELETE /api/skills[/{name}]` — skill management
 - `GET|PUT|DELETE /api/model-server` with `{"url"}` — which Ollama is used · `POST /api/model-server/test` — try an address without saving it
@@ -218,7 +218,7 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated for that long are removed at
 ## 📁 Project layout
 
 ```
-assets/logo.svg        # Asthra mark (used in the UI + this README)
+assets/logo.svg        # the logo in this README
 skills/                # bundled instruction skills (code-review, summarize, …)
 backend/
   main.py              # FastAPI entrypoint
@@ -240,6 +240,8 @@ frontend/
   src/
     App.tsx            # the page: puts the features together
     api.ts             # typed API client (same-origin, no CORS)
+    accent.ts          # works out readable shades from the chosen colour
+    Icon.tsx           # all icons
     styles.css         # design tokens + component styles (light/dark)
     features/          # chat, projects, skills and settings: the components and hooks of each
 start.sh               # interactive first-run setup + one-command launcher

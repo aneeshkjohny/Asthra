@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Icon } from '../../Icon'
 import { withPreviewPolicy, type Artifact } from './artifact'
 
 interface Props {
@@ -37,19 +38,19 @@ export function ArtifactPane({ artifact, onClose }: Props) {
     <div className="artifact-pane">
       <div className="artifact-head">
         <div className="artifact-title-wrap">
-          <span className="artifact-ico">◆</span>
+          <span className="artifact-ico"><Icon name="artifact" /></span>
           <span className="artifact-title" title={artifact.title}>{artifact.title}</span>
           <span className="artifact-type">{artifact.type}</span>
         </div>
         <div className="artifact-actions">
           <button className="abtn" onClick={copy} title="Copy code">
-            {copied ? '✓' : '⧉'}<span className="tip">{copied ? 'Copied' : 'Copy'}</span>
+            <Icon name={copied ? 'check' : 'copy'} /><span className="tip">{copied ? 'Copied' : 'Copy'}</span>
           </button>
           <button className="abtn" onClick={download} title="Download">
-            ↓<span className="tip">Download</span>
+            <Icon name="download" /><span className="tip">Download</span>
           </button>
           <button className="abtn close" onClick={onClose} title="Close">
-            ✕<span className="tip">Close</span>
+            <Icon name="close" /><span className="tip">Close</span>
           </button>
         </div>
       </div>
