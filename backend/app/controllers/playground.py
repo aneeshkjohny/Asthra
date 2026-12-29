@@ -1,19 +1,56 @@
 """Controller: the playground, where models are tested with one input."""
+from typing import Any
+
 from fastapi import APIRouter, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
 from .. import config, providers
-from ..schemas import RunIn
+from ..models import run as runs
+from ..providers.base import Provider
+from ..schemas import ResultIn, RunIn
 from ..services import playground
 from ..views import stream
 
 router = APIRouter()
 
 
+def _server_for(model: str) -> Provider:
+    server = providers.current()
+    if not config.ALLOW_CLOUD_MODELS and server.is_cloud_model(model):
+        raise HTTPException(400, "Cloud models are disabled on this server")
+    return server
+
+
 @router.post("/api/playground/runs")
 async def run(body: RunIn) -> StreamingResponse:
     """Give an input to a model and stream its result, in the form of docs/reply-stream.md."""
-    server = providers.current()
-    if not config.ALLOW_CLOUD_MODELS and server.is_cloud_model(body.model):
-        raise HTTPException(400, "Cloud models are disabled on this server")
-    return stream.answer(playground.start(server, body).listen())
+    return stream.answer(playground.start(_server_for(body.model), body).listen())
+
+
+@router.post("/api/playground/runs/{run_id}/results")
+async def add_result(run_id: str, body: ResultIn) -> StreamingResponse:
+    """Give the input and settings of a run to another model."""
+    server = _server_for(body.model)
+    same = playground.again(await run_in_threadpool(get_run, run_id), body.model)
+    return stream.answer(playground.start(server, same, run_id).listen())
+
+
+@router.get("/api/playground/runs")
+def list_runs() -> list[dict[str, Any]]:
+    return runs.latest()
+
+
+@router.get("/api/playground/runs/{run_id}")
+def get_run(run_id: str) -> dict[str, Any]:
+    found = runs.get(run_id)
+    if not found:
+        raise HTTPException(404, "Test run not found")
+    return found
+
+
+@router.delete("/api/playground/runs/{run_id}")
+def delete_run(run_id: str) -> dict:
+    if not runs.delete(run_id):
+        raise HTTPException(404, "Test run not found")
+    return {"ok": True}

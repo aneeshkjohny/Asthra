@@ -17,7 +17,7 @@ function AboutData({ info }: { info: DataInfo }) {
         </li>
         {info.cloud_models && <li>Cloud models are switched on. What you send to one goes to ollama.com.</li>}
         {info.python_tool && <li>The Python tool is switched on. Code written by a model can use your files and the network.</li>}
-        {info.retention_days > 0 && <li>Chats not updated for {info.retention_days} days are removed when Asthra starts.</li>}
+        {info.retention_days > 0 && <li>Chats not updated and test runs not used for {info.retention_days} days are removed when Asthra starts.</li>}
         <li>Asthra does not encrypt them. Anyone who can use your account on this computer can read them.</li>
       </ul>
     </section>
@@ -52,7 +52,7 @@ export function DataSettings({ onError }: { onError?: (msg: string) => void }) {
       <div className="field">
         <a className="btn btn-ghost btn-link" href={api.exportAllUrl} download>Export Everything</a>
         <div className="hint">
-          A zip of every chat, project and attached file. It is not encrypted: keep it private.
+          A zip of every chat, test run, project and attached file. It is not encrypted: keep it private.
         </div>
       </div>
 
@@ -60,7 +60,7 @@ export function DataSettings({ onError }: { onError?: (msg: string) => void }) {
         <label htmlFor="set-delete">Delete Everything: Type DELETE to Confirm</label>
         <input id="set-delete" type="text" autoComplete="off" value={word} onChange={e => setWord(e.target.value)} />
         <div className="hint">
-          Removes all chats, projects and uploaded files, with the copies kept from upgrades and restores.
+          Removes all chats, test runs, projects and uploaded files, with the copies kept from upgrades and restores.
           Your skills, the model server address, and backups saved elsewhere, stay. This cannot be undone.
         </div>
         <div className="modal-actions">

@@ -1,6 +1,6 @@
 # The Stream of a Reply
 
-`POST /api/conversations/{id}/turns` answers with server-sent events (`text/event-stream`), and so does `POST /api/playground/runs`. Each event is one `data:` line with a JSON object, followed by an empty line.
+`POST /api/conversations/{id}/turns` answers with server-sent events (`text/event-stream`), and so do `POST /api/playground/runs` and `POST /api/playground/runs/{id}/results`. Each event is one `data:` line with a JSON object, followed by an empty line.
 
 ```
 data: {"type": "status", "text": "Waiting for the model…", "protocol": 1}
@@ -22,13 +22,14 @@ data: {"type": "done", "reason": "stop", "stats": {"duration_s": 2.0, "eval_coun
 | `delta` | The next piece of the reply | `text` |
 | `thinking` | The next piece of the model's reasoning | `text` |
 | `tool` | A tool was used | `name`, `args`, `result` |
-| `done` | The reply is complete, and saved | `reason`, and `stats` unless it was stopped, by you or for repeating itself. |
+| `done` | The reply is complete, and saved | `reason`, and `stats` unless it was stopped, by you or for repeating itself. In the playground also `run`, the ID under which the result was saved |
 | `error` | The reply failed. What there was of it is saved | `text`, `code`, and `status` if the model server gave one |
 
 - The last event is always one `done` or one `error`. A stream that ends without either was interrupted.
 - `reason` is `stop` (the model was finished), `length` (it ran out of tokens), `tool_limit` (it kept asking for tools), `repetition` (it kept writing the same, which is saved only once), `stopped` (by you), or another word from the model server.
 - `code` is `runtime_unavailable` (no connection to the model server), `timeout` (it did not answer), `model_error` (it reported a problem), `too_long` (only in the playground: the input does not fit into what the model can read), `interrupted`, `not_saved` or `internal`.
 - A line that starts with a colon is a comment. One is sent after every 15 seconds without an event, so that nothing in between takes the connection for dead.
+- In the playground, only a complete result is saved: not one that ended with `error` or `stopped`, or without a word.
 - Closing the connection ends the reply. To end it and know when it has been saved, use `POST /api/conversations/{id}/stop`.
 
 ## Versions

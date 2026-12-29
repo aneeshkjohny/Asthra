@@ -39,6 +39,12 @@ class RunIn(BaseModel):
     temperature: float = Field(0.2, ge=0, le=2)
 
 
+class ResultIn(BaseModel):
+    """Another model for the input of an earlier test."""
+    model_config = ConfigDict(extra="forbid")
+    model: str = Field(min_length=1)
+
+
 class ConversationCreate(BaseModel):
     title: str = "New Chat"
     model: str = Field(min_length=1)

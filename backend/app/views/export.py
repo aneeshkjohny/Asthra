@@ -113,8 +113,8 @@ def _as_json(value: Any) -> str:
 
 def write_zip(target: IO[bytes], chats: Iterable[tuple[dict[str, Any], list[dict[str, Any]]]],
               projects: Iterable[tuple[dict[str, Any], list[dict[str, str]]]],
-              uploads: Iterable[str]) -> None:
-    """Chats as JSON and Markdown, projects with their files, and the files attached to chats."""
+              uploads: Iterable[str], runs: Iterable[dict[str, Any]]) -> None:
+    """Chats as JSON and Markdown, projects with their files, the files attached to chats, and test runs."""
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         for conv, messages in chats:
             name = f"chats/{_file_part(conv['title'])}-{conv['id']}"
@@ -130,3 +130,5 @@ def write_zip(target: IO[bytes], chats: Iterable[tuple[dict[str, Any], list[dict
             archive.writestr(f"{folder}/project.json", _as_json({**project, "files": listed}))
         for upload in uploads:
             archive.write(upload, f"files/{os.path.basename(upload)}")  # the id in each attachment
+        for run in runs:
+            archive.writestr(f"playground/{run['task']}-{run['id']}.json", _as_json(run))
