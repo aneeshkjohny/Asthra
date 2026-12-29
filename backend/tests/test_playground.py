@@ -161,6 +161,47 @@ def test_a_test_and_a_chat_wait_for_each_other(client, ollama, slow, background)
     assert texts(test.result(10), "status")[0] == "Waiting for another reply to finish…"
 
 
+def loaded(name, on_the_card=10):
+    return {"name": name, "size": 10, "size_vram": on_the_card}
+
+
+@pytest.mark.parametrize("before, unloaded", [
+    ([loaded("m1"), loaded("m2"), loaded("m3", 4)], ["m2", "m3"]),
+    ([loaded("m1", 7), loaded("m2")], ["m1", "m2"]),  # m1 got too little beside m2: it has to be loaded anew
+    ([loaded("m1", 7)], []),  # there is no more room than that
+    ([loaded("m1", 0), loaded("m2", 0)], []),  # no graphics card
+    ([], [])])
+def test_the_model_that_is_tested_gets_the_graphics_card_to_itself(client, ollama, before, unloaded):
+    there = []
+
+    def answer(body):
+        there.extend(m["name"] for m in ollama.loaded)
+        return [{"message": {"content": PAGE}}, {"done": True}]
+
+    ollama.models = [{"name": f"{m['name']}:latest", "capabilities": ["completion"]} for m in before]
+    ollama.loaded = [{**m, "name": f"{m['name']}:latest"} for m in before]
+    ollama.chat_lines = answer
+    assert run(client)[-1]["reason"] == "stop"
+    names = [f"{name}:latest" for name in unloaded]
+    assert sorted(ollama.unloads) == names
+    assert not set(names) & set(there), "the test began before they were gone"
+
+
+def test_a_chat_leaves_the_other_models_loaded(client, ollama):
+    ollama.loaded = [loaded("m2")]
+    send(client)
+    assert ollama.unloads == []
+
+
+def test_a_test_goes_on_if_another_model_stays_loaded(client, ollama, monkeypatch, caplog):
+    from app.providers import ollama as provider
+
+    monkeypatch.setattr(provider, "_UNLOAD_SECONDS", 0.3)
+    ollama.loaded, ollama.in_use = [loaded("m2")], ["m2"]
+    assert run(client)[-1]["reason"] == "stop"
+    assert "Other models may still be loaded" in caplog.text
+
+
 def test_leaving_ends_the_test_and_makes_room_for_the_next(client, ollama, slow):
     hung_up = threading.Event()
     ollama.chat_lines = [{"message": {"content": "first"}},

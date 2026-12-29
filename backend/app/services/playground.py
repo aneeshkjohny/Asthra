@@ -171,6 +171,8 @@ async def _answer(server: Provider, body: RunIn) -> AsyncIterator[turns.Event]:
     request = Request(body.model, [{"role": "system", "content": _INSTRUCTIONS[body.task]}, question],
                       body.temperature, context.window(body.model, details.context_length),
                       form=_REVIEW if body.task == "review" else None)
+    # Beside another model it could get too little of the graphics card, and its time would say nothing.
+    await server.make_room(body.model)
     try:
         async for event in generate(server, request):
             yield event
