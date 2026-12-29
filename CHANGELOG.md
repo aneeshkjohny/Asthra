@@ -19,6 +19,7 @@ What changed for the people who use Asthra, the newest version first. Versions f
 
 ### Changed
 
+- Messages use the whole width of the window.
 - **Attention:** needs Python 3.11 or newer. `start.sh` installs into `.venv` in the project folder, and asks before it installs software or downloads a model.
 - **Attention:** the server only answers this computer. The option to open it to a network is gone.
 - **Attention:** the tool that runs Python code is off unless `ASTHRA_ENABLE_PYTHON_TOOL=1` is set, and cloud models are hidden unless they are allowed.
