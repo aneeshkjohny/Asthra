@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { api, type DataInfo, type Conversation, type Message, type Model, type Settings, type Stats, type Skill, type ToolCall, type SearchResult, type Project } from './api'
+import { api, type Conversation, type Message, type Settings, type Stats, type Skill, type ToolCall, type SearchResult, type Project } from './api'
 import { Sidebar } from './components/Sidebar'
 import { Message as MessageView } from './components/Message'
 import { Composer, type PendingFile } from './components/Composer'
@@ -7,6 +7,7 @@ import { SettingsModal, type Tab as SettingsTab } from './components/Settings'
 import { ProjectsManager } from './components/ProjectsManager'
 import { ArtifactPane } from './components/ArtifactPane'
 import { extractArtifact, type Artifact } from './artifact'
+import { useModels } from './useModels'
 import { useTheme } from './useTheme'
 import { useToast } from './useToast'
 import { attachmentsOf } from './util'
@@ -59,7 +60,10 @@ const isNarrow = () => window.innerWidth <= 720
 export default function App() {
   const { toast, setToast } = useToast()
   const { theme, toggleTheme } = useTheme()
-  const [models, setModels] = useState<Model[]>([])
+  const {
+    models, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
+    ollamaWarning, dismissOllamaWarning, dataInfo, elsewhere,
+  } = useModels()
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
@@ -68,7 +72,6 @@ export default function App() {
   const [pinned, setPinned] = useState<string[]>([])
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('prefs')
   const [artifact, setArtifact] = useState<{ msgId: string; a: Artifact } | null>(null)
-  const [model, setModel] = useState<string>('')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(isNarrow)
   const [progress, setProgress] = useState('') // what the server is doing before the reply starts
   const [warnings, setWarnings] = useState<{ chat: string; items: string[] } | null>(null)
@@ -79,9 +82,6 @@ export default function App() {
   const [stats, setStats] = useState<Stats | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [modelsError, setModelsError] = useState<string | null>(null)
-  const [ollamaWarning, setOllamaWarning] = useState<string | null>(null)
-  const [dataInfo, setDataInfo] = useState<DataInfo | null>(null) // where the models are, among others
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
   const [projects, setProjects] = useState<Project[]>([])
@@ -94,11 +94,6 @@ export default function App() {
   const loadedConv = useRef<string | null>(null)
   const searchTimer = useRef<any>(null)
 
-  const currentModel = models.find(m => m.name === model)
-  const caps = currentModel?.capabilities ?? []
-  // Ollama before 0.30 lists no capabilities at all, so keep the thinking control for those.
-  const canThink = caps.length === 0 || caps.includes('thinking')
-  const elsewhere = dataInfo && !dataInfo.models_on_this_computer ? dataInfo.model_host : '' // another computer
   const streaming = replyIn !== null && messages[0]?.conversation_id === replyIn // it is on screen
   const activeConv = activeId ? conversations.find(c => c.id === activeId) : null
   const activeProject = activeConv?.project_id ? projects.find(p => p.id === activeConv.project_id) : null
@@ -108,24 +103,6 @@ export default function App() {
     const el = wrapRef.current
     if (el && stickToBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'instant' })
   }, [messages, streaming, progress])
-
-  /** `moved`: the models come from another server, so the selected one may not be there. */
-  async function loadModels(moved = false) {
-    void api.dataInfo().then(setDataInfo).catch(() => {})
-    // An Ollama with known flaws is pointed out; it does not stop the chat.
-    void api.health().then(({ ollama }) => setOllamaWarning(ollama?.outdated
-      ? `Ollama ${ollama.version} has known security flaws. Update it to ${ollama.minimum} or newer.`
-      : null)).catch(() => {})
-    try {
-      const ms = await api.models()
-      setModels(ms)
-      setModelsError(null)
-      setModel(prev => (prev && (!moved || ms.some(m => m.name === prev)) ? prev : ms[0]?.name || ''))
-    } catch (e: any) {
-      if (moved) setModels([]) // the old server's
-      setModelsError(e.message)
-    }
-  }
 
   // Initial load. Saved chats must appear even when the model runtime is down,
   // so models are loaded separately and last.
@@ -611,7 +588,7 @@ export default function App() {
         {ollamaWarning && (
           <div className="runtime-banner caution" role="status">
             <span>{ollamaWarning}</span>
-            <button className="btn btn-ghost" onClick={() => setOllamaWarning(null)}>Dismiss</button>
+            <button className="btn btn-ghost" onClick={dismissOllamaWarning}>Dismiss</button>
           </div>
         )}
         <div
