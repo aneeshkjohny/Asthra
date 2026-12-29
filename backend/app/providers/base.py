@@ -98,7 +98,7 @@ class Provider(Protocol):
         """One reply. A lost connection is a Failed event too, not an exception."""
 
     async def ocr(self, image_b64: str) -> str:
-        """The text in the picture of a page, read by the OCR model."""
+        """The text in the picture of a page, read by the OCR model. Empty if it cannot read it."""
 
     async def details(self, model: str) -> Details:
         """What the server knows about a model. Empty if it does not say."""

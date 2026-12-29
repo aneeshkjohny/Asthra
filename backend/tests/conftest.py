@@ -27,6 +27,7 @@ class FakeOllama:
         # Event's wait. A callable(body) -> list is also allowed.
         self.chat_lines = [{"message": {"content": "hello"}}, {"done": True, "done_reason": "stop"}]
         self.ocr_text = ""
+        self.ocr_done = "stop"
         self.ocr_status = 200
         self.redirect_to = ""  # answer every GET with a redirect to this address
         self.url = ""
@@ -68,7 +69,8 @@ def _handler(fake):
                 return
             fake.requests.append(body)
             if not body.get("stream", True):  # the OCR call
-                self._send(fake.ocr_status, json.dumps({"message": {"content": fake.ocr_text}}).encode())
+                self._send(fake.ocr_status, json.dumps({
+                    "message": {"content": fake.ocr_text}, "done_reason": fake.ocr_done}).encode())
                 return
             if fake.count and body.get("truncate") is False:
                 tokens = sum(fake.count(m["content"]) for m in body["messages"])

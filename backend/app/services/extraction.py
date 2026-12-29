@@ -12,7 +12,7 @@ from ..logging_setup import log
 from ..models import extraction as stored
 from ..providers.base import Provider, Unavailable
 
-VERSION = 1  # add one when a change to the extractors or to this file makes the result differ
+VERSION = 2  # add one when a change to the extractors or to this file makes the result differ
 TOO_LONG = "only the first {:,} characters were read."
 _locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()  # no file is read twice at once
 

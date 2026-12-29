@@ -22,7 +22,7 @@ def load(tmp_path, **settings):
 def test_defaults(tmp_path):
     result = load(tmp_path, ASTHRA_PORT="")  # set but empty counts as not set
     assert result.stdout.split() == ["8787", "100", "20000", "6", "120000",
-                                     "hf.co/sahilchachra/Unlimited-OCR-GGUF:Q4_K_M"], result.stderr
+                                     "glm-ocr:latest"], result.stderr
 
 
 def test_values_are_read(tmp_path):

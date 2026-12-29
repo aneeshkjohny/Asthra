@@ -1,0 +1,17 @@
+Library Card Application
+
+Full name: Mira Testwell
+
+Card number: LC-58213
+
+Date of birth: 14 / 07 / 1991
+
+Street: 12 Example Lane
+
+City: Sampleford
+
+Membership: □ Child ☒ Adult □ Senior
+
+Pick-up branch: Riverside
+
+Signed on 2 June. The card is valid for 24 months.
