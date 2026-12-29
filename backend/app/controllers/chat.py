@@ -5,8 +5,6 @@ import json
 import os
 import re
 import time
-from collections.abc import AsyncIterator
-from dataclasses import replace
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -17,8 +15,9 @@ from .. import config, ingest, model_server, providers
 from ..logging_setup import log, request_id, where
 from ..models import conversation as conversations
 from ..models import message as messages
-from ..providers.base import Delta, Failed, Provider, Request, ToolCalls, Unavailable, Usage
+from ..providers.base import Provider, Request, Unavailable
 from ..schemas import ChatRequest, PersistIn
+from ..services import chat as chat_service
 from ..tools import enabled_tools
 
 router = APIRouter()
@@ -262,54 +261,6 @@ async def _request(server: Provider, req: ChatRequest, system: str, msgs_in: lis
                    tools=enabled_tools() if req.tools else [])
 
 
-# Safety cap on how many tool-call rounds we run per turn (calculator / python / now
-# are fast and local; this mainly guards against a model that keeps asking for tools).
-MAX_TOOL_ITERATIONS = 6
-
-
-async def _generate(server: Provider, request: Request) -> AsyncIterator[dict[str, Any]]:
-    """Run the model (and any tool rounds), yielding event dicts."""
-    from .. import tools as tools_module
-    request = replace(request, messages=list(request.messages))
-    usage = Usage()
-    finish_reason = "tool_limit"  # kept only if every round asked for another tool
-
-    for _ in range(MAX_TOOL_ITERATIONS):
-        calls: list[dict[str, Any]] = []
-        async for event in server.stream_chat(request):
-            if isinstance(event, Delta):
-                yield {k: v for k, v in (("content", event.content), ("thinking", event.thinking)) if v}
-            elif isinstance(event, ToolCalls):
-                calls = event.calls
-            elif isinstance(event, Failed):
-                status = {"status": event.status} if event.status else {}
-                yield {"error": event.message, **status, "code": event.code}
-                return
-            else:
-                usage += event.usage
-                finish_reason = event.reason
-
-        if not calls or not request.tools:  # never run tools that were not offered
-            break
-
-        request.messages.append({"role": "assistant", "content": "", "tool_calls": calls})
-        for call in calls:
-            name, args = call["function"].get("name", ""), call["function"]["arguments"]
-            result = await run_in_threadpool(tools_module.execute, name, args)
-            request.messages.append({"role": "tool", "name": name, "content": result})
-            yield {"tool": {"name": name, "args": args, "result": result}}
-    else:
-        finish_reason = "tool_limit"
-
-    stats = {
-        "duration_s": round(usage.total_ns / 1e9, 2),
-        "eval_count": usage.reply_tokens,
-        "eval_duration_s": round((usage.reply_tokens and usage.reply_ns / 1e9) or 0, 2),
-        "prompt_eval_count": usage.prompt_tokens,
-    }
-    yield {"done": True, "finish_reason": finish_reason, "stats": stats}
-
-
 def _log_reply(req: ChatRequest, msgs: list[dict[str, Any]], last: dict[str, Any], started: float) -> None:
     """One line about a finished chat request. `last` is its done or error event."""
     attachments = [a for m in msgs for a in (m.get("attachments") or [])]
@@ -353,7 +304,7 @@ async def chat(req: ChatRequest) -> Any:
             for warning in dict.fromkeys(warnings):  # history is read again, so a file can repeat
                 yield f"data: {json.dumps({'warning': warning})}\n\n"
             yield f"data: {json.dumps({'progress': 'Waiting for the model…'})}\n\n"
-            async for event in _generate(server, request):
+            async for event in chat_service.generate(server, request):
                 if "done" in event or "error" in event:
                     last = event
                 yield f"data: {json.dumps(event)}\n\n"
