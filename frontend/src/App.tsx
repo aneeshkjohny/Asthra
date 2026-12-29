@@ -6,6 +6,7 @@ import { Composer, type PendingFile } from './features/chat/Composer'
 import { SettingsModal, type Tab as SettingsTab } from './features/settings/Settings'
 import { ProjectsManager } from './features/projects/ProjectsManager'
 import { ArtifactPane } from './features/chat/ArtifactPane'
+import { ChatSettings } from './features/chat/ChatSettings'
 import { ModelMenu } from './features/chat/ModelMenu'
 import { ComingSoon } from './features/workspaces/ComingSoon'
 import { WorkspaceSwitch } from './features/workspaces/WorkspaceSwitch'
@@ -82,10 +83,11 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>({})
   const [skills, setSkills] = useState<Skill[]>([])
   const [pinned, setPinned] = useState<string[]>([])
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>('prefs')
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('look')
   const [artifact, setArtifact] = useState<{ msgId: string; a: Artifact } | null>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(isNarrow)
   const [showSettings, setShowSettings] = useState(false)
+  const [showChatSettings, setShowChatSettings] = useState(false)
   const [loading, setLoading] = useState(true)
   const [showProjects, setShowProjects] = useState(false)
   const [projectsInitialId, setProjectsInitialId] = useState<string | null>(null)
@@ -96,6 +98,7 @@ export default function App() {
 
   const activeConv = activeId ? conversations.find(c => c.id === activeId) : null
   const activeProject = activeConv?.project_id ? projects.find(p => p.id === activeConv.project_id) : null
+  const chatProject = activeId ? activeProject : projects.find(p => p.id === newChatProjectId)
 
   // Initial load. Saved chats must appear even when the model runtime is down,
   // so models are loaded separately and last.
@@ -341,7 +344,7 @@ export default function App() {
         onRename={renameConversation}
         onMoveProject={moveConversation}
         onTheme={look.toggleTheme}
-        onOpenSettings={() => openSettings('prefs')}
+        onOpenSettings={() => openSettings('look')}
         onNewProject={() => openProjects(null)}
         onOpenProject={id => openProjects(id)}
         onNewInProject={id => newChat(id)}
@@ -373,6 +376,11 @@ export default function App() {
                 convId={activeId}
                 title={conversations.find(c => c.id === activeId)?.title || 'Conversation'}
               />
+            )}
+            {workspace === 'chat' && (
+              <button className="icon-btn" onClick={() => setShowChatSettings(true)} title="Settings for This Chat" aria-label="Settings for This Chat">
+                <Icon name="tune" />
+              </button>
             )}
             <div className="model-pick">
               <ModelMenu models={models} model={model} reachable={!modelsError} onPick={pickModel} />
@@ -497,12 +505,13 @@ export default function App() {
         </div>
       </div>
 
+      {showChatSettings && (
+        <ChatSettings initial={settings} project={chatProject?.name} onSave={saveSettings} onClose={() => setShowChatSettings(false)} />
+      )}
+
       {showSettings && (
         <SettingsModal
-          initial={settings}
           look={look}
-          modelCapabilities={caps}
-          onSave={saveSettings}
           onClose={() => setShowSettings(false)}
           initialTab={settingsTab}
           skills={skills}

@@ -298,7 +298,7 @@ export function Sidebar(p: Props) {
 
       <div className="sidebar-footer">
         <div className="foot-actions">
-          <button className="foot-btn" onClick={p.onOpenSettings} title="Chat Settings">
+          <button className="foot-btn" onClick={p.onOpenSettings}>
             <Icon name="settings" size={16} />Settings
           </button>
           <button className="foot-btn" onClick={p.onTheme} title="Toggle Theme">
