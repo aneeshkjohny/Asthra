@@ -73,7 +73,10 @@ class FakeOllama:
                 self.send_header("Content-Type", "application/x-ndjson")
                 self.end_headers()
                 try:
-                    if "slowly" in question:
+                    if "in circles" in question:
+                        for _ in range(20_000):  # until the app hangs up
+                            self.line({"message": {"content": "Round and round it goes. "}})
+                    elif "slowly" in question:
                         self.line({"message": {"content": "The first words"}})
                         for _ in range(300):  # until the app hangs up
                             time.sleep(0.1)

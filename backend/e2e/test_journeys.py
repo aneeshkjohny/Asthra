@@ -229,6 +229,14 @@ def test_models_on_another_computer(open_app, another_computer):
     expect(page.get_by_text("Can't reach Ollama")).to_have_count(0)
 
 
+def test_a_model_that_goes_round_in_circles_is_stopped(open_app):
+    page = open_app()
+    send(page, "talk in circles")
+    reply = page.locator(".msg.assistant")
+    expect(reply).to_contain_text("(Stopped: the model kept repeating itself.)")
+    assert reply.inner_text().count("Round and round") == 1
+
+
 # True once every animation that ends has ended: colours are not measured mid-fade.
 SETTLED = """() => document.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity)
     .every(a => a.playState === 'finished')"""
