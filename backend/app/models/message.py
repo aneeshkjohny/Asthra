@@ -106,45 +106,46 @@ def auto_title(conv_id: str, user_text: str) -> None:
         conversation.set_title_if_default(conv_id, title)
 
 
-def search(q: str, limit: int = 50) -> list[dict[str, Any]]:
-    """Full-text-ish search (LIKE) over message content and conversation titles.
+def _like(text: str) -> str:
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
-    Returns recent matches, each with a short snippet centered on the first hit.
+
+def search(q: str, limit: int = 50) -> list[dict[str, Any]]:
+    """Messages with all of these words, or parts of words, and those of chats with them in the title.
+
+    The newest first, each with a short snippet around the first word that was found.
     """
-    q = (q or "").strip()
-    if not q:
+    words = (q or "").split()[:20]  # SQLite takes only so many conditions
+    if not words:
         return []
-    escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    like = f"%{escaped}%"
+    title = " AND ".join(["c.title LIKE ? ESCAPE '\\'"] * len(words))
+    likes = [_like(w) for w in words]
+    long = [w for w in words if len(w) >= 3]  # what the index can find
+    short = [_like(w) for w in words if len(w) < 3]
+    content = ["m.content LIKE ? ESCAPE '\\'"] * len(short)
+    match = []
+    if long:
+        content.insert(0, "m.search_id IN (SELECT rowid FROM message_search WHERE message_search MATCH ?)")
+        match = [" AND ".join('"' + w.replace('"', '""') + '"' for w in long)]
     rows = db.get_all(
-        """
-        SELECT m.id AS message_id, m.conversation_id, m.role, m.content,
-               m.created_at, c.title AS conversation_title
-        FROM messages m
-        JOIN conversations c ON c.id = m.conversation_id
-        WHERE m.content LIKE ? ESCAPE '\\' OR c.title LIKE ? ESCAPE '\\'
-        ORDER BY m.created_at DESC, m.rowid DESC
-        LIMIT ?
-        """,
-        (like, like, limit),
+        "SELECT m.id AS message_id, m.conversation_id, m.role, m.content,"  # noqa: S608 - only marks
+        " m.created_at, c.title AS conversation_title"
+        " FROM messages m JOIN conversations c ON c.id = m.conversation_id"
+        f" WHERE ({' AND '.join(content)}) OR ({title})"
+        " ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?",
+        (*match, *short, *likes, limit),
     )
-    q_lower = q.lower()
     out: list[dict[str, Any]] = []
     for r in rows:
-        content = r["content"] or ""
-        idx = content.lower().find(q_lower)
-        if idx >= 0:
-            start = max(0, idx - 60)
-            end = min(len(content), idx + 90)
-            snippet = content[start:end].replace("\n", " ")
-            if start > 0:
-                snippet = "…" + snippet
-            if end < len(content):
-                snippet = snippet + "…"
+        text = r["content"] or ""
+        lower = text.lower()
+        places = [i for w in (" ".join(words), *words) if (i := lower.find(w.lower())) >= 0]
+        if places:
+            start, end = max(0, places[0] - 60), min(len(text), places[0] + 90)
+            snippet = text[start:end].replace("\n", " ")
+            snippet = ("…" if start else "") + snippet + ("…" if end < len(text) else "")
         else:
-            snippet = re.sub(r"\s+", " ", content[:140])
-            if len(content) > 140:
-                snippet += "…"
+            snippet = re.sub(r"\s+", " ", text[:140]) + ("…" if len(text) > 140 else "")
         out.append({
             "conversation_id": r["conversation_id"],
             "conversation_title": r["conversation_title"],

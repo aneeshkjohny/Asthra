@@ -1,6 +1,7 @@
 import sqlite3
 
 import pytest
+from conftest import add_history
 
 OLD_SCHEMA = """
 CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, model TEXT NOT NULL,
@@ -31,6 +32,15 @@ def test_old_database_is_upgraded_and_backed_up(old_database, client):
     backup = sqlite3.connect(str(old_database) + ".bak-v0")
     assert backup.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 2
     backup.close()
+
+
+def test_messages_from_before_the_search_index_are_found(old_database, client):
+    def found(query):
+        return [r["message_id"] for r in client.get("/api/search", params={"q": query}).json()]
+
+    assert found("hello") == ["m1"] and found("orphan") == []
+    [new] = add_history("c1", "hello again")
+    assert found("hello") == [new, "m1"]
 
 
 def test_failed_migration_changes_nothing(client, monkeypatch):
