@@ -7,6 +7,7 @@ import { SettingsModal, type Tab as SettingsTab } from './components/Settings'
 import { ProjectsManager } from './components/ProjectsManager'
 import { ArtifactPane } from './components/ArtifactPane'
 import { extractArtifact, type Artifact } from './artifact'
+import { useTheme } from './useTheme'
 import { useToast } from './useToast'
 import { attachmentsOf } from './util'
 
@@ -57,6 +58,7 @@ const isNarrow = () => window.innerWidth <= 720
 
 export default function App() {
   const { toast, setToast } = useToast()
+  const { theme, toggleTheme } = useTheme()
   const [models, setModels] = useState<Model[]>([])
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -67,7 +69,6 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('prefs')
   const [artifact, setArtifact] = useState<{ msgId: string; a: Artifact } | null>(null)
   const [model, setModel] = useState<string>('')
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('asthra-theme') as 'light' | 'dark') || 'light')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(isNarrow)
   const [progress, setProgress] = useState('') // what the server is doing before the reply starts
   const [warnings, setWarnings] = useState<{ chat: string; items: string[] } | null>(null)
@@ -101,12 +102,6 @@ export default function App() {
   const streaming = replyIn !== null && messages[0]?.conversation_id === replyIn // it is on screen
   const activeConv = activeId ? conversations.find(c => c.id === activeId) : null
   const activeProject = activeConv?.project_id ? projects.find(p => p.id === activeConv.project_id) : null
-
-  // Theme
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme)
-    localStorage.setItem('asthra-theme', theme)
-  }, [theme])
 
   // Follow new text only while the reader is already at the bottom.
   useEffect(() => {
@@ -541,7 +536,7 @@ export default function App() {
         onDelete={deleteConversation}
         onRename={renameConversation}
         onMoveProject={moveConversation}
-        onTheme={() => setTheme(t => (t === 'light' ? 'dark' : 'light'))}
+        onTheme={toggleTheme}
         onOpenSettings={() => openSettings('prefs')}
         onNewProject={() => openProjects(null)}
         onOpenProject={id => openProjects(id)}
