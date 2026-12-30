@@ -3,6 +3,7 @@ import type { Model, RunInput, TestRunDetails } from '../../api'
 import { Icon } from '../../Icon'
 import { Markdown } from '../chat/Markdown'
 import { ModelMenu } from '../chat/ModelMenu'
+import { CodeBar, CodeInput, type Code } from './CodeInput'
 import { MakeView } from './MakeView'
 import { PictureField } from './PictureField'
 import { inOrder, linesWrong, USUAL } from './review'
@@ -70,11 +71,13 @@ interface Props {
   onAddModels: () => void
 }
 
-/** Where models are tested: the input on the left, and what they made of it on the right. */
+/** Where models are tested: the input on the left, and what they made of it on the right. Code is on the right from the start. */
 export function Playground({
   task: id, hidden, models, preferred, reachable, elsewhere, opened, saved, onSaved, onError, onRetry, onAddModels,
 }: Props) {
-  const [text, setText] = useState('')
+  const [{ text, file }, setCode] = useState<Code>({ text: '' })
+  const setText = (text: string) => setCode({ text })
+  const [writing, setWriting] = useState(id === 'review') // code is written where its comments appear
   const [picture, setPicture] = useState<string>()
   const [temperature, setTemperature] = useState(0.2)
   const [review, setReview] = useState(USUAL)
@@ -88,20 +91,23 @@ export function Playground({
   const names = picked.length ? picked : [first]
   const other = suited.find(m => !names.includes(m.name))?.name
   const comparing = names.length > 1
+  const possible = !models.length || suited.length > 0
 
-  const input: RunInput = { task: id, text, picture, temperature, ...(id === 'review' && { review }) }
+  const input: RunInput = { task: id, text, picture, temperature, ...(id === 'review' && { file, review }) }
   const left = missing(input, names)
   const installed = (name: string) => suited.some(m => m.name === name)
   const complete = !!text.trim() && (id !== 'picture' || !!picture) && (id !== 'review' || !linesWrong(review, text))
   const ready = complete && names.every(installed) && reachable && !running
   const shown = names.map(name => results.find(r => r.model === name))
+  const editing = id === 'review' && possible && (writing || !shown.some(Boolean))
   const changed = shown.some(Boolean) && left.length === names.length && shown.every(r => r?.state !== 'stopped' && r?.state !== 'failed')
   const pictured = shown.some(Boolean) ? madeFrom?.picture : picture // the one that the answers are about
 
   useEffect(() => {
     if (!opened) return
     if (running) return onError('A test is running. Stop it, or wait until it is done.')
-    setText(opened.input.text)
+    setCode(opened.input)
+    setWriting(false)
     setPicture(opened.input.picture)
     setTemperature(opened.settings.temperature)
     setReview(inOrder(opened.settings.review))
@@ -112,23 +118,27 @@ export function Playground({
 
   function start() {
     if (!ready) return
+    setWriting(false)
     setPicked(names) // from now on, another choice in the chat does not change it here
     void run(input, names)
     if (window.innerWidth <= 860) stage.current?.scrollIntoView() // there it is below the input
   }
 
   return (
-    <div className="pg" hidden={hidden}>
-      <section className="pg-setup" aria-label="Input and Settings">
-        <h2>Input</h2>
-        {id === 'picture' && <PictureField picture={picture} onPick={setPicture} onError={onError} />}
-        <div className="field">
-          <label htmlFor={`pg-text-${id}`}>{task.input}</label>
-          <textarea id={`pg-text-${id}`} rows={id === 'review' ? 11 : 7} maxLength={200_000} value={text} placeholder={task.placeholder}
-            {...(id === 'review' && { className: 'pg-source', spellCheck: false, wrap: 'off' })}
-            onChange={e => setText(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); start() } }} />
-        </div>
+    <div className={`pg ${id === 'review' ? 'pg-code-first' : ''}`} hidden={hidden}>
+      <section className="pg-setup" aria-label={id === 'review' ? 'Settings' : 'Input and Settings'}>
+        {id !== 'review' && (
+          <>
+            <h2>Input</h2>
+            {id === 'picture' && <PictureField picture={picture} onPick={setPicture} onError={onError} />}
+            <div className="field">
+              <label htmlFor={`pg-text-${id}`}>{task.input}</label>
+              <textarea id={`pg-text-${id}`} rows={7} maxLength={200_000} value={text} placeholder={task.placeholder}
+                onChange={e => setText(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); start() } }} />
+            </div>
+          </>
+        )}
         <h2>Settings</h2>
         {id === 'review' && <ReviewSettings options={review} code={text} onChange={setReview} />}
         <div className="field">
@@ -165,7 +175,15 @@ export function Playground({
             <button className="btn btn-ghost" onClick={onRetry}>Retry</button>
           </div>
         )}
-        <div className={`pg-results ${comparing ? 'both' : ''} ${pictured ? 'pictured' : ''}`}>
+        {id === 'review' && possible && (
+          <CodeBar code={editing || !madeFrom ? { text, file } : madeFrom} disabled={running} onError={onError}
+            onOpen={code => { setCode(code); setWriting(true) }}>
+            {shown.some(Boolean) && (editing
+              ? <button className="btn btn-ghost" onClick={() => setWriting(false)}><Icon name="review" size={16} />Show Comments</button>
+              : <button className="btn btn-ghost" disabled={running} onClick={() => setWriting(true)}><Icon name="edit" size={16} />Edit Code</button>)}
+          </CodeBar>
+        )}
+        <div className={`pg-results ${comparing ? 'both' : ''} ${pictured ? 'pictured' : ''} ${editing ? 'writing' : ''}`}>
           {pictured && <img className="pg-picture" src={`/api/uploads/${pictured}`} alt="What the question is about" />}
           {names.map((name, i) => {
             const result = shown[i]
@@ -183,18 +201,26 @@ export function Playground({
                   )}
                 </header>
                 {name && models.length > 0 && !installed(name) && <p className="pg-note">{name} is not installed, so it cannot be run again.</p>}
-                {result?.state === 'failed' && <p className="pg-note" role="alert">{result.about}</p>}
-                {result?.reason && NOTES[result.reason] && <p className="pg-note">{NOTES[result.reason]}</p>}
-                <div className="pg-body">
-                  {result && madeFrom
-                    ? (result.state !== 'failed' || result.content) && <Made key={name} from={madeFrom} result={result} />
-                    : shown.some(Boolean) || i > 0
-                      ? <p className="pg-wait">Run the test to see what {name} makes of it.</p>
-                      : <Start task={task} possible={!models.length || suited.length > 0} onExample={setText} onAddModels={onAddModels} />}
-                </div>
+                {!editing && (
+                  <>
+                    {result?.state === 'failed' && <p className="pg-note" role="alert">{result.about}</p>}
+                    {result?.reason && NOTES[result.reason] && <p className="pg-note">{NOTES[result.reason]}</p>}
+                    <div className="pg-body">
+                      {result && madeFrom
+                        ? (result.state !== 'failed' || result.content) && <Made key={name} from={madeFrom} result={result} />
+                        : shown.some(Boolean) || i > 0
+                          ? <p className="pg-wait">Run the test to see what {name} makes of it.</p>
+                          : <Start task={task} possible={possible} onExample={setText} onAddModels={onAddModels} />}
+                    </div>
+                  </>
+                )}
               </article>
             )
           })}
+          {editing && (
+            <CodeInput label={task.input} code={{ text, file }} focused={shown.some(Boolean)} placeholder={task.placeholder} start={task.start}
+              onChange={setCode} onOpen={setCode} onRun={start} onError={onError} />
+          )}
         </div>
       </section>
     </div>

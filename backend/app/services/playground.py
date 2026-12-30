@@ -86,7 +86,7 @@ class Test(turns.Written):
     def _save(self, content: str, done: turns.Event) -> str:
         if done["reason"] == "repetition":
             content = repetition.once(content)
-        given = self.body.model_dump(include={"text", "picture"}, exclude_none=True)
+        given = self.body.model_dump(include={"text", "picture", "file"}, exclude_none=True)
         settings = self.body.model_dump(include={"temperature", "review"}, exclude_none=True)
         run_id = self.run_id or runs.add(self.body.task, _title(self.body, content), given, settings)
         runs.add_result(run_id, self.body.model, content, {**done.get("stats", {}), "reason": done["reason"]})
@@ -118,10 +118,10 @@ async def stop_all() -> None:
 
 
 def _title(body: RunIn, content: str) -> str:
-    """The title of the page that was written, the first line of the code, or the beginning of the input."""
+    """The title of the page that was written, the file or first line of the code, or the beginning."""
     title = body.text
     if body.task == "review":
-        title = title.strip().split("\n")[0]
+        title = body.file or title.strip().split("\n")[0]
     elif body.task == "make":
         found = re.search(r"<title[^>]*>(.*?)</title>", content, re.IGNORECASE | re.DOTALL)
         title = html.unescape(found[1]) if found and found[1].strip() else title
@@ -129,7 +129,9 @@ def _title(body: RunIn, content: str) -> str:
 
 
 async def _question(body: RunIn) -> dict[str, Any]:
-    text = review.numbered(body.text) if body.task == "review" else body.text
+    text = body.text
+    if body.task == "review":
+        text = (f"File: {body.file}\n\n" if body.file else "") + review.numbered(text)
     question: dict[str, Any] = {"role": "user", "content": text}
     if body.picture:
         path = os.path.join(config.UPLOAD_DIR, body.picture)

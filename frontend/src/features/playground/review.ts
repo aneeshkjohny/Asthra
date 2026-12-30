@@ -13,6 +13,17 @@ export interface Comment {
   fix: string // what to write in place of the line
 }
 
+const LONGEST = 200_000 // characters, as the server takes them
+
+/** What is in a file with code. An error says what is wrong with it. */
+export async function textOf(file: File): Promise<string> {
+  const text = file.size > 4 * LONGEST ? null : (await file.text()).replace(/\r\n?/g, '\n') // as a text field has it
+  if (text === null || text.length > LONGEST) throw new Error(`${file.name} is too long: a review can have 200,000 characters.`)
+  if (text.includes('\0')) throw new Error(`${file.name} is not a text file.`)
+  if (!text.trim()) throw new Error(`${file.name} is empty.`)
+  return text
+}
+
 /** As they are numbered for the model. */
 export const linesOf = (code: string) => code.trimEnd().split('\n')
 
