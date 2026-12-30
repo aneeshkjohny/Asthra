@@ -61,10 +61,9 @@ export interface Program {
 
 /** A model for pictures or video, with all the files that it needs. All numbers are bytes. */
 export interface PictureModel {
-  name: string
+  name: string // hf.co/publisher/model:file
+  kind: string // such as "Z-Image"
   makes: 'pictures' | 'video'
-  maker: string
-  page: string
   licence: string
   memory: number // of the graphics card
   size: number
@@ -121,7 +120,16 @@ export interface RepoVersions extends HubModel {
   scores: Score[]
   scores_of: string // the original, which this is a smaller version of
   split: number // versions that Ollama cannot download, because they are in several files
+  pictures: PictureNeeds | null // of a model that makes pictures or video
   versions: ModelVersion[]
+}
+
+/** What a model for pictures or video needs besides its own file. */
+export interface PictureNeeds {
+  kind: string // empty if Asthra does not know it
+  known: string[] // the kinds that it knows
+  besides: number // bytes that would be downloaded as well
+  room: number // memory of the graphics card, besides the size of the file
 }
 
 /** One of the three: a name that Ollama can try, a model on Hugging Face, or what a search found there. */

@@ -4,6 +4,7 @@ import re
 import struct
 import zlib
 from itertools import pairwise
+from urllib.parse import unquote
 
 import onnx_files
 import pytest
@@ -456,60 +457,86 @@ def test_a_program_is_downloaded_only_when_asked_and_can_be_removed(open_app, ol
     expect(part.get_by_role("button")).to_have_count(0)
 
 
-def test_a_model_for_pictures_is_downloaded_with_all_its_files(open_app, ollama):
+def test_a_model_for_pictures_is_found_and_downloaded_with_all_its_files(open_app, ollama):
     """The answers stand for those of the server: it would ask Hugging Face."""
-    gb = 1024 ** 3
-    model = {"name": "Z-Image Turbo", "makes": "pictures", "maker": "somebody", "page": "https://example.org",
-             "licence": "Apache 2.0", "memory": 7 * gb, "size": 6 * gb, "missing": 6 * gb, "removable": 0,
-             "installed": False}
-    other = model | {"name": "Large", "makes": "video", "memory": 99 * gb, "missing": 4 * gb}
-    job = {"id": "1", "name": model["name"], "state": "running", "done": gb, "total": 6 * gb, "left": None,
+    gb, name = 1024 ** 3, "hf.co/painter/Fox-GGUF:fox-Q4_K_M.gguf"
+    about = {"id": "painter/Fox-GGUF", "downloads": 1200, "likes": 3, "restricted": False, "parameters": 0,
+             "context": 0, "capabilities": ["pictures"]}
+    needs = {"kind": "Z-Image", "known": ["Z-Image", "Some Other"], "besides": 2 * gb, "room": gb}
+    repo = about | {"licence": "mit", "scores": [], "scores_of": "", "split": 0, "pictures": needs}
+    repo["versions"] = [
+        {"name": name, "label": "Q4_K_M", "size": 4 * gb, "balanced": True},
+        {"name": "hf.co/painter/Fox-GGUF:fox.gguf", "label": "fox", "size": 90 * gb, "balanced": False}]
+    model = {"name": name, "kind": "Z-Image", "makes": "pictures", "licence": "mit", "memory": 5 * gb,
+             "size": 6 * gb, "missing": 6 * gb, "removable": 0, "installed": False}
+    job = {"id": "1", "name": name, "state": "running", "done": gb, "total": 6 * gb, "left": None,
            "error": ""}
-    jobs, asked, answer = [], [], {"models": [model, other], "lacking": ""}
+    jobs, asked, there = [], [], {"models": [], "lacking": ""}
 
     def models(route):
         if route.request.method != "GET":
-            asked.append((route.request.method, route.request.url.split("=")[-1]))
+            asked.append((route.request.method, unquote(route.request.url.split("=")[-1])))
             jobs[:] = [job] if route.request.method == "POST" else []
-            model.update(missing=6 * gb, removable=0, installed=False)
-        route.fulfill(json=answer)
+            there["models"] = [model] if route.request.method == "POST" else []
+        route.fulfill(json=there)
     page = open_app()
-    page.route("**/api/models/device?this=true", lambda route: route.fulfill(json={
+    page.route("**/api/models/device*", lambda route: route.fulfill(json={
         "here": True, "memory": 32 * gb, "shared": False,
         "cards": [{"name": "Some Card", "memory": 8 * gb}]}))
+    page.route("**/api/models/find?*", lambda route: route.fulfill(json={
+        "named": None, "repo": repo if "hf.co" in route.request.url else None,
+        "models": [] if "hf.co" in route.request.url else [about]}))
     page.route("**/api/models/pictures*", models)
     page.route("**/api/models/downloads", lambda route: route.fulfill(json=jobs))
     page.route("**/api/models/downloads/*",
                lambda route: (jobs.clear(), route.fulfill(json={"ok": True})))
     tab = models_tab(page, ollama)
-    part = tab.get_by_role("region", name="Pictures and Video")
-    row = part.locator(".model-row").first
-    expect(row).to_contain_text("Runs Well Here")
-    expect(row).to_contain_text("6.0 GB to download · needs 7.0 GB of graphics memory")
-    expect(part.locator(".model-row").last).to_contain_text("Too Large")
-    expect(part.locator(".model-row").last).to_contain_text("4.0 GB to download, 2.0 GB are already there")
-    assert serious_findings(page) == [], "models for pictures"
-    assert asked == []
-    part.get_by_role("button", name="Download Z-Image Turbo").click()
-    expect(row).to_contain_text("On Its Way")
-    model.update(missing=5 * gb, removable=gb)
-    tab.get_by_role("button", name="Cancel Z-Image Turbo").click()
-    part.get_by_role("button", name="Continue Z-Image Turbo").click()
-    expect(row).to_contain_text("On Its Way")
+    add, there_now = (tab.get_by_role("region", name=part) for part in ("Add a Model", "Installed Models"))
 
+    def look():
+        add.get_by_label("Find a Model").fill("fox")
+        add.get_by_role("button", name="Search", exact=True).click()
+        add.get_by_role("button", name=re.compile("Fox-GGUF.*Makes pictures")).click()
+    look()
+    expect(add).to_contain_text("KindZ-Image")
+    row = add.locator(".model-row").first
+    expect(row).to_contain_text("Runs Well Here")
+    expect(row).to_contain_text(
+        "4.0 GB and 2.0 GB for other files that it needs · needs about 5.0 GB of graphics memory")
+    add.get_by_text("Other Versions (1)").click()
+    expect(add.locator(".model-row").last).to_contain_text("Too Large")
+    assert serious_findings(page) == [], "a model for pictures"
+    assert asked == []
+
+    row.get_by_role("button", name="Download Q4_K_M").click()
+    here = there_now.locator(".model-row", has_text=name)
+    expect(here).to_contain_text("On Its Way")
+    model.update(missing=5 * gb, removable=gb)
+    tab.get_by_role("button", name=f"Cancel {name}").click()
+    expect(here).to_contain_text("5.0 GB to download, 1.0 GB are already there · Makes pictures · Z-Image")
+    here.get_by_role("button", name=f"Continue {name}").click()
+    expect(here).to_contain_text("On Its Way")
     model.update(missing=0, removable=6 * gb, installed=True)
     jobs[:] = [job | {"state": "done"}]
-    expect(page.get_by_text("Z-Image Turbo is ready.")).to_be_visible()
-    part.get_by_role("button", name="Remove Z-Image Turbo").click()
-    part.get_by_role("button", name="Remove", exact=True).click()
-    expect(part.get_by_role("button", name="Download Z-Image Turbo")).to_be_visible()
-    assert asked == [("POST", "Z-Image%20Turbo")] * 2 + [("DELETE", "Z-Image%20Turbo")]
+    expect(page.get_by_text(f"{name} is ready.")).to_be_visible()
+    expect(row).to_contain_text("Installed")
+    assert serious_findings(page) == [], "an installed model for pictures"
+    here.get_by_role("button", name=f"Remove {name}").click()
+    here.get_by_role("button", name="Remove", exact=True).click()
+    expect(here).to_have_count(0)
+    assert asked == [("POST", name)] * 2 + [("DELETE", name)]
 
-    answer["lacking"] = "This Linux is too old for it."
+    needs["kind"] = ""
+    look()
+    expect(add).to_contain_text("Asthra does not know this kind of model yet. For pictures and video it can "
+                                "use Z-Image, Some Other, from any publisher.")
+    expect(add.get_by_role("button", name=re.compile("^Download "))).to_have_count(0)
+    needs["kind"], there["lacking"] = "Z-Image", "This Linux is too old for it."
     page.reload()
-    part = models_tab(page, ollama).get_by_role("region", name="Pictures and Video")
-    expect(part).to_contain_text("This computer cannot run these models")
-    expect(part.get_by_role("button")).to_have_count(0)
+    models_tab(page, ollama)
+    look()
+    expect(add).to_contain_text("This computer cannot run models that make pictures or video")
+    expect(add.get_by_role("button", name=re.compile("^Download "))).to_have_count(0)
 
 
 def test_a_model_of_ones_own_is_added_and_removed_again(open_app, ollama):

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { api, type Model, type OnnxModel } from '../../api'
+import { useEffect, useState } from 'react'
+import { api, type Model, type OnnxModel, type PictureModel } from '../../api'
 import { Icon } from '../../Icon'
 import { describeModel, fmtBytes } from '../../util'
 import { ModelServerSettings } from '../settings/ModelServerSettings'
@@ -24,7 +24,17 @@ interface Props {
 export function ModelsSettings({ models, onnx, reachable, elsewhere, arriving, onChanged, onError }: Props) {
   const [removing, setRemoving] = useState<Model | null>(null) // asks first
   const [describing, setDescribing] = useState('') // the name of an ONNX model
+  const [pictures, setPictures] = useState<{ models: PictureModel[]; lacking: string }>({ models: [], lacking: '' })
   const { downloads, upload } = arriving
+
+  const loadPictures = () => api.pictureModels().then(setPictures, () => {})
+  useEffect(() => { void loadPictures() }, [arriving.steps])
+
+  /** Then shows what is there now, whether it worked or not. */
+  async function changePictures(work: Promise<void>) {
+    await work.catch(e => onError(`Error: ${e instanceof Error ? e.message : e}`))
+    void loadPictures()
+  }
 
   async function remove(model: Model) {
     setRemoving(null)
@@ -63,12 +73,12 @@ export function ModelsSettings({ models, onnx, reachable, elsewhere, arriving, o
         </section>
       )}
 
-      <AddModel models={models} reachable={reachable} arriving={arriving} onChanged={onChanged} />
+      <AddModel models={models} pictures={pictures} reachable={reachable} arriving={arriving} onChanged={onChanged} />
 
-      {(reachable || onnx.length > 0) && (
+      {(reachable || onnx.length + pictures.models.length > 0) && (
         <section className="models-part" aria-label="Installed Models">
           <h3>Installed Models</h3>
-          {models.length + onnx.length === 0 && <p className="hint">None yet.</p>}
+          {models.length + onnx.length + pictures.models.length === 0 && <p className="hint">None yet.</p>}
           <div className="model-list">
             {[...(reachable ? models : []), ...onnx].map(m => isOnnx(m) && describing === m.name ? (
               <DescribeOnnx key={`onnx ${m.name}`} model={m} onDone={() => { setDescribing(''); onChanged() }} />
@@ -86,11 +96,13 @@ export function ModelsSettings({ models, onnx, reachable, elsewhere, arriving, o
                 )}
               </div>
             ))}
+            <PictureModels models={pictures.models} isComing={arriving.isComing}
+              onContinue={name => changePictures(arriving.start(api.installPictureModel(name)))}
+              onRemove={name => changePictures(api.removePictureModel(name))} />
           </div>
         </section>
       )}
 
-      <PictureModels arriving={arriving} onError={onError} />
       <Programs arriving={arriving} onError={onError} />
 
       <details className="models-part more" open={!reachable || undefined}>

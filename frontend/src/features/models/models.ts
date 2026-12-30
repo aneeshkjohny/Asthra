@@ -25,6 +25,8 @@ export const isOnnxFile = (file: string) => /\.onnx$/i.test(file)
 
 export const isOnnx = (m: Model): m is OnnxModel => m.program === 'onnx'
 
+export const makesPictures = (m: Pick<Model, 'capabilities'>) => m.capabilities.some(can => can === 'pictures' || can === 'video')
+
 /** What an ONNX model can be for. */
 export const ONNX_USES = [
   { id: 'detect', name: 'Detect Objects' },
@@ -92,12 +94,12 @@ export const usualSize = (parameters: number) => parameters * 0.61
 const ROUGH = /^(UD-)?(I?Q[12]|TQ)/i
 
 /** The version to offer first: the usual one, unless only a smaller one runs well. */
-export function bestVersion(versions: ModelVersion[], device: Device | null): ModelVersion | undefined {
+export function bestVersion(versions: ModelVersion[], runs: (size: number) => Fit | null): ModelVersion | undefined {
   const usual = versions.find(v => v.balanced) ?? versions[0]
-  if (!usual || fit(usual.size, device) === 'well') return usual
+  if (!usual || runs(usual.size) === 'well') return usual
   const smaller = versions.filter(v => v.size < usual.size && !ROUGH.test(v.label)) // smallest first
-  const largest = (how: Fit) => smaller.filter(v => fit(v.size, device) === how).pop()
-  return largest('well') ?? (fit(usual.size, device) === 'no' ? largest('slow') : undefined) ?? usual
+  const largest = (how: Fit) => smaller.filter(v => runs(v.size) === how).pop()
+  return largest('well') ?? (runs(usual.size) === 'no' ? largest('slow') : undefined) ?? usual
 }
 
 /** "30.5B" as Ollama writes it */

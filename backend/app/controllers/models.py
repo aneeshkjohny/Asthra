@@ -5,7 +5,17 @@ from typing import Annotated, Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 
-from .. import config, device, hugging_face, manifest, model_names, model_server, ollama_library, providers
+from .. import (
+    config,
+    device,
+    hugging_face,
+    manifest,
+    model_names,
+    model_server,
+    ollama_library,
+    picture_models,
+    providers,
+)
 from ..logging_setup import log
 from ..onnx import store
 from ..providers.base import Model, Provider, Unavailable
@@ -56,7 +66,9 @@ async def _on_hugging_face(name: str) -> dict[str, Any]:
         if ":" not in name:
             raise
         return {"named": named}
-    return {"named": named} if repo["restricted"] and ":" in name else {"repo": repo}
+    kind = repo.pop("kind")
+    repo["pictures"] = None if kind is None else picture_models.needs(kind)
+    return {"named": named} if repo["restricted"] and ":" in name and kind is None else {"repo": repo}
 
 
 @router.get("/api/models/find")

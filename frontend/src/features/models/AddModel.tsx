@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { api, type Device, type FoundModels, type Model, type SuggestedModel } from '../../api'
+import { api, type Device, type FoundModels, type Model, type PictureModel, type SuggestedModel } from '../../api'
 import { Icon } from '../../Icon'
 import { describeModel, fmtBytes } from '../../util'
 import { FitBadge } from './FitBadge'
-import { describeFound, FoundRepo, popularity } from './FoundRepo'
+import { describeFound, FoundRepo, popularity, type Offer } from './FoundRepo'
 import { OwnModel } from './OwnModel'
-import { fit, sameModel, usualSize } from './models'
+import { fit, makesPictures, sameModel, usualSize } from './models'
 import type { Downloads } from './useDownloads'
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -14,18 +14,20 @@ const ownTests = (passed: string) => passed && `passed ${passed} of Asthra’s o
 
 interface Props {
   models: Model[]
+  pictures: { models: PictureModel[]; lacking: string }
   reachable: boolean // without Ollama, only ONNX models can be added
   arriving: Downloads
   onChanged: () => void
 }
 
 /** Finding a model and having it downloaded, or adding one's own. */
-export function AddModel({ models, reachable, arriving, onChanged }: Props) {
+export function AddModel({ models, pictures, reachable, arriving, onChanged }: Props) {
   const [words, setWords] = useState('')
   const [found, setFound] = useState<FoundModels | null>(null)
   const [results, setResults] = useState<FoundModels | null>(null) // to go back to from one of them
   const [suggested, setSuggested] = useState<SuggestedModel[]>([])
-  const [device, setDevice] = useState<Device | null>(null)
+  const [device, setDevice] = useState<Device | null>(null) // that the models of Ollama are on
+  const [here, setHere] = useState<Device | null>(null) // this one, for models that make pictures
   const [busy, setBusy] = useState(false)
   const [own, setOwn] = useState(false)
   const [problem, setProblem] = useState('')
@@ -33,6 +35,7 @@ export function AddModel({ models, reachable, arriving, onChanged }: Props) {
   useEffect(() => {
     api.suggestedModels().then(setSuggested).catch(() => {})
     api.device().then(setDevice).catch(() => {})
+    api.device(true).then(setHere).catch(() => {})
   }, [])
 
   async function run(action: () => Promise<void>) {
@@ -49,18 +52,18 @@ export function AddModel({ models, reachable, arriving, onChanged }: Props) {
 
   const find = (text: string) => run(async () => { setResults(null); setFound(null); setFound(await api.findModels(text)) })
   const open = (id: string) => run(async () => { const repo = await api.findModels(`hf.co/${id}`); setResults(found); setFound(repo) })
-  const has = (name: string) => models.some(m => sameModel(m.name, name))
+  const has = (name: string) => models.some(m => sameModel(m.name, name)) || pictures.models.some(m => m.installed && sameModel(m.name, name))
   const coming = (name: string) => arriving.downloads.some(d => d.state === 'running' && sameModel(d.name, name))
 
   /** One thing to download: what it is, and the button or why there is none. */
-  function offer(name: string, title: string, about: string, size: number, first = false, badge = '') {
+  function offer({ name, title, about, how, first, badge, pictures }: Offer) {
     return (
       <div className="model-row" key={name}>
-        <span className="model-row-text"><b>{title}</b> {badge && <span className="badge">{badge}</span>}<FitBadge how={fit(size, device)} /><span className="model-about">{about}</span></span>
+        <span className="model-row-text"><b>{title}</b> {badge && <span className="badge">{badge}</span>}<FitBadge how={how} /><span className="model-about">{about}</span></span>
         {has(name) ? <span className="model-state"><Icon name="check" size={16} />Installed</span>
           : coming(name) ? <span className="model-state">Downloading…</span>
             : <button className={`btn ${first ? 'btn-primary' : 'btn-ghost'}`} disabled={busy} aria-label={`Download ${title}`}
-              onClick={() => run(() => arriving.start(api.download(name)))}><Icon name="download" size={16} />Download</button>}
+              onClick={() => run(() => arriving.start(pictures ? api.installPictureModel(name) : api.download(name)))}><Icon name="download" size={16} />Download</button>}
       </div>
     )
   }
@@ -87,18 +90,21 @@ export function AddModel({ models, reachable, arriving, onChanged }: Props) {
       <p className="hint">Only what you search for is sent to Hugging Face. From the Ollama library, enter a name with its version, such as <code>gemma4:12b</code>.</p>
       <div className={`form-note ${problem ? 'bad' : ''}`} role="status">{busy ? 'One moment…' : problem}</div>
 
-      {named && offer(named.name, named.name, named.name.startsWith('hf.co/')
-        ? 'Not public. It works if your account on Hugging Face has the key of your Ollama.'
-        : ['From the Ollama library', named.size > 0 && fmtBytes(named.size), describeModel(named), ownTests(named.tests)].filter(Boolean).join(' · '), named.size, true)}
+      {named && offer({
+        name: named.name, title: named.name, how: fit(named.size, device), first: true,
+        about: named.name.startsWith('hf.co/')
+          ? 'Not public. It works if your account on Hugging Face has the key of your Ollama.'
+          : ['From the Ollama library', named.size > 0 && fmtBytes(named.size), describeModel(named), ownTests(named.tests)].filter(Boolean).join(' · '),
+      })}
       {results && <button className="btn btn-ghost" onClick={() => { setFound(results); setResults(null) }}>Back to the Results</button>}
-      {found?.repo && <FoundRepo repo={found.repo} device={device} offer={offer} onSearch={text => { setWords(text); void find(text) }} />}
+      {found?.repo && <FoundRepo repo={found.repo} device={found.repo.pictures ? here : device} lacking={pictures.lacking} offer={offer} onSearch={text => { setWords(text); void find(text) }} />}
       {found && !named && !found.repo && (found.models.length === 0
-        ? <p className="hint">Nothing found that Ollama can use. Try fewer words.</p>
+        ? <p className="hint">Nothing found that Asthra can use. Try fewer words.</p>
         : (
           <div className="model-list">
             {found.models.map(m => (
               <button className="model-row pick" key={m.id} disabled={busy} onClick={() => open(m.id)}>
-                <span className="model-row-text"><b>{m.id}</b> <FitBadge how={fit(usualSize(m.parameters), device)} />
+                <span className="model-row-text"><b>{m.id}</b> {!makesPictures(m) && <FitBadge how={fit(usualSize(m.parameters), device)} />}
                   <span className="model-about">{describeFound(m)}</span>
                   <span className="model-about">{popularity(m)}{m.restricted && ' · its publisher wants to be asked first'}</span></span>
                 <Icon name="right" size={16} />
@@ -109,7 +115,10 @@ export function AddModel({ models, reachable, arriving, onChanged }: Props) {
       {!found && offers.length > 0 && (
         <>
           <h4>Tried With Asthra</h4>
-          <div className="model-list">{offers.map(s => offer(s.name, s.name, [`About ${s.gb} GB`, describeModel({ parameter_size: '', capabilities: s.capabilities }), ownTests(s.tests)].filter(Boolean).join(' · '), s.gb * 1024 ** 3))}</div>
+          <div className="model-list">{offers.map(s => offer({
+            name: s.name, title: s.name, how: fit(s.gb * 1024 ** 3, device),
+            about: [`About ${s.gb} GB`, describeModel({ parameter_size: '', capabilities: s.capabilities }), ownTests(s.tests)].filter(Boolean).join(' · '),
+          }))}</div>
         </>
       )}
 
