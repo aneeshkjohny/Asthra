@@ -28,6 +28,7 @@ DATA_DIR = os.environ.get("ASTHRA_DATA_DIR", BACKEND_DIR)
 DB_PATH = os.path.join(DATA_DIR, "asthra.db")
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 ONNX_DIR = os.path.join(DATA_DIR, "models")  # made when the first model is added
+PICTURE_MODELS_DIR = os.path.join(ONNX_DIR, "pictures")  # those that make pictures and video, the same
 PROGRAMS_DIR = os.path.join(DATA_DIR, "programs")  # made when the first one is downloaded
 # Project-scoped files (Phase 4) live under their own subfolder, per project.
 PROJECT_UPLOAD_DIR = os.path.join(UPLOAD_DIR, "projects")
@@ -68,6 +69,9 @@ ENABLE_PYTHON_TOOL = os.environ.get("ASTHRA_ENABLE_PYTHON_TOOL") == "1"
 
 # Cloud models send your chats and files to ollama.com. Hidden unless you opt in.
 ALLOW_CLOUD_MODELS = os.environ.get("ASTHRA_ALLOW_CLOUD_MODELS") == "1"
+
+# Programs that you have built yourself, for computers that the published builds do not run on.
+OWN_PROGRAMS = {"stable-diffusion.cpp": os.environ.get("ASTHRA_SD_CLI", "")}
 
 # How much the server logs: DEBUG, INFO, WARNING or ERROR.
 LOG_LEVEL = os.environ.get("ASTHRA_LOG_LEVEL", "INFO")

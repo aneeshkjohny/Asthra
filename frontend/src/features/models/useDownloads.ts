@@ -33,13 +33,9 @@ export function useDownloads(onArrived: (name: string) => void) {
     return () => clearTimeout(next)
   }, [downloads])
 
-  async function start(name: string) {
-    await api.download(name)
-    await refresh()
-  }
-
-  async function startProgram(name: string) {
-    await api.installProgram(name)
+  /** `asked`: a request to the server for a download. */
+  async function start(asked: Promise<void>) {
+    await asked
     await refresh()
   }
 
@@ -47,6 +43,10 @@ export function useDownloads(onArrived: (name: string) => void) {
     await api.dropDownload(id).catch(() => {}) // it may have ended by itself
     await refresh()
   }
+
+  const isComing = (name: string) => downloads.some(d => d.state === 'running' && d.name === name)
+
+  const steps = downloads.map(d => `${d.id} ${d.state}`).join() // changes when one begins or ends
 
   /** Resolves to why it did not work, if it did not, and to the model if that is there at once. */
   async function addFile(name: string, file: File): Promise<{ problem?: string; model?: OnnxModel }> {
@@ -69,7 +69,7 @@ export function useDownloads(onArrived: (name: string) => void) {
     }
   }
 
-  return { downloads, upload, start, startProgram, drop, addFile }
+  return { downloads, upload, start, isComing, steps, drop, addFile }
 }
 
 export type Downloads = ReturnType<typeof useDownloads>

@@ -5,20 +5,16 @@ there, after it was tried.
 """
 import ctypes
 import errno
-import hashlib
 import json
 import os
 import platform
 import shutil
 import uuid
 import zipfile
-from asyncio import create_task, shield, to_thread, wait
-from collections.abc import Callable
-from typing import Any
-
-import httpx
+from typing import Any, cast
 
 from . import config
+from .fetching import Source, fetch, in_thread
 from .providers.base import Report, Unavailable
 
 _FILE = os.path.join(config.BACKEND_DIR, "programs.json")
@@ -46,6 +42,11 @@ def _is_there(library: str) -> bool:
     except OSError:
         return False
     return True
+
+
+def _own(name: str) -> str:
+    """The build that somebody has made for this computer, if there is one."""
+    return config.OWN_PROGRAMS.get(name, "")
 
 
 def _lacking(build: dict[str, Any] | None) -> str:
@@ -82,10 +83,13 @@ def known(name: str) -> bool:
 
 
 def about(name: str) -> dict[str, Any]:
-    program, build = _PROGRAMS[name], _build(name)
+    program, build, own = _PROGRAMS[name], _build(name), _own(name)
+    lacking = _lacking(build)
+    if own:
+        lacking = "" if os.access(own, os.X_OK) and os.path.isfile(own) else f"There is no program at {own}."
     return {"name": name, **{key: program[key] for key in ("does", "maker", "licence", "page", "version")},
             "size": build["size"] if build else 0, "unpacked": build["unpacked"] if build else 0,
-            "installed": _installed(name), "lacking": _lacking(build)}
+            "installed": _installed(name), "own": own, "lacking": lacking}
 
 
 def listed() -> list[dict[str, Any]]:
@@ -106,27 +110,6 @@ def forget_unfinished() -> None:
                 shutil.rmtree(os.path.join(config.PROGRAMS_DIR, name), ignore_errors=True)
 
 
-async def _fetch(build: dict[str, Any], path: str, report: Report) -> None:
-    checksum, came = hashlib.sha256(), 0
-    try:
-        async with (httpx.AsyncClient(timeout=30, follow_redirects=True) as client,
-                    client.stream("GET", build["url"]) as response):
-            if response.status_code != 200:
-                raise Unavailable(f"GitHub answered with an error (status {response.status_code}).")
-            with open(path, "wb") as file:
-                async for piece in response.aiter_bytes():
-                    came += len(piece)
-                    if came > build["size"]:
-                        break
-                    checksum.update(piece)
-                    file.write(piece)
-                    report(came, build["size"])
-    except httpx.HTTPError:
-        raise Unavailable("The download broke off. Is this computer connected to the internet?") from None
-    if came != build["size"] or checksum.hexdigest() != build["sha256"]:
-        raise Unavailable("What came is not the expected file. Nothing was installed.")
-
-
 def _unpack(path: str, folder: str, build: dict[str, Any]) -> None:
     inside = os.path.join(os.path.realpath(folder), "")
     with zipfile.ZipFile(path) as archive:
@@ -139,15 +122,6 @@ def _unpack(path: str, folder: str, build: dict[str, Any]) -> None:
     os.chmod(os.path.join(folder, build["starts"]), 0o700)
 
 
-async def _to_the_end(work: Callable[[], None]) -> None:
-    """In a thread. If the download is cancelled, it still ends first, so that all of it can be removed."""
-    task = create_task(to_thread(work))
-    try:
-        await shield(task)
-    finally:
-        await wait([task])
-
-
 async def install(name: str, report: Report) -> None:
     """Whatever goes wrong, nothing of it stays, and a version that was there before is still there."""
     build = _build(name)
@@ -157,8 +131,8 @@ async def install(name: str, report: Report) -> None:
         folder = _new_folder()
         try:
             archive, files = os.path.join(folder, "archive.zip"), os.path.join(folder, "files")
-            await _fetch(build, archive, report)
-            await _to_the_end(lambda: _unpack(archive, files, build))
+            await fetch(cast(Source, build), archive, report)
+            await in_thread(lambda: _unpack(archive, files, build))
             place = os.path.join(config.PROGRAMS_DIR, name)
             if os.path.isdir(place):
                 os.rename(place, os.path.join(folder, "before"))

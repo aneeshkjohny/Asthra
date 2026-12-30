@@ -1,4 +1,4 @@
-import type { Device, Download, Model, ModelVersion, OnnxModel } from '../../api'
+import type { Device, Download, Model, ModelVersion, OnnxModel, PictureModel } from '../../api'
 import { describeModel, fmtBytes } from '../../util'
 
 /** "1.2 GB of 2.0 GB, about 5 minutes left" */
@@ -53,6 +53,13 @@ export function sameModel(a: string, b: string): boolean {
   return full(a) === full(b)
 }
 
+/** "2.5 GB to download, 2.3 GB are there": from a download that was stopped, or of another model. */
+export function whatIsMissing(m: Pick<PictureModel, 'size' | 'missing' | 'installed'>): string {
+  if (m.installed) return fmtBytes(m.size)
+  const there = m.size - m.missing
+  return `${fmtBytes(m.missing)} to download${there ? `, ${fmtBytes(there)} are already there` : ''}`
+}
+
 const GB = 1024 ** 3
 
 /** How much memory a model takes while it runs: its file, and what it keeps in mind of a chat. */
@@ -62,11 +69,20 @@ export type Fit = 'well' | 'slow' | 'no'
 
 /** How a model of this size runs on a computer, or null if that is not known. */
 export function fit(size: number, device: Device | null): Fit | null {
-  if (!size || !device?.memory) return null
+  return size ? fitsInto(memoryFor(size), device, cards => cards.reduce((sum, card) => sum + card, 0)) : null
+}
+
+/** The same for a model that makes pictures, from the memory that it needs. It cannot use two cards together. */
+export function fitOfPictures(memory: number, device: Device | null): Fit | null {
+  return fitsInto(memory, device, cards => Math.max(0, ...cards))
+}
+
+function fitsInto(need: number, device: Device | null, usable: (cards: number[]) => number): Fit | null {
+  if (!device?.memory) return null
   const main = device.memory * 0.8 // the rest is for the system and other programs
-  const fast = device.shared ? device.memory * 0.7 : device.cards.reduce((sum, card) => sum + card.memory, 0)
-  if (memoryFor(size) <= fast) return 'well'
-  return memoryFor(size) <= (device.shared ? main : fast + main) ? 'slow' : 'no'
+  const fast = device.shared ? device.memory * 0.7 : usable(device.cards.map(card => card.memory))
+  if (need <= fast) return 'well'
+  return need <= (device.shared ? main : fast + main) ? 'slow' : 'no'
 }
 
 /** The size of the usual version (Q4_K_M) of a model, from the number of its parameters. */

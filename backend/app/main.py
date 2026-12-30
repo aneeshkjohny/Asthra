@@ -26,6 +26,7 @@ from .controllers import (
     model_server,
     models,
     onnx_models,
+    picture_models,
     playground,
     projects,
     skills,
@@ -72,6 +73,7 @@ def create_app() -> FastAPI:
     app.include_router(model_server.router)
     app.include_router(models.router)
     app.include_router(onnx_models.router)
+    app.include_router(picture_models.router)
     app.include_router(playground.router)
     app.include_router(programs_controller.router)
 

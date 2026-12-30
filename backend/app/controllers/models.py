@@ -82,9 +82,9 @@ async def find(q: Annotated[str, Query(max_length=500)]) -> dict[str, Any]:
 
 
 @router.get("/api/models/device")
-def about_device() -> dict[str, Any]:
-    """What the computer has that the models run on, to tell which of them fit."""
-    return device.about()
+def about_device(this: bool = False) -> dict[str, Any]:
+    """What the computer has that the models of Ollama run on, to tell which of them fit. Or this one."""
+    return device.about(of_ollama=not this)
 
 
 @router.get("/api/models/downloads")
