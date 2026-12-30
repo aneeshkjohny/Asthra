@@ -44,11 +44,11 @@ export const TASKS: Task[] = [
   {
     id: 'review', name: 'Review Code', icon: 'review', group: 'Code',
     needs: 'completion', lacking: 'None of your models can review code.',
-    input: 'Code to Review', placeholder: 'Paste your code…',
+    input: 'Code to Review', placeholder: 'Write or paste your code…',
     creativity: 'Low for much the same comments each time, high for more varied ones (the temperature).',
     start: {
       title: 'See What a Model Finds',
-      about: 'Paste some code. The comments of the model appear below the lines they are about. Your files are not changed.',
+      about: 'The comments of the model appear below the lines they are about. Your files are not changed.',
       examples: [
         { name: 'An average that fails for an empty list', text: `def average(prices):
     total = 0

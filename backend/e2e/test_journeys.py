@@ -653,13 +653,110 @@ def test_a_review_shows_each_comment_below_its_line(open_app, ollama, outside):
     expect(notes.last.locator("pre")).to_have_text("    return total / (len(prices) or 1)")
     assert outside == []
 
-    # What is shown is the code that was reviewed, also while other code is typed.
+    page.get_by_role("button", name="Edit Code").click()
     page.get_by_label("Code to Review").fill("good code")
-    expect(result.get_by_role("region", name="Code")).to_contain_text("def average(prices):")
     expect(page.get_by_text("Run again to use what you changed.")).to_be_visible()
+    # What is shown is the code that was reviewed, also after other code was typed.
+    page.get_by_role("button", name="Show Comments").click()
+    expect(result.get_by_role("region", name="Code")).to_contain_text("def average(prices):")
     page.get_by_role("button", name="Run", exact=True).click()
     expect(result).to_contain_text("No comments: the model found nothing to change.")
     expect(result.get_by_role("region", name="Code")).to_contain_text("good code")
+
+
+def test_code_is_written_where_its_comments_appear(open_app, ollama):
+    page = open_app()
+    open_playground(page, "Review Code")
+    code, results = page.get_by_label("Code to Review"), page.get_by_role("region", name="Results")
+    expect(results.get_by_label("Code to Review")).to_be_visible()
+    code.fill("one\ntwo")
+    expect(page.locator(".pg-lines-of")).to_have_text("1\n2")
+    place = code.bounding_box()
+    code.press("Control+Enter")
+    expect(page.get_by_role("note")).to_have_count(3)
+    expect(code).to_have_count(0)
+    shown = page.get_by_role("region", name="Code", exact=True).bounding_box()
+    setup = page.locator(".pg-setup:visible").bounding_box()
+    assert abs(shown["x"] - place["x"]) < 60 and shown["width"] > 1.5 * setup["width"]  # the same large area
+
+    page.get_by_role("button", name="Edit Code").click()
+    expect(code).to_have_value("one\ntwo")
+    expect(code).to_be_focused()
+    expect(page.get_by_role("note")).to_have_count(0)
+    page.get_by_role("button", name="Show Comments").click()  # nothing was changed
+    expect(page.get_by_role("note")).to_have_count(3)
+    assert len(ollama.asked) == 1
+
+
+def test_the_code_stays_at_hand_for_another_model(open_app, ollama):
+    ollama.models = ["m1", "m2"]
+    page = open_app()
+    open_playground(page, "Review Code")
+    page.get_by_label("Code to Review").fill("one\ntwo")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.get_by_role("note")).to_have_count(3)
+    stage = page.get_by_role("region", name="Results")
+    stage.get_by_role("button", name="m1").click()
+    page.get_by_role("menuitemradio", name="m2").click()
+    expect(page.get_by_label("Code to Review")).to_have_value("one\ntwo")  # it has no comments of m2 yet
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.get_by_role("note")).to_have_count(3)
+    assert [asked["model"] for asked in ollama.asked] == ["m1", "m2"]
+
+
+def test_a_review_can_be_started_on_a_phone_without_scrolling(open_app):
+    page = open_app(viewport={"width": 400, "height": 850})
+    open_playground(page, "Review Code")
+    page.get_by_role("button", name="An average that fails for an empty list").click()
+    run = page.get_by_role("button", name="Run", exact=True)
+    expect(run).to_be_in_viewport(ratio=1)
+    run.click()
+    expect(page.get_by_role("note")).to_have_count(3)
+    expect(page.get_by_role("button", name="Edit Code")).to_be_in_viewport(ratio=1)
+    assert too_wide(page) == []
+
+
+def test_a_file_can_be_dropped_on_the_code(open_app):
+    page = open_app()
+    open_playground(page, "Review Code")
+    dropped = page.evaluate_handle("""() => {
+        const data = new DataTransfer()
+        data.items.add(new File(['a = 1'], 'shop.py'))
+        return data
+    }""")
+    page.get_by_text("You can also drop a file here").dispatch_event("drop", {"dataTransfer": dropped})
+    expect(page.get_by_label("Code to Review")).to_have_value("a = 1")
+    expect(page.locator(".pg-bar")).to_contain_text("shop.py")
+
+
+def test_a_file_can_be_reviewed(open_app, ollama, tmp_path):
+    page = open_app()
+    open_playground(page, "Review Code")
+    code, choose = page.get_by_label("Code to Review"), page.get_by_label("File with Code")
+    (tmp_path / "photo.py").write_bytes(b"\x89PNG\0\0")
+    (tmp_path / "long.py").write_text("x" * 200_001)
+    (tmp_path / "shop.py").write_bytes(b"def average(prices):\r\n    return 0\r\n")
+    for name, says in (("photo.py", "photo.py is not a text file."), ("long.py", "long.py is too long")):
+        choose.set_input_files(tmp_path / name)
+        expect(page.locator(".toast")).to_contain_text(says)
+        expect(code).to_have_value("")
+    choose.set_input_files(tmp_path / "shop.py")
+    expect(code).to_have_value("def average(prices):\n    return 0\n")
+    expect(page.locator(".pg-bar")).to_contain_text("shop.py")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.get_by_role("note")).to_have_count(3)
+    asked = ollama.asked[0]["messages"][1]["content"]
+    assert asked == "File: shop.py\n\n1 | def average(prices):\n2 |     return 0"
+    page.reload()
+    open_playground(page, "Review Code")
+    earlier_runs(page).get_by_role("button", name="shop.py").click()
+    expect(page.locator(".pg-bar")).to_contain_text("shop.py")
+    expect(page.get_by_role("note")).to_have_count(3)
+
+    page.get_by_role("button", name="Edit Code").click()
+    code.fill("")  # what is written from here on is not that file
+    code.fill("another = 1")
+    expect(page.locator(".pg-bar")).not_to_contain_text("shop.py")
 
 
 def test_the_buttons_above_a_review_lead_to_its_comments(open_app):
@@ -680,7 +777,7 @@ def test_what_a_review_looks_for_and_is_told_can_be_changed(open_app, ollama):
     page = open_app()
     open_playground(page, "Review Code")
     page.get_by_role("button", name="An average that fails for an empty list").click()
-    setup = page.get_by_role("region", name="Input and Settings")
+    setup = page.get_by_role("region", name="Settings", exact=True)
     for kind in ("Bugs", "Speed", "Readability"):
         setup.get_by_label(kind, exact=True).uncheck()
     expect(setup.get_by_label("Security")).to_be_disabled()  # it has to look for something

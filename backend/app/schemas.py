@@ -54,13 +54,14 @@ class RunIn(BaseModel):
     model: str = Field(min_length=1)
     text: str = Field(max_length=200_000, pattern=r"\S")  # what to make, the code, or the question
     picture: str | None = Field(None, pattern=r"^[0-9a-f]{32}\.(?i:png|jpe?g|webp)$")  # the ID of an upload
+    file: str | None = Field(None, pattern=r"^[^/\\\x00-\x1f]{1,255}$")  # the name of the one with the code
     temperature: float = Field(0.2, ge=0, le=2)
     review: ReviewIn | None = None
 
     @model_validator(mode="after")
     def _has_what_belongs_to_its_task(self) -> "RunIn":
-        if self.review and self.task != "review":
-            raise ValueError("Only a review has these settings")
+        if (self.review or self.file) and self.task != "review":
+            raise ValueError("Only a review has these settings, or a file")
         if (self.task == "picture") != (self.picture is not None):
             raise ValueError("A test about a picture needs one, and no other test has one")
         return self

@@ -105,6 +105,15 @@ def test_own_instructions_take_the_place_of_the_usual_ones_only(client, ollama, 
         assert fixed in told and fixed in usual
 
 
+def test_the_model_and_the_list_get_the_name_of_a_reviewed_file(client, ollama):
+    first = run_page(client, ollama, task="review", text="a = 1\nb = 2", file="shop.py")
+    assert ollama.requests[0]["messages"][1]["content"] == "File: shop.py\n\n1 | a = 1\n2 | b = 2"
+    assert client.get(RUNS).json()[0]["title"] == "shop.py"
+    assert client.get(f"{RUNS}/{first}").json()["input"] == {"text": "a = 1\nb = 2", "file": "shop.py"}
+    add_result(client, first)
+    assert ollama.requests[0]["messages"] == ollama.requests[1]["messages"]
+
+
 def test_one_can_read_what_a_model_would_be_told(client, ollama):
     options = {"kinds": ["bug"], "depth": "thorough", "first_line": 2, "instructions": "Be kind."}
     answer = client.post("/api/playground/instructions", json=options).json()
@@ -151,6 +160,8 @@ def test_the_temperature_can_be_set(client, ollama):
 @pytest.mark.parametrize("wrong", [
     {"task": "dance"}, {"model": ""}, {"text": " \n"}, {"text": "x" * 200_001}, {"temperature": 3},
     {"attachments": []}, {"task": "picture"}, {"picture": "0" * 32 + ".png"},
+    {"file": "shop.py"},
+    *({"task": "review", "file": wrong} for wrong in ("", "a/b.py", "a\nb.py", "x" * 256)),
     {"review": {}}, *({"task": "review", "review": wrong} for wrong in (
         {"kinds": []}, {"kinds": ["odd"]}, {"depth": "odd"}, {"first_line": 0},
         {"first_line": 3, "last_line": 2}, {"instructions": "x" * 10_001}, {"odd": 1})),

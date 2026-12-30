@@ -11,8 +11,8 @@ export interface Result {
   stats?: Partial<Stats>
 }
 
-const key = ({ task, text, picture, temperature, review }: RunInput) =>
-  JSON.stringify([task, text, picture, temperature, task === 'review' && inOrder(review)])
+const key = ({ task, text, picture, file, temperature, review }: RunInput) =>
+  JSON.stringify([task, text, picture, file, temperature, task === 'review' && inOrder(review)])
 
 /** Running a test with one or more models and following the results. `saved` is the run they belong to. */
 export function useRun(saved: string | null, onSaved: (run: string | null) => void) {

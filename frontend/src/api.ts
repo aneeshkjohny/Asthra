@@ -234,6 +234,8 @@ export interface RunInput {
   text: string
   /** The ID of an uploaded one. */
   picture?: string
+  /** The name of the file with the code, if it is from one. */
+  file?: string
   temperature: number
   review?: ReviewOptions
 }
@@ -248,7 +250,7 @@ export interface TestRun {
 }
 
 export interface TestRunDetails extends Omit<TestRun, 'models'> {
-  input: Pick<RunInput, 'text' | 'picture'>
+  input: Pick<RunInput, 'text' | 'picture' | 'file'>
   settings: Pick<RunInput, 'temperature' | 'review'>
   results: { id: string; model: string; content: string; stats: Partial<Stats> & { reason: string }; created_at: string }[]
 }
