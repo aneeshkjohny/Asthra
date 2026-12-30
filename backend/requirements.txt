@@ -10,3 +10,7 @@ defusedxml==0.7.1  # openpyxl uses it, if present, to refuse XML entities
 # Renders scanned PDF pages to images for OCR (Apache-2.0 / BSD licensed)
 pypdfium2==5.16.1
 pillow==13.0.0
+# Run ONNX models (MIT / BSD licensed). The app works without them. They are left out where there is no
+# onnxruntime, because the installation would fail: Python 3.15, and Macs with Intel processors.
+onnxruntime==1.32.0 ; python_version < '3.15' and (sys_platform != 'darwin' or platform_machine != 'x86_64')
+numpy==2.4.6 ; python_version < '3.15' and (sys_platform != 'darwin' or platform_machine != 'x86_64')  # the last one for Python 3.11

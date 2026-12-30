@@ -1,10 +1,12 @@
 # Third-party notices
 
-Asthra uses the packages below when it runs. They come from PyPI and npm when you install Asthra; none is copied into this repository. The lists were generated on 28 December 2026 from what the two lock files install.
+Asthra uses the packages below when it runs. They come from PyPI and npm when you install Asthra; none is copied into this repository. The lists were generated on 30 December 2026 from what the two lock files install.
 
 No package is under the GPL or AGPL. Some Python packages contain compiled libraries with licences of their own, which the lists do not show:
 
 - **lxml** includes iconv (LGPL 2.1), libxml2 and libxslt (MIT) and zlib.
+- **numpy** includes OpenBLAS and LAPACK (BSD) and, on some systems, two libraries of the GCC compiler: libgfortran (GPL 3 with an exception that allows its use in any program) and libquadmath (LGPL 2.1).
+- **onnxruntime** includes the libraries that its file `ThirdPartyNotices.txt` lists, such as Eigen (MPL 2.0).
 - **pillow** includes image and font libraries, among them FreeType, available under the FreeType License.
 - **pypdfium2** includes PDFium and the libraries it is built from.
 
@@ -12,7 +14,7 @@ Their full texts are in each installed package's `*.dist-info/licenses` folder.
 
 ## If you distribute built files
 
-A release archive with `frontend/dist`, or a bundle with Python packages, must carry the full licence texts of everything in it: each package's own, and all of those in the `licenses` folders of `lxml`, `pillow` and `pypdfium2`. For iconv, the LGPL also asks that people can replace that library. These lists are not enough.
+A release archive with `frontend/dist`, or a bundle with Python packages, must carry the full licence texts of everything in it: each package's own, all of those in the `licenses` folders of `lxml`, `numpy`, `pillow` and `pypdfium2`, and `ThirdPartyNotices.txt` of `onnxruntime`. For iconv and libquadmath, the LGPL also asks that people can replace that library. These lists are not enough.
 
 ## Updating the lists
 
@@ -39,15 +41,20 @@ npx license-checker@25.0.1 --production --excludePrivatePackages --markdown
 | defusedxml        | 0.7.1      | PSFL; Python Software Foundation License      | https://github.com/tiran/defusedxml                                                |
 | et_xmlfile        | 2.0.0      | MIT; MIT License                              | https://foss.heptapod.net/openpyxl/et_xmlfile                                      |
 | fastapi           | 0.169.0    | MIT                                           | https://github.com/fastapi/fastapi                                                 |
+| flatbuffers       | 26.12.11   | Apache 2.0                                    | https://google.github.io/flatbuffers/                                              |
 | h11               | 0.16.0     | MIT; MIT License                              | https://github.com/python-hyper/h11                                                |
 | httpcore          | 1.0.9      | BSD-3-Clause                                  | https://www.encode.io/httpcore/                                                    |
 | httptools         | 0.9.0      | MIT                                           | https://github.com/MagicStack/httptools                                            |
 | httpx             | 0.29.0     | BSD-3-Clause                                  | https://github.com/encode/httpx                                                    |
 | idna              | 3.22       | BSD-3-Clause                                  | https://github.com/kjd/idna                                                        |
 | lxml              | 6.2.1      | BSD-3-Clause                                  | https://lxml.de/                                                                   |
+| numpy             | 2.4.6      | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://numpy.org                                                                  |
+| onnxruntime       | 1.32.0     | MIT License                                   | https://onnxruntime.ai                                                             |
 | openpyxl          | 3.1.5      | MIT; MIT License                              | https://openpyxl.readthedocs.io                                                    |
 | opentelemetry-api | 1.46.2     | Apache-2.0                                    | https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api |
+| packaging         | 26.4       | Apache-2.0 OR BSD-2-Clause                    | https://github.com/pypa/packaging                                                  |
 | pillow            | 13.0.0     | MIT-CMU                                       | https://python-pillow.org                                                          |
+| protobuf          | 7.37.1     | BSD-3-Clause                                  | https://developers.google.com/protocol-buffers/                                    |
 | pydantic          | 2.14.4     | MIT                                           | https://github.com/pydantic/pydantic                                               |
 | pydantic_core     | 2.50.5     | MIT                                           | https://github.com/pydantic                                                        |
 | pypdf             | 7.4.2      | BSD-3-Clause                                  | https://github.com/py-pdf/pypdf                                                    |
