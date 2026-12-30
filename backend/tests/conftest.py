@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -229,6 +230,13 @@ def sse_events(text):
 def texts(events, kind):
     """What the events of this type say, in order."""
     return [e["text"] for e in events if e["type"] == kind]
+
+
+def until(condition):
+    end = time.monotonic() + 10
+    while not condition():
+        assert time.monotonic() < end, "it did not happen"
+        time.sleep(0.02)
 
 
 def new_chat(client, **fields):

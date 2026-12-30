@@ -11,20 +11,17 @@ from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
 
-from .. import config
 from ..logging_setup import log, request_id, where
-from . import repetition
+from . import card, repetition
 from .stores import Messages
 
 Event = dict[str, Any]  # as described in docs/reply-stream.md
 HEARTBEAT_SECONDS = 15
-WAITING = "Waiting for another reply to finish…"
 STOPPED = "*(Stopped.)*"
 INTERRUPTED = "*(Reply interrupted.)*"
 REPEATED = "*(Stopped: the model kept repeating itself.)*"
 
 _running: dict[str, "Turn"] = {}  # by chat
-slots = asyncio.Semaphore(config.MAX_GENERATIONS)  # also for the tests in the playground
 
 
 class Busy(Exception):
@@ -103,9 +100,7 @@ class Turn(Written):
         try:
             if not self.ended:
                 self.writing = True
-                if slots.locked():
-                    self.events.put_nowait({"type": "status", "text": WAITING})
-                async with slots:
+                async with card.shared(self.events.put_nowait):
                     async for event in events:
                         if event["type"] in ("done", "error"):
                             last = event

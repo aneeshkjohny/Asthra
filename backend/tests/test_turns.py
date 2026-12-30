@@ -1,10 +1,9 @@
 """The server saves both sides of a chat, however the reply ends."""
 import base64
 import threading
-import time
 
 import pytest
-from conftest import add_history, new_chat, post_turn, running_app, saved, send, texts, visit_until
+from conftest import add_history, new_chat, post_turn, running_app, saved, send, texts, until, visit_until
 
 INTERRUPTED = "*(Reply interrupted.)*"
 
@@ -12,13 +11,6 @@ INTERRUPTED = "*(Reply interrupted.)*"
 def leave_after(client, chat, text):
     """Ask, as a browser that goes away once it has received `text`."""
     visit_until(client, f"/api/conversations/{chat}/turns", {"content": "question"}, text)
-
-
-def until(condition):
-    end = time.monotonic() + 10
-    while not condition():
-        assert time.monotonic() < end, "it did not happen"
-        time.sleep(0.02)
 
 
 def wait_for_words(chat):
@@ -150,7 +142,7 @@ def test_a_reply_is_saved_when_the_server_stops(dirs, slow, background):
         assert saved(client, chat)[-1] == ("assistant", f"first\n\n{INTERRUPTED}")
 
 
-WAITING = "Waiting for another reply to finish…"
+WAITING = "Waiting for another reply or test to finish…"
 
 
 def test_replies_are_written_one_after_the_other(client, ollama, slow, background):

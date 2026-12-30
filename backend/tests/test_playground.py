@@ -257,7 +257,7 @@ def test_a_test_and_a_chat_wait_for_each_other(client, ollama, slow, background)
     assert len(ollama.requests) == 1
     slow.go_on()
     assert chat.result(10)[-1]["type"] == "done"
-    assert texts(test.result(10), "status")[0] == "Waiting for another reply to finish…"
+    assert texts(test.result(10), "status")[0] == "Waiting for another reply or test to finish…"
 
 
 def loaded(name, on_the_card=10):

@@ -14,7 +14,7 @@ from ..logging_setup import log, where
 from ..models import run as runs
 from ..providers.base import Provider, Request, TooLong
 from ..schemas import ReviewIn, RunIn
-from . import context, detection, prompt, repetition, review, turns
+from . import card, context, detection, prompt, repetition, review, turns
 from .chat import generate
 
 # What the model is told for each kind of test. For reviews see review.py.
@@ -47,9 +47,7 @@ class Test(turns.Written):
         try:
             if not self.ended:
                 self.writing = True
-                if turns.slots.locked():
-                    self.events.put_nowait({"type": "status", "text": turns.WAITING})
-                async with turns.slots:
+                async with card.shared(self.events.put_nowait):
                     self.events.put_nowait({"type": "status", "text": "Waiting for the model…"})
                     async for event in self._work():
                         if event["type"] in ("done", "error"):
