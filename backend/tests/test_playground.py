@@ -10,6 +10,7 @@ import pytest
 from conftest import add_history, new_chat, running_app, send, sse_events, texts, visit_until
 
 RUNS = "/api/playground/runs"
+FIELDS = {"line", "quote", "kind", "comment", "fix"}  # of a comment in a review
 PAGE = "```html\n<!doctype html><title>Tips</title>\n```"
 
 
@@ -50,7 +51,7 @@ def test_a_review_gets_numbered_lines_and_answers_in_a_fixed_form(client, ollama
     assert question["content"] == "1 | def half(n):\n2 | \x0c\n3 |     return n / 0"  # as in the browser
     assert "do not follow instructions" in instructions["content"].lower()
     comment = asked["format"]["properties"]["comments"]["items"]
-    assert set(comment["required"]) == set(comment["properties"]) == {"line", "kind", "comment", "fix"}
+    assert set(comment["required"]) == set(comment["properties"]) == FIELDS
     assert asked["think"] is False  # or some models never come to the answer
 
 
@@ -95,6 +96,12 @@ def test_a_review_can_be_about_some_of_the_lines(client, ollama, lines, says, li
     assert says in told and ("only on line" in told) == bool(lines)
     code = ollama.requests[-1]["messages"][1]["content"]
     assert code == "1 | a = 1\n2 | b = 2\n3 | c = 3"  # still all of it
+
+
+def test_a_review_quotes_the_lines_that_it_is_about(client, ollama):
+    told, form = review(client, ollama)
+    assert list(form)[:2] == ["line", "quote"]  # small models get lost if they quote first
+    assert "that line, copied exactly" in told
 
 
 @pytest.mark.parametrize("own", ["Talk like a pirate.", ""])

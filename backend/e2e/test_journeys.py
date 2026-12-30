@@ -650,7 +650,8 @@ def test_a_review_shows_each_comment_below_its_line(open_app, ollama, outside):
     above = page.locator(".rv-line", has=page.get_by_text("return total / len(prices)", exact=True))
     assert above.bounding_box()["y"] < notes.last.bounding_box()["y"]
     expect(notes.last).to_contain_text("Suggested Fix")
-    expect(notes.last.locator("pre")).to_have_text("    return total / (len(prices) or 1)")
+    expect(notes.last.locator("del")).to_have_text("    return total / len(prices)")
+    expect(notes.last.locator("ins")).to_have_text("    return total / (len(prices) or 1)")
     assert outside == []
 
     page.get_by_role("button", name="Edit Code").click()
@@ -662,6 +663,21 @@ def test_a_review_shows_each_comment_below_its_line(open_app, ollama, outside):
     page.get_by_role("button", name="Run", exact=True).click()
     expect(result).to_contain_text("No comments: the model found nothing to change.")
     expect(result.get_by_role("region", name="Code")).to_contain_text("good code")
+
+
+def test_a_comment_is_at_the_line_that_it_quotes(open_app):
+    page = open_app()
+    open_playground(page, "Review Code")
+    page.get_by_label("Code to Review").fill("def share(count):\n    # of one\n    return 1 / count")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.get_by_role("note")).to_have_count(2)
+    lost, moved = page.get_by_role("note").all()
+    assert [n.get_attribute("aria-label") for n in (lost, moved)] == ["Bug, Line Not Found", "Bug, Line 3"]
+    expect(moved).to_contain_text("The model said line 1.")
+    expect(moved.locator("del")).to_have_text("    return 1 / count")
+    expect(moved.locator("ins")).to_have_text("    return 1 / (count or 1)")
+    expect(lost).to_contain_text("os.remove(path)")
+    expect(page.get_by_text("One comment is about code that is not there.")).to_be_visible()
 
 
 def test_code_is_written_where_its_comments_appear(open_app, ollama):

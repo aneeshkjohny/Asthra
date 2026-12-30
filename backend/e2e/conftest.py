@@ -43,6 +43,10 @@ REVIEW = {"comments": [
      "fix": "    return total / (len(prices) or 1)"},
     {"line": 1, "kind": "tip", "comment": "Say what it is for.", "fix": ""},
     {"line": 99, "kind": "security", "comment": "The names are <b>public</b>.", "fix": ""}]}
+MISCOUNTED = {"comments": [
+    {"line": 1, "quote": "return 1 / count", "kind": "bug", "comment": "It can be 0.",
+     "fix": "return 1 / (count or 1)"},
+    {"line": 2, "quote": "os.remove(path)", "kind": "bug", "comment": "It is gone then.", "fix": ""}]}
 
 
 def free_port():
@@ -122,6 +126,7 @@ class FakeOllama:
                             self.line({"message": {"content": ""}})
                     elif body.get("format"):
                         answer = {"comments": []} if "good code" in question else REVIEW
+                        answer = MISCOUNTED if "1 / count" in question else answer
                         for part in json.dumps(answer).partition('"line": 1,'):  # in the middle of a comment
                             self.line({"message": {"content": part}})
                     elif pictures := body["messages"][-1].get("images"):
