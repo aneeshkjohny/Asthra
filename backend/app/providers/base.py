@@ -17,6 +17,7 @@ class Model:
     quantization: str
     capabilities: list[str]  # in Ollama's words, and "ocr" if it only reads pages
     changed: bool  # not the build that models.json describes
+    program: str = "ollama"  # what runs it: this, or "onnx"
 
 
 @dataclass(frozen=True)

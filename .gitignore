@@ -3,6 +3,7 @@ frontend/dist/
 /release/
 backend/asthra.db*
 backend/uploads/
+backend/models/
 backend/asthra.lock
 backend/replaced-*/
 backend/restoring-*/

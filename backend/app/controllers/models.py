@@ -1,21 +1,19 @@
 """Controller: the models. Finding, downloading, adding one's own, and removing them."""
-import hashlib
-import shutil
 import tempfile
-from typing import Annotated, Any, BinaryIO
+from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 
 from .. import config, device, hugging_face, manifest, model_names, model_server, ollama_library, providers
 from ..logging_setup import log
+from ..onnx import store
 from ..providers.base import Model, Provider, Unavailable
 from ..schemas import ModelDownload
 from ..services import downloads
+from . import incoming
 
 router = APIRouter()
-_KEEP_FREE = 1_000_000_000  # bytes, on the disk with the data
-_PIECE = 4 * 1024 * 1024
 
 
 async def _installed(server: Provider) -> list[Model]:
@@ -27,7 +25,8 @@ async def _installed(server: Provider) -> list[Model]:
 
 @router.get("/api/models")
 async def list_models() -> Any:
-    return await _installed(providers.current())
+    """Those of Ollama, and the ONNX models. Without Ollama, see /api/models/onnx."""
+    return [*await _installed(providers.current()), *await run_in_threadpool(store.listed)]
 
 
 @router.delete("/api/models")
@@ -113,30 +112,6 @@ async def drop_download(job_id: str) -> dict[str, bool]:
     return {"ok": True}
 
 
-async def _received(request: Request, file: BinaryIO) -> str:
-    """Write the body of a request into a file. Returns its SHA-256."""
-    checksum = hashlib.sha256()
-
-    def keep(piece: bytes) -> None:
-        checksum.update(piece)
-        file.write(piece)
-
-    waiting, checked = bytearray(), False
-    async for chunk in request.stream():
-        waiting += chunk
-        if not checked and len(waiting) >= 4:
-            checked = waiting.startswith(b"GGUF")
-            if not checked:
-                break
-        if len(waiting) >= _PIECE:
-            await run_in_threadpool(keep, bytes(waiting))
-            waiting.clear()
-    if not checked:
-        raise HTTPException(415, "This is not a GGUF file. Convert the model to GGUF first.")
-    await run_in_threadpool(keep, bytes(waiting))
-    return checksum.hexdigest()
-
-
 @router.post("/api/models/own")
 async def add_own(request: Request, name: Annotated[str, Query(max_length=200)]) -> dict[str, Any]:
     """A model as a GGUF file, which is the body of the request."""
@@ -145,19 +120,16 @@ async def add_own(request: Request, name: Annotated[str, Query(max_length=200)])
         name = model_names.own(name)
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
-    try:
-        size = int(request.headers["content-length"])
-    except (KeyError, ValueError):
-        raise HTTPException(411, "The size of the file is missing.") from None
+    size = incoming.size_of(request)
     if model_names.full(name) in [model_names.full(m.name) for m in await _installed(server)]:
         raise HTTPException(409, f"There is already a model called {name}. "
                                  "Choose another name, or remove it first.")
-    if shutil.disk_usage(config.DATA_DIR).free < size + _KEEP_FREE:
-        raise HTTPException(507, "There is not enough space on the disk for this file.")
+    incoming.check_space(size)
     # A nameless file next to the data: it can be large, and nothing is left behind.
     file = tempfile.TemporaryFile(dir=config.DATA_DIR)  # noqa: SIM115 - closed below, or by the job
     try:
-        sha256 = await _received(request, file)
+        sha256 = await incoming.receive(request, file, b"GGUF", "This is not a GGUF file. "
+                                        "Convert the model to GGUF first.")
         file.seek(0)
         return downloads.add_file(server, name, file, size, sha256)
     except BaseException:  # also when the browser goes away

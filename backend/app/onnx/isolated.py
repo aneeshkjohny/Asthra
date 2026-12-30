@@ -39,7 +39,7 @@ async def about(model: str) -> About:
     with tempfile.TemporaryDirectory(prefix="asthra-") as folder:
         found = await _ask({"want": "about", "model": model, "folder": folder})
     inputs, outputs = ([Value(**value) for value in found[side]] for side in ("inputs", "outputs"))
-    return About(inputs, outputs, found["metadata"])
+    return About(inputs, outputs, found["metadata"], found["names"])
 
 
 async def run(model: str, values: "np.ndarray") -> list["np.ndarray"]:
