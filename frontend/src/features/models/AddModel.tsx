@@ -5,7 +5,7 @@ import { describeModel, fmtBytes } from '../../util'
 import { FitBadge } from './FitBadge'
 import { describeFound, FoundRepo, popularity } from './FoundRepo'
 import { OwnModel } from './OwnModel'
-import { sameModel, usualSize } from './models'
+import { fit, sameModel, usualSize } from './models'
 import type { Downloads } from './useDownloads'
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -56,11 +56,11 @@ export function AddModel({ models, reachable, arriving, onChanged }: Props) {
   function offer(name: string, title: string, about: string, size: number, first = false, badge = '') {
     return (
       <div className="model-row" key={name}>
-        <span className="model-row-text"><b>{title}</b> {badge && <span className="badge">{badge}</span>}<FitBadge size={size} device={device} /><span className="model-about">{about}</span></span>
+        <span className="model-row-text"><b>{title}</b> {badge && <span className="badge">{badge}</span>}<FitBadge how={fit(size, device)} /><span className="model-about">{about}</span></span>
         {has(name) ? <span className="model-state"><Icon name="check" size={16} />Installed</span>
           : coming(name) ? <span className="model-state">Downloading…</span>
             : <button className={`btn ${first ? 'btn-primary' : 'btn-ghost'}`} disabled={busy} aria-label={`Download ${title}`}
-              onClick={() => run(() => arriving.start(name))}><Icon name="download" size={16} />Download</button>}
+              onClick={() => run(() => arriving.start(api.download(name)))}><Icon name="download" size={16} />Download</button>}
       </div>
     )
   }
@@ -98,7 +98,7 @@ export function AddModel({ models, reachable, arriving, onChanged }: Props) {
           <div className="model-list">
             {found.models.map(m => (
               <button className="model-row pick" key={m.id} disabled={busy} onClick={() => open(m.id)}>
-                <span className="model-row-text"><b>{m.id}</b> <FitBadge size={usualSize(m.parameters)} device={device} />
+                <span className="model-row-text"><b>{m.id}</b> <FitBadge how={fit(usualSize(m.parameters), device)} />
                   <span className="model-about">{describeFound(m)}</span>
                   <span className="model-about">{popularity(m)}{m.restricted && ' · its publisher wants to be asked first'}</span></span>
                 <Icon name="right" size={16} />

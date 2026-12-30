@@ -50,6 +50,11 @@ def test_another_computer_cannot_be_looked_at(client, device, monkeypatch):
     assert about(client) == {"here": False, "memory": 0, "cards": [], "shared": False}
 
 
+def test_this_computer_can_be_asked_for_wherever_ollama_is(client, device, monkeypatch):
+    monkeypatch.setattr(device.model_server, "url", lambda: "http://10.0.0.5:11434")
+    assert client.get("/api/models/device", params={"this": True}).json()["memory"] == 16 * GB
+
+
 def test_the_real_memory_is_read(client):
     from app import device
     assert device._memory() > GB / 2

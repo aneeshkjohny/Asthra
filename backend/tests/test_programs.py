@@ -33,7 +33,8 @@ def packed(files=FILES, link=None):
 @pytest.fixture()
 def painter(hub, monkeypatch):
     """A program for this computer. Returns a function that says what comes instead of its file."""
-    from app import hugging_face, programs
+    from app import fetching, hugging_face, programs
+    monkeypatch.setattr(fetching, "_PAUSE", 0)
 
     def refuse(*_, **__):
         raise AssertionError("a program was started")
@@ -76,7 +77,7 @@ def left():
 def test_nothing_is_asked_for_before_somebody_agrees(client, hub, painter):
     assert shown(client) == {
         "name": NAME, "does": "Paints", "maker": "somebody", "licence": "MIT",
-        "page": "https://example.org", "version": "v2", "installed": "", "lacking": "",
+        "page": "https://example.org", "version": "v2", "installed": "", "own": "", "lacking": "",
         "size": len(packed()), "unpacked": sum(map(len, FILES.values()))}
     assert hub.asked == [] and left() == []
 
@@ -177,12 +178,12 @@ def test_a_link_in_the_file_is_not_followed(client, painter):
 
 
 def test_a_full_disk(client, hub, painter, monkeypatch):
-    from app import programs
+    from app import fetching
     from app.controllers import incoming
 
     def full(*_, **__):
         raise OSError(errno.ENOSPC, "No space left on device")
-    monkeypatch.setattr(programs, "open", full, raising=False)
+    monkeypatch.setattr(fetching, "open", full, raising=False)
     install(client)
     assert "not enough space" in ended(client)["error"] and left() == []
     hub.asked.clear()
@@ -256,6 +257,18 @@ def test_a_computer_that_cannot_run_it_is_told_so(client, hub, monkeypatch, syst
     if system != "Darwin" and not says:
         monkeypatch.setattr(programs, "_is_there", lambda library: "vulkan" not in library)
         assert "vulkan" in shown(client)["lacking"]
+
+
+def test_a_build_of_ones_own_is_used_instead(client, painter, hub, dirs, monkeypatch):
+    from app import config
+    own = dirs["root"] / "my-painter"
+    monkeypatch.setattr(config, "OWN_PROGRAMS", {NAME: str(own)})
+    assert shown(client)["lacking"] == f"There is no program at {own}."
+    own.write_text("#!/bin/sh\n")
+    assert shown(client)["lacking"], "it cannot be started"
+    own.chmod(0o700)
+    assert (shown(client)["own"], shown(client)["lacking"]) == (str(own), "")
+    assert install(client).status_code == 409 and hub.asked == []
 
 
 def test_the_libraries_are_looked_for(client):

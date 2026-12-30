@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Device, ModelVersion, OnnxModel } from '../../api'
-import { bestVersion, describeDevice, describeOnnx, fit, nameFor, namesIn, parameterSize, progress, sameModel, usualSize } from './models'
+import { bestVersion, describeDevice, describeOnnx, fit, fitOfPictures, nameFor, namesIn, parameterSize, progress, sameModel, usualSize, whatIsMissing } from './models'
 
 const GB = 1024 ** 3
 
@@ -61,6 +61,20 @@ test('nothing is said about a computer or a size that is not known', () => {
   expect(fit(5 * GB, null)).toBeNull()
   expect(fit(5 * GB, { ...device(0), here: false })).toBeNull()
   expect(fit(0, device(16, 8))).toBeNull()
+})
+
+test('a model that makes pictures needs one card for itself', () => {
+  expect(fitOfPictures(20 * GB, device(64, 24, 24))).toBe('well')
+  expect(fitOfPictures(30 * GB, device(64, 24, 24))).toBe('slow')
+  expect(fitOfPictures(30 * GB, device(4, 24))).toBe('no')
+  expect(fitOfPictures(8 * GB, mac(16))).toBe('well')
+  expect(fitOfPictures(8 * GB, null)).toBeNull()
+})
+
+test('what is there of a model does not have to be downloaded', () => {
+  expect(whatIsMissing({ size: 5 * GB, missing: 5 * GB, installed: false })).toBe('5.0 GB to download')
+  expect(whatIsMissing({ size: 5 * GB, missing: 3 * GB, installed: false })).toBe('3.0 GB to download, 2.0 GB are already there')
+  expect(whatIsMissing({ size: 5 * GB, missing: 0, installed: true })).toBe('5.0 GB')
 })
 
 test('a version that runs well is offered first', () => {

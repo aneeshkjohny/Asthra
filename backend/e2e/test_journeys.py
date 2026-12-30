@@ -409,7 +409,7 @@ def test_a_program_is_downloaded_only_when_asked_and_can_be_removed(open_app, ol
     """The answers stand for those of the server: it would ask GitHub."""
     program = {"name": "stable-diffusion.cpp", "does": "Makes pictures", "maker": "leejet", "licence": "MIT",
                "page": "https://github.com/leejet/stable-diffusion.cpp", "version": "v2",
-               "size": 40 * 1024 ** 2, "unpacked": 100 * 1024 ** 2, "installed": "", "lacking": ""}
+               "size": 40 * 1024 ** 2, "unpacked": 100 * 1024 ** 2, "installed": "", "own": "", "lacking": ""}
     job = {"id": "1", "name": program["name"], "state": "running", "done": 1024 ** 2, "total": 40 * 1024 ** 2,
            "left": None, "error": ""}
     jobs, asked = [], []
@@ -453,6 +453,62 @@ def test_a_program_is_downloaded_only_when_asked_and_can_be_removed(open_app, ol
     page.reload()
     part = models_tab(page, ollama).get_by_role("region", name="Programs")
     expect(part).to_contain_text("This Linux is too old for it.")
+    expect(part.get_by_role("button")).to_have_count(0)
+
+
+def test_a_model_for_pictures_is_downloaded_with_all_its_files(open_app, ollama):
+    """The answers stand for those of the server: it would ask Hugging Face."""
+    gb = 1024 ** 3
+    model = {"name": "Z-Image Turbo", "makes": "pictures", "maker": "somebody", "page": "https://example.org",
+             "licence": "Apache 2.0", "memory": 7 * gb, "size": 6 * gb, "missing": 6 * gb, "removable": 0,
+             "installed": False}
+    other = model | {"name": "Large", "makes": "video", "memory": 99 * gb, "missing": 4 * gb}
+    job = {"id": "1", "name": model["name"], "state": "running", "done": gb, "total": 6 * gb, "left": None,
+           "error": ""}
+    jobs, asked, answer = [], [], {"models": [model, other], "lacking": ""}
+
+    def models(route):
+        if route.request.method != "GET":
+            asked.append((route.request.method, route.request.url.split("=")[-1]))
+            jobs[:] = [job] if route.request.method == "POST" else []
+            model.update(missing=6 * gb, removable=0, installed=False)
+        route.fulfill(json=answer)
+    page = open_app()
+    page.route("**/api/models/device?this=true", lambda route: route.fulfill(json={
+        "here": True, "memory": 32 * gb, "shared": False,
+        "cards": [{"name": "Some Card", "memory": 8 * gb}]}))
+    page.route("**/api/models/pictures*", models)
+    page.route("**/api/models/downloads", lambda route: route.fulfill(json=jobs))
+    page.route("**/api/models/downloads/*",
+               lambda route: (jobs.clear(), route.fulfill(json={"ok": True})))
+    tab = models_tab(page, ollama)
+    part = tab.get_by_role("region", name="Pictures and Video")
+    row = part.locator(".model-row").first
+    expect(row).to_contain_text("Runs Well Here")
+    expect(row).to_contain_text("6.0 GB to download · needs 7.0 GB of graphics memory")
+    expect(part.locator(".model-row").last).to_contain_text("Too Large")
+    expect(part.locator(".model-row").last).to_contain_text("4.0 GB to download, 2.0 GB are already there")
+    assert serious_findings(page) == [], "models for pictures"
+    assert asked == []
+    part.get_by_role("button", name="Download Z-Image Turbo").click()
+    expect(row).to_contain_text("On Its Way")
+    model.update(missing=5 * gb, removable=gb)
+    tab.get_by_role("button", name="Cancel Z-Image Turbo").click()
+    part.get_by_role("button", name="Continue Z-Image Turbo").click()
+    expect(row).to_contain_text("On Its Way")
+
+    model.update(missing=0, removable=6 * gb, installed=True)
+    jobs[:] = [job | {"state": "done"}]
+    expect(page.get_by_text("Z-Image Turbo is ready.")).to_be_visible()
+    part.get_by_role("button", name="Remove Z-Image Turbo").click()
+    part.get_by_role("button", name="Remove", exact=True).click()
+    expect(part.get_by_role("button", name="Download Z-Image Turbo")).to_be_visible()
+    assert asked == [("POST", "Z-Image%20Turbo")] * 2 + [("DELETE", "Z-Image%20Turbo")]
+
+    answer["lacking"] = "This Linux is too old for it."
+    page.reload()
+    part = models_tab(page, ollama).get_by_role("region", name="Pictures and Video")
+    expect(part).to_contain_text("This computer cannot run these models")
     expect(part.get_by_role("button")).to_have_count(0)
 
 

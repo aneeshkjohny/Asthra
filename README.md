@@ -56,7 +56,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 - **From the Ollama library:** enter a name with its version, such as `gemma4:12b`.
 - **Your own:** a GGUF file with the whole model. After training, convert it with [`convert_hf_to_gguf.py`](https://github.com/ggml-org/llama.cpp) of llama.cpp, and join a separate adapter (LoRA) with its model first. Asthra needs as much free space as the file is large, for a copy that it deletes afterwards. Models that read pictures from a second file (`mmproj`) can only be added through Hugging Face.
 - **Your own, for objects in pictures:** one ONNX file of up to 2 GB, for example from `yolo export format=onnx`. Asthra guesses from the file whether the model detects objects, outlines them or estimates depth, and what the objects are called; you can correct both. **Detect Objects** in the Playground then shows on your pictures what it finds. It knows the forms in which YOLO (5, 8 and newer) and the DETR family (such as RT-DETR and D-FINE) give their results. **Outline Objects** shows the shape of each object (YOLO "seg"), or what each part of the picture is (YOLO "sem", SegFormer and similar models). Such a model that is not from Ultralytics gets its pictures as SegFormer does, with the colours of ImageNet as their middle; one that was trained in another way finds less. **Estimate Depth** shows what is near and what is far (Depth Anything, MiDaS, YOLO "depth"). ONNX models do not need Ollama: Asthra keeps them in `backend/models/` and runs them itself, on the processor. They are not available with Python 3.15 or newer and on Macs with Intel processors.
-- **For pictures and video:** Ollama cannot make them, so Asthra will use [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (by leejet, MIT licence). It does not come with Asthra: **Settings → Models → Programs** downloads it if you want (23 to 48 MB), and can remove it. It needs Linux with glibc 2.38 or newer (such as Ubuntu 24.04 or Debian 13) and Vulkan, Windows, or macOS 26 on a Mac with an Apple chip. **The Playground does not use it yet.**
+- **For pictures and video:** Ollama cannot make them, so Asthra will use [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (by leejet, MIT licence). It does not come with Asthra: **Settings → Models → Programs** downloads it if you want (23 to 48 MB), and can remove it. It needs Linux with glibc 2.38 or newer (such as Ubuntu 24.04 or Debian 13) and Vulkan, Windows, or macOS 26 on a Mac with an Apple chip. For any other computer, [build it yourself](https://github.com/leejet/stable-diffusion.cpp/blob/master/docs/build.md) and set `ASTHRA_SD_CLI` to where `sd-cli` is. The models are under **Settings → Models → Pictures and Video**: Z-Image Turbo and FLUX.2 Klein 4B for pictures, and Wan 2.1 1.3B for video, all under the Apache 2.0 licence. Each is a set of three files that fit together (5 to 7 GB). Asthra downloads them from Hugging Face, checks them, and keeps them in `backend/models/pictures/`. A download that was stopped goes on from there. **The Playground does not use them yet.**
 
 A download goes on when you close the window, but not when Asthra stops. Start it again then, and it goes on from where it was. Models are made by many people, and Asthra was only tried with the few it suggests: read what the publisher says before you rely on one.
 
@@ -173,6 +173,7 @@ CI runs these, and checks for known vulnerabilities, on every pull request. [CON
 | `ASTHRA_HOST` | `127.0.0.1` | Bind address. Loopback only: there is no authentication |
 | `ASTHRA_DATA_DIR` | `backend/` | Where the database and uploaded files are kept |
 | `ASTHRA_SKILLS_DIR` | `skills/` | Where skills are kept |
+| `ASTHRA_SD_CLI` | — | Your own build of `sd-cli` from stable-diffusion.cpp, used instead of a downloaded one |
 | `ASTHRA_OCR_MODEL` | the one in `backend/models.json` | Model that reads scanned PDF pages |
 | `ASTHRA_MAX_OCR_PAGES` | `6` | Scanned pages read per PDF |
 | `ASTHRA_MAX_FILE_CHARS` | `2000000` | Characters read from each file |
@@ -203,7 +204,7 @@ If something goes wrong:
 - **An upgrade failed:** before upgrading the database, the app copies it to `backend/asthra.db.bak-vN`. Stop Asthra, move `asthra.db`, `asthra.db-wal` and `asthra.db-shm` out of `backend/`, copy `asthra.db.bak-vN` to `asthra.db`, and run the version you had before.
 - **The disk is full:** free some space and restart Asthra. A change that was being saved is undone as a whole, so the last message may be missing.
 - **A model download was interrupted:** run `ollama pull <model>` again; it carries on where it stopped.
-- **Moving to a new computer:** install Asthra there, copy the backup over and restore it before you start chatting. Models are not in the backup: pull them again, and copy `backend/models/` if you added ONNX models. Programs can be downloaded again.
+- **Moving to a new computer:** install Asthra there, copy the backup over and restore it before you start chatting. Models are not in the backup: pull them again, and copy `backend/models/` if you added ONNX models or downloaded some for pictures and video. Programs can be downloaded again.
 
 ## 🧹 Export, Delete and Retention
 
@@ -215,10 +216,11 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated and test runs not used for t
 
 - `GET|DELETE /api/models` — list all models + capabilities, or remove one of Ollama (`?name=`). `program` says what runs a model: `ollama` or `onnx`
 - `GET /api/models/find?q=` — search Hugging Face, or see what a model there can do, its scores and versions
-- `GET /api/models/device` — the memory and graphics cards of the computer that the models run on
+- `GET /api/models/device` — the memory and graphics cards of the computer that Ollama runs on, or with `?this=true` of the one that Asthra runs on
 - `GET|POST /api/models/downloads`, `DELETE /api/models/downloads/{id}` — download a model, see how far it is, cancel it
 - `POST /api/models/own?name=` — add a model; the body is a GGUF file
 - `GET /api/models/onnx` — the ONNX models, also when Ollama is not running · `POST …?name=` — add one; the body is the file · `PUT …?name=` with `{"does": "detect"|"outline"|"depth", "names"}` — say what it does, and what its objects are called · `DELETE …?name=`
+- `GET /api/models/pictures` — the models for pictures and video, and how much of each is there · `POST …?name=` — download all files of one, or go on with it; how far it is, is in `/api/models/downloads` · `DELETE …?name=` — remove those of its files that no other model needs
 - `GET /api/programs` — programs that do not come with Asthra, whether they are there and whether this computer can use them · `POST /api/programs/{name}` — download one; how far it is, is in `/api/models/downloads` · `DELETE /api/programs/{name}`
 - `POST /api/conversations/{id}/turns` with `{"content", "attachments", "model", "think", "tools"}` — add a message and stream the reply (SSE). Asthra saves both. `{"regenerate": true}` answers the last message again, and `"replaces": "<message id>"` puts the message in the place of an earlier one. [The events](docs/reply-stream.md) are described separately. A chat gets one reply at a time: 409 while it is being written
 - `POST /api/conversations/{id}/stop` — end the reply that is being written; what there is of it is saved
@@ -276,8 +278,8 @@ release.sh             # builds a release: see CONTRIBUTING.md
 ## 🔒 Privacy
 
 - **Chats, test runs and files stay on your computer**, in a local SQLite file and folder, as long as the models run on this computer and cloud models stay off (both are the defaults). If you set another computer's address in **Settings → Models** or `OLLAMA_URL`, chats, tests and attached documents are sent there, unencrypted unless the address is `https` or your network encrypts it.
-- There are no API keys and no telemetry: the server talks only to Ollama, to Hugging Face or the Ollama library when you look for a model there, and to GitHub when you download a program. They then get what you typed and your internet address, and nothing from your chats.
-- Installing downloads open-source libraries (`pip`, `npm`) and, only if you agree, Ollama and models. Models that you add in the app are downloaded by Ollama, from Hugging Face or its own library. Programs are downloaded by Asthra, in one fixed version (`backend/programs.json`), and are only used if their checksum is right.
+- There are no API keys and no telemetry: the server talks only to Ollama, to Hugging Face or the Ollama library when you look for a model there, to Hugging Face also when you download a model for pictures or video, and to GitHub when you download a program. They then get what you typed and your internet address, and nothing from your chats.
+- Installing downloads open-source libraries (`pip`, `npm`) and, only if you agree, Ollama and models. Models that you add in the app are downloaded by Ollama, from Hugging Face or its own library. Programs and the models for pictures and video are downloaded by Asthra, each file in one fixed version (`backend/programs.json`, `backend/picture_models.json`), and are only used if their checksum is right.
 - The server only listens on `127.0.0.1` and rejects requests from other websites.
 - Only your account can open the data folder (on macOS and Linux), but Asthra does not encrypt it: turn on full-disk encryption to protect it if the computer is lost. **Settings → Data** says where it is and what your settings let leave this computer.
 

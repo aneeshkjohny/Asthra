@@ -55,7 +55,22 @@ export interface Program {
   size: number // bytes, 0 if there is none for this computer
   unpacked: number
   installed: string // the version that is there, or nothing
+  own: string // where a build of one's own is, which is used instead
   lacking: string // why it cannot be used on this computer, or nothing
+}
+
+/** A model for pictures or video, with all the files that it needs. All numbers are bytes. */
+export interface PictureModel {
+  name: string
+  makes: 'pictures' | 'video'
+  maker: string
+  page: string
+  licence: string
+  memory: number // of the graphics card
+  size: number
+  missing: number // what would be downloaded: other models can share a file
+  removable: number // what would be free without it
+  installed: boolean
 }
 
 /** A model on its way to the model server. */
@@ -421,12 +436,26 @@ export const api = {
     return fetch(`${BASE}/api/models/suggested`).then(r => json<SuggestedModel[]>(r))
   },
 
-  device(): Promise<Device> {
-    return fetch(`${BASE}/api/models/device`).then(r => json<Device>(r))
+  /** The computer that Ollama is on, or `this` one. */
+  device(ofThis = false): Promise<Device> {
+    return fetch(`${BASE}/api/models/device${ofThis ? '?this=true' : ''}`).then(r => json<Device>(r))
   },
 
   findModels(text: string): Promise<FoundModels> {
     return fetch(`${BASE}/api/models/find?q=${encodeURIComponent(text)}`).then(r => json<FoundModels>(r))
+  },
+
+  /** `lacking`: why this computer cannot run them, or nothing. */
+  pictureModels(): Promise<{ models: PictureModel[]; lacking: string }> {
+    return fetch(`${BASE}/api/models/pictures`).then(r => json<{ models: PictureModel[]; lacking: string }>(r))
+  },
+
+  installPictureModel(name: string): Promise<void> {
+    return fetch(`${BASE}/api/models/pictures?name=${encodeURIComponent(name)}`, { method: 'POST' }).then(ok)
+  },
+
+  removePictureModel(name: string): Promise<void> {
+    return fetch(`${BASE}/api/models/pictures?name=${encodeURIComponent(name)}`, { method: 'DELETE' }).then(ok)
   },
 
   programs(): Promise<Program[]> {

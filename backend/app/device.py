@@ -57,9 +57,11 @@ def _cards() -> list[dict[str, Any]]:
     return cards
 
 
-def about() -> dict[str, Any]:
-    """`shared`: the graphics part uses the memory of the computer, as on a Mac."""
-    if not model_server.on_this_computer(model_server.url()):
+def about(of_ollama: bool = True) -> dict[str, Any]:
+    """Of the computer that Ollama is on, or of this one.
+
+    `shared`: the graphics part uses the memory of the computer, as on a Mac."""
+    if of_ollama and not model_server.on_this_computer(model_server.url()):
         return {"here": False, "memory": 0, "cards": [], "shared": False}
     shared = _is_apple()
     return {"here": True, "memory": _memory(), "cards": [] if shared else _cards(), "shared": shared}

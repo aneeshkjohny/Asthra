@@ -28,6 +28,8 @@ async def install(name: str) -> dict[str, Any]:
     about = _about(name)
     if about["lacking"]:
         raise HTTPException(409, about["lacking"])
+    if about["own"]:
+        raise HTTPException(409, f"Asthra uses your own build, {about['own']}.")
     if about["installed"] == about["version"]:
         raise HTTPException(409, "This program is already there.")
     incoming.check_space(about["size"] + about["unpacked"])

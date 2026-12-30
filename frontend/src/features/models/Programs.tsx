@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Program } from '../../api'
-import { Icon } from '../../Icon'
 import { fmtBytes } from '../../util'
+import { Removal } from './Removal'
 import type { Downloads } from './useDownloads'
 
 interface Props {
@@ -9,17 +9,21 @@ interface Props {
   onError: (message: string) => void
 }
 
+/** What is known about a program beside its licence: where it is, or how large it would be. */
+function state(p: Program): string {
+  if (p.own) return ` · Your own build: ${p.own}`
+  if (p.installed) return ` · Installed: ${p.installed}`
+  return p.size > 0 ? ` · ${fmtBytes(p.size)} to download, ${fmtBytes(p.unpacked)} on the disk` : ''
+}
+
 /** Programs that do not come with Asthra: what each is, and getting or removing it. */
 export function Programs({ arriving, onError }: Props) {
   const [programs, setPrograms] = useState<Program[]>([])
-  const [removing, setRemoving] = useState('') // asks first
-  const coming = arriving.downloads.filter(d => d.state === 'running').map(d => d.name)
 
   const load = () => api.programs().then(setPrograms, () => {}) // without them, the rest can still be used
-  useEffect(() => { void load() }, [coming.join()])
+  useEffect(() => { void load() }, [arriving.steps])
 
   async function change(work: Promise<void>) {
-    setRemoving('')
     await work.catch(e => onError(`Error: ${e instanceof Error ? e.message : e}`))
     void load()
   }
@@ -34,27 +38,17 @@ export function Programs({ arriving, onError }: Props) {
           <span className="model-row-text">
             <b>{p.name}</b>
             <span className="model-about">{p.does}. The Playground does not use it yet.</span>
-            <span className="model-about">
-              By <a href={p.page} target="_blank" rel="noreferrer">{p.maker}</a> · {p.licence} licence
-              {p.installed ? ` · Installed: ${p.installed}` : p.size > 0 && ` · ${fmtBytes(p.size)} to download, ${fmtBytes(p.unpacked)} on the disk`}
-            </span>
+            <span className="model-about">By <a href={p.page} target="_blank" rel="noreferrer">{p.maker}</a> · {p.licence} licence{state(p)}</span>
             {p.lacking && <span className="model-about bad">{p.lacking}</span>}
           </span>
-          {coming.includes(p.name) ? <span className="model-state">On Its Way</span> : (
+          {arriving.isComing(p.name) ? <span className="model-state">On Its Way</span> : (
             <>
-              {p.installed !== p.version && !p.lacking && removing !== p.name && (
-                <button className="btn btn-primary" aria-label={`${p.installed ? 'Update' : 'Download'} ${p.name}`} onClick={() => change(arriving.startProgram(p.name))}>
+              {p.installed !== p.version && !p.lacking && !p.own && (
+                <button className="btn btn-primary" aria-label={`${p.installed ? 'Update' : 'Download'} ${p.name}`} onClick={() => change(arriving.start(api.installProgram(p.name)))}>
                   {p.installed ? 'Update' : 'Download'}
                 </button>
               )}
-              {removing === p.name ? (
-                <span className="skills-row-confirm">
-                  <button className="btn btn-danger" onClick={() => change(api.removeProgram(p.name))}>Remove</button>
-                  <button className="btn btn-ghost" autoFocus onClick={() => setRemoving('')}>Keep</button>
-                </span>
-              ) : p.installed && (
-                <button className="skills-row-del" title="Remove" aria-label={`Remove ${p.name}`} onClick={() => setRemoving(p.name)}><Icon name="trash" size={16} /></button>
-              )}
+              {p.installed && <Removal name={p.name} onRemove={() => change(api.removeProgram(p.name))} />}
             </>
           )}
         </div>

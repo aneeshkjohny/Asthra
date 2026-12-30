@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, BinaryIO
 
-from .. import programs
+from .. import picture_models, programs
 from ..logging_setup import log
 from ..providers.base import Provider, Report, Unavailable
 
@@ -77,6 +77,14 @@ def _once(name: str, work: Callable[[Report], Awaitable[None]]) -> dict[str, Any
 
 def download(server: Provider, name: str) -> dict[str, Any]:
     return _once(name, lambda report: server.pull(name, report))
+
+
+def is_running(name: str) -> bool:
+    return any(job.name == name and job.state == "running" for job in _jobs.values())
+
+
+def picture_model(name: str) -> dict[str, Any]:
+    return _once(name, lambda report: picture_models.install(name, report))
 
 
 def program(name: str) -> dict[str, Any]:

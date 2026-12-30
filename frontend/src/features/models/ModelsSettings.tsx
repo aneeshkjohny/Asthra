@@ -6,6 +6,7 @@ import { ModelServerSettings } from '../settings/ModelServerSettings'
 import { AddModel } from './AddModel'
 import { DescribeOnnx } from './DescribeOnnx'
 import { describeOnnx, isOnnx, progress } from './models'
+import { PictureModels } from './PictureModels'
 import { Programs } from './Programs'
 import type { Downloads } from './useDownloads'
 
@@ -89,6 +90,7 @@ export function ModelsSettings({ models, onnx, reachable, elsewhere, arriving, o
         </section>
       )}
 
+      <PictureModels arriving={arriving} onError={onError} />
       <Programs arriving={arriving} onError={onError} />
 
       <details className="models-part more" open={!reachable || undefined}>
