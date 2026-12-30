@@ -6,6 +6,7 @@ import { ModelServerSettings } from '../settings/ModelServerSettings'
 import { AddModel } from './AddModel'
 import { DescribeOnnx } from './DescribeOnnx'
 import { describeOnnx, isOnnx, progress } from './models'
+import { Programs } from './Programs'
 import type { Downloads } from './useDownloads'
 
 interface Props {
@@ -87,6 +88,8 @@ export function ModelsSettings({ models, onnx, reachable, elsewhere, arriving, o
           </div>
         </section>
       )}
+
+      <Programs arriving={arriving} onError={onError} />
 
       <details className="models-part more" open={!reachable || undefined}>
         <summary>Model Server<span className="model-state">{reachable ? elsewhere || 'This computer' : 'Not reachable'}</span></summary>

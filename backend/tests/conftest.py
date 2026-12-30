@@ -324,6 +324,9 @@ def hub(client, monkeypatch):
         def do_GET(self):
             Hub.asked.append(self.path)
             status, body = Hub.answers.get(self.path, Hub.answers.get("*", (404, {"error": "?"})))
+            if callable(body):  # it answers by itself
+                body(self)
+                return
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
             self.send_response(status)
             self.send_header("Content-Length", str(len(data)))

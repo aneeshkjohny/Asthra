@@ -1,0 +1,45 @@
+{
+ "stable-diffusion.cpp": {
+  "does": "Makes pictures and video from a description",
+  "maker": "leejet",
+  "licence": "MIT",
+  "page": "https://github.com/leejet/stable-diffusion.cpp",
+  "version": "master-1352-400a530",
+  "builds": {
+   "Linux x86_64": {
+    "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip",
+    "size": 40653433,
+    "sha256": "62a5d3f3913ec80cda499c2d2bd52e6d2e49eff6aa021dfbb2a5aa2bb8193d61",
+    "unpacked": 111631824,
+    "starts": "sd-cli",
+    "oldest": "2.38",
+    "libraries": {
+     "libvulkan.so.1": "Install the package libvulkan1 (Debian, Ubuntu) or vulkan-loader (Fedora).",
+     "libgomp.so.1": "Install the package libgomp1 (Debian, Ubuntu) or libgomp (Fedora)."
+    }
+   },
+   "Windows AMD64": {
+    "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/sd-master-400a530-bin-win-vulkan-x64.zip",
+    "size": 23999917,
+    "sha256": "8deed846e8ca3d3aff009f64bbde37b23719b9484e8fd091382640bfecce694a",
+    "unpacked": 65469995,
+    "starts": "sd-cli.exe",
+    "oldest": "",
+    "libraries": {
+     "vulkan-1.dll": "It comes with the driver of the graphics card.",
+     "msvcp140.dll": "It comes with the Visual C++ Redistributable of Microsoft.",
+     "vcomp140.dll": "It comes with the Visual C++ Redistributable of Microsoft."
+    }
+   },
+   "Darwin arm64": {
+    "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/sd-master-400a530-bin-Darwin-macOS-26.7.3-arm64.zip",
+    "size": 49982121,
+    "sha256": "102e391f5a3cebfba1c31aa78d00bf3f26a6f5fcb013e5100797234af396a904",
+    "unpacked": 152917636,
+    "starts": "sd-cli",
+    "oldest": "26.0",
+    "libraries": {}
+   }
+  }
+ }
+}

@@ -1,4 +1,4 @@
-"""Models on their way to the model server: downloads, and files of one's own.
+"""Models on their way to the model server: downloads, and files of one's own. Programs come the same way.
 
 Each goes on by itself when the window is closed. What Ollama has of a download that was cancelled, or
 that ended with Asthra, it keeps: the next one goes on from there.
@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, BinaryIO
 
+from .. import programs
 from ..logging_setup import log
 from ..providers.base import Provider, Report, Unavailable
 
@@ -49,13 +50,13 @@ async def _run(job: Job, work: Callable[[Report], Awaitable[None]]) -> None:
     try:
         await work(job.report)
         job.state = "done"
-        log.info("The model %s is there", job.name)
+        log.info("%s is there", job.name)
     except Unavailable as e:
         job.state, job.error = "failed", str(e)
-        log.warning("The model %s did not arrive: %s", job.name, e)
+        log.warning("%s did not arrive: %s", job.name, e)
     except Exception:
         job.state, job.error = "failed", "Something went wrong. The log of the server says more."
-        log.exception("The model %s did not arrive", job.name)
+        log.exception("%s did not arrive", job.name)
 
 
 def _start(name: str, work: Callable[[Report], Awaitable[None]]) -> Job:
@@ -67,11 +68,19 @@ def _start(name: str, work: Callable[[Report], Awaitable[None]]) -> Job:
     return job
 
 
-def download(server: Provider, name: str) -> dict[str, Any]:
+def _once(name: str, work: Callable[[Report], Awaitable[None]]) -> dict[str, Any]:
     for job in _jobs.values():
         if job.name == name and job.state == "running":
             return job.shown()
-    return _start(name, lambda report: server.pull(name, report)).shown()
+    return _start(name, work).shown()
+
+
+def download(server: Provider, name: str) -> dict[str, Any]:
+    return _once(name, lambda report: server.pull(name, report))
+
+
+def program(name: str) -> dict[str, Any]:
+    return _once(name, lambda report: programs.install(name, report))
 
 
 def add_file(server: Provider, name: str, file: BinaryIO, size: int, sha256: str) -> dict[str, Any]:

@@ -44,6 +44,20 @@ export interface OnnxModel extends Model {
   assumed: boolean // the names are not from its file
 }
 
+/** A program that does not come with Asthra, and is downloaded only when somebody asks for it. */
+export interface Program {
+  name: string
+  does: string
+  maker: string
+  licence: string
+  page: string // its address on the internet
+  version: string // the one that Asthra downloads
+  size: number // bytes, 0 if there is none for this computer
+  unpacked: number
+  installed: string // the version that is there, or nothing
+  lacking: string // why it cannot be used on this computer, or nothing
+}
+
 /** A model on its way to the model server. */
 export interface Download {
   id: string
@@ -413,6 +427,18 @@ export const api = {
 
   findModels(text: string): Promise<FoundModels> {
     return fetch(`${BASE}/api/models/find?q=${encodeURIComponent(text)}`).then(r => json<FoundModels>(r))
+  },
+
+  programs(): Promise<Program[]> {
+    return fetch(`${BASE}/api/programs`).then(r => json<Program[]>(r))
+  },
+
+  installProgram(name: string): Promise<void> {
+    return fetch(`${BASE}/api/programs/${encodeURIComponent(name)}`, { method: 'POST' }).then(ok)
+  },
+
+  removeProgram(name: string): Promise<void> {
+    return fetch(`${BASE}/api/programs/${encodeURIComponent(name)}`, { method: 'DELETE' }).then(ok)
   },
 
   downloads(): Promise<Download[]> {

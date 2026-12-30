@@ -6,7 +6,7 @@ export interface Upload { name: string; done: number; total: number; cancel: () 
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** The models on their way. It is used by the whole app, so that they go on when Settings is closed. */
+/** The models and programs on their way. It is used by the whole app, so that they go on when Settings is closed. */
 export function useDownloads(onArrived: (name: string) => void) {
   const [downloads, setDownloads] = useState<Download[]>([])
   const [upload, setUpload] = useState<Upload | null>(null) // a file on its way from the browser to Asthra
@@ -38,6 +38,11 @@ export function useDownloads(onArrived: (name: string) => void) {
     await refresh()
   }
 
+  async function startProgram(name: string) {
+    await api.installProgram(name)
+    await refresh()
+  }
+
   async function drop(id: string) {
     await api.dropDownload(id).catch(() => {}) // it may have ended by itself
     await refresh()
@@ -64,7 +69,7 @@ export function useDownloads(onArrived: (name: string) => void) {
     }
   }
 
-  return { downloads, upload, start, drop, addFile }
+  return { downloads, upload, start, startProgram, drop, addFile }
 }
 
 export type Downloads = ReturnType<typeof useDownloads>

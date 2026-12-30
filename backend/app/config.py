@@ -28,6 +28,7 @@ DATA_DIR = os.environ.get("ASTHRA_DATA_DIR", BACKEND_DIR)
 DB_PATH = os.path.join(DATA_DIR, "asthra.db")
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 ONNX_DIR = os.path.join(DATA_DIR, "models")  # made when the first model is added
+PROGRAMS_DIR = os.path.join(DATA_DIR, "programs")  # made when the first one is downloaded
 # Project-scoped files (Phase 4) live under their own subfolder, per project.
 PROJECT_UPLOAD_DIR = os.path.join(UPLOAD_DIR, "projects")
 DIST_DIR = os.environ.get("ASTHRA_DIST_DIR", os.path.join(PROJECT_ROOT, "frontend", "dist"))
