@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { commentsIn } from './review'
+import { chosen, commentsIn, inOrder, linesWrong, USUAL } from './review'
 
 const CODE = 'def average(prices):\n    return sum(prices) / len(prices)\n'
 const bug = { line: 2, kind: 'bug', comment: 'It fails for an empty list.', fix: '    return sum(prices) / (len(prices) or 1)' }
@@ -35,4 +35,26 @@ describe('commentsIn', () => {
     ] }), CODE)
     expect(found).toEqual([{ ...bug, kind: 'tip', fix: '' }])
   })
+})
+
+test('only comments of the kinds that were chosen are shown', () => {
+  const found = commentsIn(JSON.stringify({ comments: [{ ...bug, kind: 'speed' }, { ...tip, kind: 'security' }, { ...tip, kind: 'odd' }] }), CODE)!
+  expect(found.map(c => c.kind)).toEqual(['security', 'tip', 'speed'])
+  expect(chosen(found, ['speed']).map(c => c.kind)).toEqual(['tip', 'speed']) // what is of no known kind is not lost
+  expect(chosen(found, undefined)).toEqual(found) // a run from before there was a choice
+})
+
+test('the same choices are equal in whatever order they were made', () => {
+  const one = inOrder({ depth: 'normal', last_line: 3, kinds: ['speed', 'bug'], first_line: 2 })
+  const other = inOrder({ kinds: ['bug', 'speed'], depth: 'normal', first_line: 2, last_line: 3, instructions: undefined })
+  expect(JSON.stringify(one)).toBe(JSON.stringify(other))
+  expect(inOrder(undefined)).toEqual(inOrder(USUAL))
+})
+
+test('lines that the code does not have are pointed out', () => {
+  const wrong = (first_line?: number, last_line?: number) => linesWrong({ ...USUAL, first_line, last_line }, CODE)
+  expect([wrong(), wrong(1, 2), wrong(2), wrong(undefined, 1)]).toEqual(['', '', '', ''])
+  expect([wrong(1, 3), wrong(3), wrong(0)]).toEqual(Array(3).fill('The code has lines 1 to 2.'))
+  expect(wrong(2, 1)).toBe('The first line comes after the last one.')
+  expect(linesWrong({ ...USUAL, first_line: 5 }, ' ')).toBe('') // nothing to compare it with yet
 })

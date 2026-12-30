@@ -1,4 +1,5 @@
 """The main things a person does, in a real browser."""
+import re
 import struct
 import zlib
 from itertools import pairwise
@@ -675,6 +676,55 @@ def test_the_buttons_above_a_review_lead_to_its_comments(open_app):
     expect(note).to_be_focused()
 
 
+def test_what_a_review_looks_for_and_is_told_can_be_changed(open_app, ollama):
+    page = open_app()
+    open_playground(page, "Review Code")
+    page.get_by_role("button", name="An average that fails for an empty list").click()
+    setup = page.get_by_role("region", name="Input and Settings")
+    for kind in ("Bugs", "Speed", "Readability"):
+        setup.get_by_label(kind, exact=True).uncheck()
+    expect(setup.get_by_label("Security")).to_be_disabled()  # it has to look for something
+    setup.get_by_text("Worst Only").click()
+    run = page.get_by_role("button", name="Run", exact=True)
+    setup.get_by_label("First Line").fill("2")
+    setup.get_by_label("Last Line").fill("99")
+    expect(setup.get_by_role("alert")).to_have_text("The code has lines 1 to 8.")
+    expect(run).to_be_disabled()
+    setup.get_by_label("Last Line").fill("5")
+    setup.locator("summary", has_text="Instructions").click()
+    told = setup.get_by_role("textbox", name="Instructions")
+    expect(told).to_have_value(re.compile("^You review code"))
+    expect(setup.get_by_text("Changed", exact=True)).to_have_count(0)
+    told.fill("Be kind.")
+    setup.get_by_text("Show the Whole Prompt").click()
+    whole = setup.get_by_label("The Whole Prompt")
+    expect(whole).to_contain_text("Be kind.")
+
+    run.click()
+    result = page.get_by_role("article", name="Result of m1")
+    expect(result).to_contain_text("One comment is not shown, because you did not ask for its kind.")
+    expect(result.get_by_role("note", name="Bug")).to_have_count(0)
+    sent = ollama.asked[0]["messages"][0]["content"]
+    assert sent == whole.text_content()
+    assert all(part in sent for part in ("only on security.", "at most three", "lines 2 to 5"))
+
+    page.reload()
+    open_playground(page, "Review Code")
+    expect(setup.get_by_label("Speed")).to_be_checked()
+    earlier_runs(page).get_by_role("button", name="def average").click()
+    expect(result).to_contain_text("One comment is not shown")
+    expect(setup.get_by_label("Speed")).not_to_be_checked()
+    expect(setup.get_by_label("Last Line")).to_have_value("5")
+    again = page.get_by_text("Run again to use what you changed.")
+    expect(again).to_have_count(0)
+    expect(setup.locator("summary", has_text="Instructions")).to_have_text("Instructions Changed")
+    setup.locator("summary", has_text="Instructions").click()
+    expect(told).to_have_value("Be kind.")
+    setup.get_by_role("button", name="Restore Original").click()
+    expect(told).to_have_value(re.compile("^You review code"))
+    expect(again).to_be_visible()
+
+
 def png(tmp_path, width=1200, height=800):
     """A picture of one colour."""
     def part(kind, data):
@@ -950,6 +1000,8 @@ def test_no_serious_accessibility_findings(open_app):
     page.get_by_label("Code to Review").fill("some code")
     page.get_by_role("button", name="Run", exact=True).click()
     expect(page.get_by_role("note")).to_have_count(3)
+    page.get_by_text("Instructions", exact=True).click()
+    page.get_by_text("Show the Whole Prompt").click()
     assert serious_findings(page) == [], "a review"
     open_playground(page, "Ask About a Picture")
     assert serious_findings(page) == [], "no model for pictures"

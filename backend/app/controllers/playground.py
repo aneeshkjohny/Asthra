@@ -8,8 +8,8 @@ from fastapi.responses import StreamingResponse
 from .. import config, providers
 from ..models import run as runs
 from ..providers.base import Provider
-from ..schemas import ResultIn, RunIn
-from ..services import playground
+from ..schemas import ResultIn, ReviewIn, RunIn
+from ..services import playground, review
 from ..views import stream
 
 router = APIRouter()
@@ -34,6 +34,12 @@ async def add_result(run_id: str, body: ResultIn) -> StreamingResponse:
     server = _server_for(body.model)
     same = playground.again(await run_in_threadpool(get_run, run_id), body.model)
     return stream.answer(playground.start(server, same, run_id).listen())
+
+
+@router.post("/api/playground/instructions")
+def instructions(body: ReviewIn) -> dict[str, str]:
+    """What a model would be told for a review with these settings, and the usual part that can be changed."""
+    return {"usual": review.USUAL, "whole": review.instructions(body)}
 
 
 @router.get("/api/playground/runs")

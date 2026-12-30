@@ -216,6 +216,17 @@ export type ReplyEvent =
   | { type: 'done'; reason: string; stats?: Stats; run?: string }
   | { type: 'error'; text: string; code: string; status?: number }
 
+/** What a review looks for, and how. */
+export interface ReviewOptions {
+  /** In place of the usual ones, if they were changed. */
+  instructions?: string
+  kinds: ('bug' | 'security' | 'speed' | 'clarity')[]
+  depth: 'serious' | 'normal' | 'thorough'
+  /** Without them, all lines. */
+  first_line?: number
+  last_line?: number
+}
+
 /** What is given to a model in the playground. */
 export interface RunInput {
   task: 'make' | 'review' | 'picture'
@@ -224,6 +235,7 @@ export interface RunInput {
   /** The ID of an uploaded one. */
   picture?: string
   temperature: number
+  review?: ReviewOptions
 }
 
 /** A test in the playground that was run before. */
@@ -237,7 +249,7 @@ export interface TestRun {
 
 export interface TestRunDetails extends Omit<TestRun, 'models'> {
   input: Pick<RunInput, 'text' | 'picture'>
-  settings: Pick<RunInput, 'temperature'>
+  settings: Pick<RunInput, 'temperature' | 'review'>
   results: { id: string; model: string; content: string; stats: Partial<Stats> & { reason: string }; created_at: string }[]
 }
 
@@ -441,6 +453,11 @@ export const api = {
   /** Give an input to a model, outside of any chat, and follow its result. Hanging up ends it. */
   async run(input: RunInput & { model: string }, onEvent: (event: ReplyEvent) => void, signal?: AbortSignal): Promise<void> {
     return follow(await fetch(`${BASE}/api/playground/runs`, { ...sending('POST', input), signal }), onEvent)
+  },
+
+  /** What a model would be told for such a review, and the usual part of it that can be changed. */
+  reviewInstructions(options: ReviewOptions, signal?: AbortSignal): Promise<{ usual: string; whole: string }> {
+    return fetch(`${BASE}/api/playground/instructions`, { ...sending('POST', options), signal }).then(r => json<{ usual: string; whole: string }>(r))
   },
 
   /** Give the same input to another model. */
