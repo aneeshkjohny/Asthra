@@ -27,7 +27,7 @@ def age(path, hours):
     os.utime(path, (then, then))
 
 
-def test_only_old_files_that_nothing_refers_to(client, dirs):
+def test_only_old_files_that_nothing_refers_to(client, ollama, dirs):
     from app import database
 
     chat = new_chat(client)
@@ -37,6 +37,7 @@ def test_only_old_files_that_nothing_refers_to(client, dirs):
     _, legacy_path = upload(client, dirs, "legacy.txt")
     database.execute("INSERT INTO messages (id, conversation_id, role, content, images, created_at)"
                      " VALUES ('old', ?, 'user', '', ?, '2025')", (chat, f'["{legacy_path.name}"]'))
+    ollama.models[0]["capabilities"].append("vision")
     tested, tested_path = upload(client, dirs, "tested.png")
     client.post("/api/playground/runs", json={"task": "picture", "model": "m1", "text": "What is this?",
                                               "picture": tested["id"]})

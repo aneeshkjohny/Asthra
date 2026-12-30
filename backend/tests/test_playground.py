@@ -14,6 +14,12 @@ FIELDS = {"line", "quote", "kind", "comment", "fix"}  # of a comment in a review
 PAGE = "```html\n<!doctype html><title>Tips</title>\n```"
 
 
+@pytest.fixture(autouse=True)
+def sees(ollama):
+    """The model of the tests can look at pictures."""
+    ollama.models[0]["capabilities"].append("vision")
+
+
 def post_run(client, **changes):
     return client.post(RUNS, json={"task": "make", "model": "m1", "text": "a tip calculator", **changes})
 
@@ -151,6 +157,16 @@ def test_a_picture_goes_to_the_model_with_the_question(client, ollama):
     assert asked["messages"][1] == {
         "role": "user", "content": "What is this?",
         "images": [base64.b64encode(b"\x89PNG and so on").decode()]}
+
+
+def test_a_model_that_cannot_look_at_pictures_gets_none(client, ollama):
+    ollama.models = [{"name": "m1", "capabilities": ["completion"]}, {"name": "m2"}]  # of m2 nothing is known
+    last = run(client, task="picture", picture=picture(client))[-1]
+    assert (last["type"], last["code"]) == ("error", "no_vision")
+    assert "m1 cannot look at pictures" in last["text"]
+    assert ollama.requests == []
+    run(client, task="picture", picture=picture(client), model="m2")
+    assert len(ollama.requests) == 1
 
 
 def test_a_picture_that_is_gone_says_so(client, ollama):
