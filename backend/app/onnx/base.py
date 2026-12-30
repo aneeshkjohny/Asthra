@@ -8,6 +8,10 @@ class Unusable(Exception):
     """The model cannot be used. The text says why, and is written to follow its name."""
 
 
+class BadPicture(Exception):
+    """A picture could not be read. It has the place of the picture among those that were given."""
+
+
 @dataclass(frozen=True)
 class Value:
     """An input or output."""

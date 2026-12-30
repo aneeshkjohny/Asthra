@@ -97,5 +97,5 @@ def test_the_document_lists_every_event(client):
     root = pathlib.Path(__file__).resolve().parents[2]
     listed = set(re.findall(r"^\| `(\w+)` \|", (root / "docs" / "reply-stream.md").read_text(), re.M))
     code = "".join((root / "backend" / "app" / path).read_text()
-                   for path in ("services/turns.py", "services/chat.py"))
+                   for path in ("services/turns.py", "services/chat.py", "services/detection.py"))
     assert listed == set(re.findall(r'"type": "(\w+)"', code))

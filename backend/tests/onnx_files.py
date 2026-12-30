@@ -2,8 +2,11 @@
 
 The numbers of the fields are those of https://github.com/onnx/onnx/blob/main/onnx/onnx.proto
 """
+import struct
+
 FLOAT, INT64 = 1, 7  # types of the values
 Shape = list[int | str]
+Rows = list[list[float]]
 
 
 def _number(value: int) -> bytes:
@@ -48,6 +51,13 @@ def constant(name: str, numbers: list[int]) -> bytes:
     return node("Constant", [], [name], (5, message((1, "value"), (5, data), (20, 4))))
 
 
+def numbers(name: str, rows: Rows) -> bytes:
+    """A node that gives these numbers, as a list for the one picture."""
+    data = message((1, 1), (1, len(rows)), (1, len(rows[0])), (2, FLOAT),
+                   (9, b"".join(struct.pack("<f", n) for row in rows for n in row)))
+    return node("Constant", [], [name], (5, message((1, "value"), (5, data), (20, 4))))
+
+
 def graph(nodes: list[bytes], inputs: list[bytes], outputs: list[bytes],
           data: tuple[bytes, ...] = ()) -> bytes:
     return message(*((1, n) for n in nodes), (2, "g"), *((5, d) for d in data),
@@ -64,3 +74,11 @@ def double() -> bytes:
     """Adds its input to itself."""
     return model(graph([node("Add", ["x", "x"], ["y"])], [value("x", [1, "n"])], [value("y", [1, "n"])]),
                  metadata={"names": "{0: 'cat'}"})
+
+
+def finds(outputs: dict[str, Rows], names: str = "", size: Shape | None = None) -> bytes:
+    """A model that takes a picture, and always gives these outputs."""
+    return model(graph([numbers(name, rows) for name, rows in outputs.items()],
+                       [value("images", [1, 3, *(size or [64, 64])])],
+                       [value(name, [1, len(rows), len(rows[0])]) for name, rows in outputs.items()]),
+                 metadata={"names": names} if names else None)

@@ -4,10 +4,11 @@ It uses only the processor, and never loads operators from other libraries.
 """
 import ast
 import os
+import time
 from typing import Any
 
 from ..isolation import serve
-from .base import NONE_HERE, Unusable
+from .base import NONE_HERE, BadPicture, Unusable
 
 MEMORY = 8 * 1024 ** 3  # bytes, of which each thread reserves some
 THREADS = 16  # more hardly make one picture faster
@@ -68,29 +69,48 @@ def _about(session: Any) -> dict[str, Any]:
             "metadata": metadata, "names": _names(metadata.get("names", ""))}
 
 
-def _run(np: Any, session: Any) -> dict[str, Any]:
-    inputs = session.get_inputs()
-    if len(inputs) != 1:
-        raise Unusable(f"needs {len(inputs)} inputs, and Asthra can give it only one.")
-    values = np.load("input.npy", allow_pickle=False)
+def _run(session: Any, values: Any) -> dict[str, Any]:
+    """The outputs of a model for its one input, by their names."""
     try:
-        outputs = session.run(None, {inputs[0].name: values})
+        outputs = session.run(None, {session.get_inputs()[0].name: values})
     except Exception as e:
         if _out_of_memory(e):
             raise MemoryError from e
-        raise Unusable("cannot be run with this input.") from e
-    names = [f"{i}.npy" for i in range(len(outputs))]
-    for name, output in zip(names, outputs, strict=True):
-        if not isinstance(output, np.ndarray) or output.dtype == object:
-            raise Unusable("gives something other than numbers.")
-        np.save(name, output, allow_pickle=False)
-    return {"outputs": names}
+        raise Unusable("cannot be run with a picture.") from e
+    if not all(hasattr(output, "dtype") and output.dtype.kind in "fiu" for output in outputs):
+        raise Unusable("gives something other than numbers.")
+    return {about.name: output for about, output in zip(session.get_outputs(), outputs, strict=True)}
+
+
+def _detect(session: Any, pictures: list[str], known: int) -> dict[str, Any]:
+    """The objects in each of the pictures, and how many seconds the model took."""
+    from . import detect  # it needs NumPy, which is not everywhere
+
+    inputs = session.get_inputs()
+    if len(inputs) != 1:
+        raise Unusable(f"needs {len(inputs)} inputs, and Asthra can give it only one.")
+    metadata = session.get_modelmeta().custom_metadata_map
+    height, width = detect.input_size(inputs[0].shape, inputs[0].type, metadata)
+    # The DETR family was trained with stretched pictures, and YOLO with grey beside them.
+    stretch = len(session.get_outputs()) > 1 and any(o.shape[2:] == [4] for o in session.get_outputs())
+    found = []
+    for i, path in enumerate(pictures):
+        try:
+            values, placed = detect.prepare(path, height, width, stretch)
+        except BadPicture as e:
+            raise BadPicture(i) from e
+        if inputs[0].type == "tensor(float16)":
+            values = values.astype("float16")
+        begin = time.perf_counter()
+        outputs = _run(session, values)
+        seconds = time.perf_counter() - begin
+        found.append({"seconds": seconds, "items": detect.objects(outputs, height, width, known, placed)})
+    return {"pictures": found}
 
 
 def answer(request: dict[str, Any]) -> dict[str, Any]:
-    os.putenv("OPENBLAS_NUM_THREADS", "1")  # for NumPy, which only reads and writes files here
+    os.putenv("OPENBLAS_NUM_THREADS", "1")  # for NumPy, which does little here
     try:
-        import numpy as np
         import onnxruntime as ort
     except ImportError as e:
         return {"unusable": NONE_HERE, "cause": type(e).__name__}
@@ -98,9 +118,13 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
     os.chdir(request["folder"])
     try:
         session = _load(ort, request["model"])
-        return _about(session) if request["want"] == "about" else _run(np, session)
+        if request["want"] == "about":
+            return _about(session)
+        return _detect(session, request["pictures"], request["known"])
     except Unusable as e:
         return {"unusable": str(e), "cause": type(e.__cause__ or e).__name__}
+    except BadPicture as e:
+        return {"bad_picture": e.args[0]}
     except MemoryError:
         return {"unusable": "needs too much memory.", "cause": "MemoryError"}
     except OSError as e:

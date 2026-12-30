@@ -10,14 +10,14 @@ export interface Task {
   name: string
   icon: IconName
   group: string
-  /** What a model must be able to do, in the words of Ollama, and what to say if none can. */
+  /** What a model must be able to do, in the words of Ollama or of ONNX models, and what to say if none can. */
   needs: string
   lacking: string
-  /** The name of the input, and an example of it. */
-  input: string
-  placeholder: string
+  /** The name of the text that the model gets, and an example of it. */
+  input?: string
+  placeholder?: string
   /** What a low and a high temperature are good for. */
-  creativity: string
+  creativity?: string
   start: { title: string; about: string; examples: { name: string; text: string }[] }
 }
 
@@ -97,13 +97,23 @@ def find_user(name):
       ),
     },
   },
+  {
+    id: 'detect', name: 'Detect Objects', icon: 'detect', group: 'Understand',
+    needs: 'detect', lacking: 'None of your models can detect objects. Add one as an ONNX file. If you have done so, edit it to say what it does.',
+    start: {
+      title: 'See What a Model Finds',
+      about: 'Choose one or more pictures. The model puts a frame around each object that it knows, and says how certain it is.',
+      examples: [],
+    },
+  },
 ]
 
 export const taskOf = (id: TaskId): Task => TASKS.find(t => t.id === id)!
 
 /** The models that a test can be run with. An old Ollama does not say what its models can do. */
-export function suitedTo<T extends Pick<Model, 'capabilities'>>(task: Task, models: T[]): T[] {
-  return models.filter(m => !readsPages(m) && (m.capabilities.length === 0 || m.capabilities.includes(task.needs)))
+export function suitedTo<T extends Pick<Model, 'capabilities' | 'program'>>(task: Task, models: T[]): T[] {
+  const unknown = (m: T) => m.capabilities.length === 0 && m.program !== 'onnx'
+  return models.filter(m => !readsPages(m) && (unknown(m) || m.capabilities.includes(task.needs)))
 }
 
 /** The page in a reply, also while it is being written. Null if there is none that can be shown. */

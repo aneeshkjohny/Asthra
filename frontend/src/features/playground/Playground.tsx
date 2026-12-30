@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Model, RunInput, TestRunDetails } from '../../api'
 import { Icon } from '../../Icon'
 import { Markdown } from '../chat/Markdown'
 import { ModelMenu } from '../chat/ModelMenu'
 import { CodeBar, CodeInput, type Code } from './CodeInput'
 import { MakeView } from './MakeView'
+import { ObjectsView } from './ObjectsView'
+import { coloursFor, seenIn } from './objects'
 import { PictureField } from './PictureField'
 import { inOrder, linesWrong, USUAL } from './review'
 import { ReviewSettings } from './ReviewSettings'
@@ -23,7 +25,7 @@ function Facts({ result }: { result?: Result }) {
   return (
     <span className="pg-facts" role="status">
       {state === 'failed' ? 'Failed' : state !== 'done' ? about : (
-        <>{stats?.duration_s != null && describeTime(stats.duration_s)}{speed > 0 && <><i />{speed} tokens/s</>}</>
+        <>{stats?.picture_s != null ? `${Math.round(stats.picture_s * 1000)} ms for a picture` : stats?.duration_s != null && describeTime(stats.duration_s)}{speed > 0 && <><i />{speed} tokens/s</>}</>
       )}
     </span>
   )
@@ -37,7 +39,7 @@ function Start({ task: { icon, lacking, start }, possible, onExample, onAddModel
       <span className="empty-icon"><Icon name={icon} size={28} /></span>
       <h2>{start.title}</h2>
       <p>{possible ? start.about : lacking}</p>
-      {possible ? (
+      {possible ? start.examples.length > 0 && (
         <div className="suggestions">
           {start.examples.map(({ name, text }) => (
             <button key={name} className="suggestion" onClick={() => onExample(text)}>{name}</button>
@@ -48,7 +50,7 @@ function Start({ task: { icon, lacking, start }, possible, onExample, onAddModel
   )
 }
 
-/** What a model made of the input, in the form that suits the kind of test. */
+/** What a model wrote about the input, in the form that suits the kind of test. */
 function Made({ from, result }: { from: RunInput; result: Result }) {
   if (from.task === 'make') return <MakeView result={result} />
   if (from.task === 'review') return <ReviewView result={result} code={from.text} kinds={from.review?.kinds} />
@@ -78,7 +80,9 @@ export function Playground({
   const [{ text, file }, setCode] = useState<Code>({ text: '' })
   const setText = (text: string) => setCode({ text })
   const [writing, setWriting] = useState(id === 'review') // code is written where its comments appear
-  const [picture, setPicture] = useState<string>()
+  const [pictures, setPictures] = useState<string[]>([]) // one, except for finding objects
+  const [certainty, setCertainty] = useState(50) // percent
+  const [unwanted, setUnwanted] = useState<string[]>([]) // kinds of objects that are hidden
   const [temperature, setTemperature] = useState(0.2)
   const [review, setReview] = useState(USUAL)
   const [picked, setPicked] = useState<string[]>([]) // one model, or two to compare
@@ -91,24 +95,29 @@ export function Playground({
   const names = picked.length ? picked : [first]
   const other = suited.find(m => !names.includes(m.name))?.name
   const comparing = names.length > 1
-  const possible = !models.length || suited.length > 0
+  const possible = suited.length > 0 || (!models.length && id !== 'detect')
 
-  const input: RunInput = { task: id, text, picture, temperature, ...(id === 'review' && { file, review }) }
+  const input: RunInput = {
+    task: id, text, temperature,
+    ...(id === 'review' && { file, review }), ...(id === 'picture' && { picture: pictures[0] }), ...(id === 'detect' && { pictures }),
+  }
   const left = missing(input, names)
   const installed = (name: string) => suited.some(m => m.name === name)
-  const complete = !!text.trim() && (id !== 'picture' || !!picture) && (id !== 'review' || !linesWrong(review, text))
+  const complete = id === 'detect' ? pictures.length > 0
+    : !!text.trim() && (id !== 'picture' || pictures.length > 0) && (id !== 'review' || !linesWrong(review, text))
   const ready = complete && names.every(installed) && reachable && !running
   const shown = names.map(name => results.find(r => r.model === name))
   const editing = id === 'review' && possible && (writing || !shown.some(Boolean))
   const changed = shown.some(Boolean) && left.length === names.length && shown.every(r => r?.state !== 'stopped' && r?.state !== 'failed')
-  const pictured = shown.some(Boolean) ? madeFrom?.picture : picture // the one that the answers are about
+  const pictured = shown.some(Boolean) ? madeFrom?.picture : input.picture // the one that the answers are about
+  const colour = useMemo(() => coloursFor(id === 'detect' ? results.map(r => seenIn(r.content)) : []), [results])
 
   useEffect(() => {
     if (!opened) return
     if (running) return onError('A test is running. Stop it, or wait until it is done.')
     setCode(opened.input)
     setWriting(false)
-    setPicture(opened.input.picture)
+    setPictures(opened.input.pictures ?? [opened.input.picture ?? []].flat())
     setTemperature(opened.settings.temperature)
     setReview(inOrder(opened.settings.review))
     setPicked([...new Set(opened.results.map(r => r.model))].slice(0, 2))
@@ -130,18 +139,28 @@ export function Playground({
         {id !== 'review' && (
           <>
             <h2>Input</h2>
-            {id === 'picture' && <PictureField picture={picture} onPick={setPicture} onError={onError} />}
-            <div className="field">
+            {!!(id === 'picture' || id === 'detect') && <PictureField pictures={pictures} several={id === 'detect'} onPick={setPictures} onError={onError} />}
+            {task.input && <div className="field">
               <label htmlFor={`pg-text-${id}`}>{task.input}</label>
               <textarea id={`pg-text-${id}`} rows={7} maxLength={200_000} value={text} placeholder={task.placeholder}
                 onChange={e => setText(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); start() } }} />
-            </div>
+            </div>}
           </>
         )}
         <h2>Settings</h2>
         {id === 'review' && <ReviewSettings options={review} code={text} onChange={setReview} />}
-        <div className="field">
+        {id === 'detect' && (
+          <div className="field">
+            <label htmlFor="pg-certainty">Minimum Certainty</label>
+            <div className="slider-row">
+              <input id="pg-certainty" type="range" min={5} max={95} value={certainty} onChange={e => setCertainty(parseInt(e.target.value))} />
+              <span className="slider-val">{certainty}%</span>
+            </div>
+            <div className="hint">Objects that the model is less certain of are not shown. This changes the result at once.</div>
+          </div>
+        )}
+        {task.creativity && <div className="field">
           <label htmlFor={`pg-temperature-${id}`}>Creativity</label>
           <div className="slider-row">
             <input id={`pg-temperature-${id}`} type="range" min={0} max={2} step={0.1} value={temperature}
@@ -149,7 +168,7 @@ export function Playground({
             <span className="slider-val">{temperature.toFixed(1)}</span>
           </div>
           <div className="hint">{task.creativity}</div>
-        </div>
+        </div>}
         <div className="pg-run">
           {changed && !running && <p className="hint">Run again to use what you changed.</p>}
           {elsewhere && <p className="hint">Models on {elsewhere}</p>}
@@ -207,7 +226,9 @@ export function Playground({
                     {result?.reason && NOTES[result.reason] && <p className="pg-note">{NOTES[result.reason]}</p>}
                     <div className="pg-body">
                       {result && madeFrom
-                        ? (result.state !== 'failed' || result.content) && <Made key={name} from={madeFrom} result={result} />
+                        ? (result.state !== 'failed' || result.content) && (id === 'detect'
+                          ? <ObjectsView key={name} pictures={madeFrom.pictures ?? []} content={result.content} atLeast={certainty} colour={colour} hidden={unwanted} onHide={setUnwanted} />
+                          : <Made key={name} from={madeFrom} result={result} />)
                         : shown.some(Boolean) || i > 0
                           ? <p className="pg-wait">Run the test to see what {name} makes of it.</p>
                           : <Start task={task} possible={possible} onExample={setText} onAddModels={onAddModels} />}
@@ -218,7 +239,7 @@ export function Playground({
             )
           })}
           {editing && (
-            <CodeInput label={task.input} code={{ text, file }} focused={shown.some(Boolean)} placeholder={task.placeholder} start={task.start}
+            <CodeInput label={task.input!} code={{ text, file }} focused={shown.some(Boolean)} placeholder={task.placeholder!} start={task.start}
               onChange={setCode} onOpen={setCode} onRun={start} onError={onError} />
           )}
         </div>
