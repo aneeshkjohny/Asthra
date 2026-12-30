@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { api, type DataInfo, type Model } from '../../api'
+import { api, type DataInfo, type Model, type OnnxModel } from '../../api'
 import { chatFirst } from '../../util'
+import { isOnnx } from '../models/models'
 
 /** The models that can be used, the selected one, and what is known about the server they are on. */
 export function useModels() {
-  const [models, setModels] = useState<Model[]>([])
+  const [models, setModels] = useState<Model[]>([]) // of Ollama
+  const [onnxModels, setOnnxModels] = useState<OnnxModel[]>([]) // never for a chat
   const [model, setModel] = useState<string>('')
   const [modelsError, setModelsError] = useState<string | null>(null)
   const [ollamaWarning, setOllamaWarning] = useState<string | null>(null)
@@ -24,18 +26,21 @@ export function useModels() {
       ? `Ollama ${ollama.version} has known security flaws. Update it to ${ollama.minimum} or newer.`
       : null)).catch(() => {})
     try {
-      const ms = chatFirst(await api.models())
+      const all = await api.models()
+      setOnnxModels(all.filter(isOnnx))
+      const ms = chatFirst(all.filter(m => !isOnnx(m)))
       setModels(ms)
       setModelsError(null)
       setModel(prev => (prev && (!moved || ms.some(m => m.name === prev)) ? prev : ms[0]?.name || ''))
     } catch (e: any) {
       if (moved) setModels([]) // the old server's
       setModelsError(e.message)
+      void api.onnxModels().then(setOnnxModels).catch(() => {}) // they do not need Ollama
     }
   }
 
   return {
-    models, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
+    models, onnxModels, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
     ollamaWarning, dismissOllamaWarning: () => setOllamaWarning(null), dataInfo, elsewhere,
   }
 }

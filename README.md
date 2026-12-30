@@ -55,6 +55,7 @@ Browser  →  http://localhost:8787 (FastAPI backend)
 - **Does it fit?** Asthra compares each version with the memory of this computer and its graphics card (from NVIDIA, on Linux also from AMD, or a Mac with an Apple chip). It is an estimate, and it does not know what else is running. If your models are on another computer, Asthra cannot tell.
 - **From the Ollama library:** enter a name with its version, such as `gemma4:12b`.
 - **Your own:** a GGUF file with the whole model. After training, convert it with [`convert_hf_to_gguf.py`](https://github.com/ggml-org/llama.cpp) of llama.cpp, and join a separate adapter (LoRA) with its model first. Asthra needs as much free space as the file is large, for a copy that it deletes afterwards. Models that read pictures from a second file (`mmproj`) can only be added through Hugging Face.
+- **Your own, for objects in pictures:** one ONNX file of up to 2 GB, for example from `yolo export format=onnx`. Asthra guesses from the file whether the model detects objects, outlines them or estimates depth, and what the objects are called; you can correct both. **The Playground cannot use these models yet.** They do not need Ollama: Asthra keeps them in `backend/models/` and runs them itself, on the processor. They are not available with Python 3.15 or newer and on Macs with Intel processors.
 
 A download goes on when you close the window, but not when Asthra stops. Start it again then, and it goes on from where it was. Models are made by many people, and Asthra was only tried with the few it suggests: read what the publisher says before you rely on one.
 
@@ -201,21 +202,22 @@ If something goes wrong:
 - **An upgrade failed:** before upgrading the database, the app copies it to `backend/asthra.db.bak-vN`. Stop Asthra, move `asthra.db`, `asthra.db-wal` and `asthra.db-shm` out of `backend/`, copy `asthra.db.bak-vN` to `asthra.db`, and run the version you had before.
 - **The disk is full:** free some space and restart Asthra. A change that was being saved is undone as a whole, so the last message may be missing.
 - **A model download was interrupted:** run `ollama pull <model>` again; it carries on where it stopped.
-- **Moving to a new computer:** install Asthra there, copy the backup over and restore it before you start chatting. Models are not in the backup: pull them again.
+- **Moving to a new computer:** install Asthra there, copy the backup over and restore it before you start chatting. Models are not in the backup: pull them again, and copy `backend/models/` if you added ONNX models.
 
 ## 🧹 Export, Delete and Retention
 
-**Settings → Data** downloads a zip of every chat (readable and JSON), test run (JSON), project and attached file, or deletes all of them. Deleting also removes the copies kept from upgrades and restores; your skills, the model server address, and backups you saved elsewhere, stay.
+**Settings → Data** downloads a zip of every chat (readable and JSON), test run (JSON), project and attached file, or deletes all of them. Deleting also removes the copies kept from upgrades and restores; your models, skills, the model server address, and backups you saved elsewhere, stay.
 
 With `ASTHRA_RETENTION_DAYS` set, chats not updated and test runs not used for that long are removed at startup, and the log says how many. Backups and the copies kept from upgrades and restores still hold them.
 
 ## 🔌 API (If You Want to Script Against It)
 
-- `GET|DELETE /api/models` — list Ollama models + capabilities, or remove one (`?name=`)
+- `GET|DELETE /api/models` — list all models + capabilities, or remove one of Ollama (`?name=`). `program` says what runs a model: `ollama` or `onnx`
 - `GET /api/models/find?q=` — search Hugging Face, or see what a model there can do, its scores and versions
 - `GET /api/models/device` — the memory and graphics cards of the computer that the models run on
 - `GET|POST /api/models/downloads`, `DELETE /api/models/downloads/{id}` — download a model, see how far it is, cancel it
 - `POST /api/models/own?name=` — add a model; the body is a GGUF file
+- `GET /api/models/onnx` — the ONNX models, also when Ollama is not running · `POST …?name=` — add one; the body is the file · `PUT …?name=` with `{"does": "detect"|"outline"|"depth", "names"}` — say what it does, and what its objects are called · `DELETE …?name=`
 - `POST /api/conversations/{id}/turns` with `{"content", "attachments", "model", "think", "tools"}` — add a message and stream the reply (SSE). Asthra saves both. `{"regenerate": true}` answers the last message again, and `"replaces": "<message id>"` puts the message in the place of an earlier one. [The events](docs/reply-stream.md) are described separately. A chat gets one reply at a time: 409 while it is being written
 - `POST /api/conversations/{id}/stop` — end the reply that is being written; what there is of it is saved
 - `POST /api/playground/runs` with `{"task", "model", "text", "temperature"}` — give one input to a model, outside of any chat, and stream the result (SSE). The task `make` asks for a web page. `review` asks for comments on the code in `text`, as JSON: `{"comments": [{"line", "quote", "kind", "comment", "fix"}]}`. Go by the `quote` of the line if the number does not fit: small models miscount. The name of the file it is from can be in `"file"`. Its settings can be in `"review"`: `{"kinds": ["bug", "security", "speed", "clarity"], "depth": "serious"|"normal"|"thorough", "first_line", "last_line", "instructions"}`, all optional. A model may still name other kinds. `picture` asks the question in `text` about an uploaded picture, whose ID is in `"picture"`. A complete result is saved, and `done` has the ID of its run

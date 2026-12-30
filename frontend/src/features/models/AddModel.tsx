@@ -12,8 +12,15 @@ const reason = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 const ownTests = (passed: string) => passed && `passed ${passed} of Asthra’s own tests`
 
+interface Props {
+  models: Model[]
+  reachable: boolean // without Ollama, only ONNX models can be added
+  arriving: Downloads
+  onChanged: () => void
+}
+
 /** Finding a model and having it downloaded, or adding one's own. */
-export function AddModel({ models, arriving }: { models: Model[]; arriving: Downloads }) {
+export function AddModel({ models, reachable, arriving, onChanged }: Props) {
   const [words, setWords] = useState('')
   const [found, setFound] = useState<FoundModels | null>(null)
   const [results, setResults] = useState<FoundModels | null>(null) // to go back to from one of them
@@ -60,6 +67,15 @@ export function AddModel({ models, arriving }: { models: Model[]; arriving: Down
 
   const named = found?.named
   const offers = suggested.filter(s => !has(s.name))
+  const ownModel = own ? <OwnModel arriving={arriving} onChanged={onChanged} onClose={() => setOwn(false)} />
+    : <button className="btn btn-ghost own-model" disabled={!!arriving.upload} onClick={() => setOwn(true)}><Icon name="plus" size={16} />Add Your Own Model…</button>
+  if (!reachable) return (
+    <section className="models-part" aria-label="Add a Model">
+      <h3>Add a Model</h3>
+      <p className="hint">Ollama is not reachable. Until it is, only ONNX models can be added.</p>
+      {ownModel}
+    </section>
+  )
   return (
     <section className="models-part" aria-label="Add a Model">
       <h3>Add a Model</h3>
@@ -97,8 +113,7 @@ export function AddModel({ models, arriving }: { models: Model[]; arriving: Down
         </>
       )}
 
-      {own ? <OwnModel arriving={arriving} onClose={() => setOwn(false)} />
-        : <button className="btn btn-ghost own-model" disabled={!!arriving.upload} onClick={() => setOwn(true)}><Icon name="plus" size={16} />Add Your Own Model…</button>}
+      {ownModel}
     </section>
   )
 }

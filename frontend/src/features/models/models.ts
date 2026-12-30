@@ -1,5 +1,5 @@
-import type { Device, Download, ModelVersion } from '../../api'
-import { fmtBytes } from '../../util'
+import type { Device, Download, Model, ModelVersion, OnnxModel } from '../../api'
+import { describeModel, fmtBytes } from '../../util'
 
 /** "1.2 GB of 2.0 GB, about 5 minutes left" */
 export function progress(d: Pick<Download, 'done' | 'total' | 'left'>): string {
@@ -17,8 +17,34 @@ function timeLeft(seconds: number): string {
 
 /** A name for the model in a file: "My Model (v2).Q4_K_M.gguf" -> "my-model-v2.q4_k_m" */
 export function nameFor(file: string): string {
-  return file.toLowerCase().replace(/\.gguf$/, '').replace(/[^a-z0-9._]+/g, '-')
+  return file.toLowerCase().replace(/\.(gguf|onnx)$/, '').replace(/[^a-z0-9._]+/g, '-')
     .replace(/-*([._])-*/g, '$1').replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '').slice(0, 80)
+}
+
+export const isOnnxFile = (file: string) => /\.onnx$/i.test(file)
+
+export const isOnnx = (m: Model): m is OnnxModel => m.program === 'onnx'
+
+/** What an ONNX model can be for. */
+export const ONNX_USES = [
+  { id: 'detect', name: 'Detect Objects' },
+  { id: 'outline', name: 'Outline Objects' },
+  { id: 'depth', name: 'Estimate Depth' },
+]
+
+/** The names on the lines of a text. An empty line between two names is a kind without a name. */
+export function namesIn(text: string): string[] {
+  const names = text.split('\n').map(line => line.trim())
+  while (names.length && !names[names.length - 1]) names.pop()
+  return names
+}
+
+/** "Detects objects of 80 kinds · ONNX" */
+export function describeOnnx(m: OnnxModel): string {
+  const does = describeModel(m)
+  const kinds = m.kinds || m.names.length
+  const of = kinds && !m.capabilities.includes('depth') ? ` of ${kinds} kind${kinds === 1 ? '' : 's'}` : ''
+  return `${does ? does + of : 'Say what it does before you use it'} · ONNX`
 }
 
 /** Whether two names mean the same model: Ollama adds ":latest" to one without a version. */

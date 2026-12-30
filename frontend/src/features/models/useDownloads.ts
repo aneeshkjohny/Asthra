@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type Download } from '../../api'
+import { api, type Download, type OnnxModel } from '../../api'
+import { isOnnxFile } from './models'
 
 export interface Upload { name: string; done: number; total: number; cancel: () => void }
 
@@ -42,17 +43,22 @@ export function useDownloads(onArrived: (name: string) => void) {
     await refresh()
   }
 
-  /** Resolves to why it did not work, or to nothing. */
-  async function addFile(name: string, file: File): Promise<string> {
+  /** Resolves to why it did not work, if it did not, and to the model if that is there at once. */
+  async function addFile(name: string, file: File): Promise<{ problem?: string; model?: OnnxModel }> {
     const stop = new AbortController()
     const show = (done: number) => setUpload({ name, done, total: file.size, cancel: () => stop.abort() })
     show(0)
     try {
-      await api.addOwnModel(name, file, show, stop.signal)
+      const answer = await api.addOwnModel(isOnnxFile(file.name) ? 'onnx' : 'own', name, file, show, stop.signal)
+      if (isOnnxFile(file.name)) {
+        const model: OnnxModel = await answer.json()
+        onArrived(model.name)
+        return { model }
+      }
       await refresh()
-      return ''
+      return {}
     } catch (e) {
-      return stop.signal.aborted ? '' : reason(e)
+      return stop.signal.aborted ? {} : { problem: reason(e) }
     } finally {
       setUpload(null)
     }

@@ -606,6 +606,7 @@ fieldset.field legend { padding: 0; margin-bottom: 7px; font-size: 13px; font-we
 /* Two columns, or one where there is no room for two. */
 .model-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(300px, 50% - 4px)), 1fr)); gap: 8px; }
 .model-list .model-row { margin: 0; }
+.model-list > form { grid-column: 1 / -1; margin: 0; }
 .model-row.pick:hover:not(:disabled) { border-color: var(--border-strong); background: var(--hover); }
 .model-row .btn, .model-state { flex: none; }
 .model-row-text { flex: 1; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }

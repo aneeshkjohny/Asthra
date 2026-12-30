@@ -21,6 +21,7 @@ export const KIND_ICON: Record<Attachment['kind'], IconName> = {
 const ABILITIES: [capability: string, shown: string][] = [
   ['completion', 'Chat'], ['vision', 'pictures'], ['tools', 'tools'], ['thinking', 'thinking'],
   ['embedding', 'Compares texts, not for chatting'],
+  ['detect', 'Detects objects'], ['outline', 'Outlines objects'], ['depth', 'Estimates depth'],
 ]
 
 /** Such a model answers with nonsense when it is asked anything else. */

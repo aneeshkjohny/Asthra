@@ -61,7 +61,7 @@ export function DataSettings({ onError }: { onError?: (msg: string) => void }) {
         <input id="set-delete" type="text" autoComplete="off" value={word} onChange={e => setWord(e.target.value)} />
         <div className="hint">
           Removes all chats, test runs, projects and uploaded files, with the copies kept from upgrades and restores.
-          Your skills, the model server address, and backups saved elsewhere, stay. This cannot be undone.
+          Your models, skills, the model server address, and backups saved elsewhere, stay. This cannot be undone.
         </div>
         <div className="modal-actions">
           <button type="submit" className="btn btn-danger" disabled={word !== 'DELETE' || busy}>

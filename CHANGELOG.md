@@ -7,7 +7,7 @@ What changed for the people who use Asthra, the newest version first. Versions f
 ### Added
 
 - Files longer than a model can read at once: the model gets their start and the parts that match the question, and the reply says which parts these were.
-- **Settings → Models**: find models on Hugging Face, see what they can do, how they scored and whether they fit your computer, and download them; add a model of your own from a GGUF file, and remove models. Models can also be on another computer.
+- **Settings → Models**: find models on Hugging Face, see what they can do, how they scored and whether they fit your computer, and download them; add a model of your own from a GGUF file, and remove models. ONNX models that find objects in pictures can be added too; the Playground cannot use them yet. Models can also be on another computer.
 - Editing the last question and answering it again; a separate draft for each chat; renaming chats.
 - **Settings → Data**: export everything, delete everything. Chats can also be removed after a number of days (`ASTHRA_RETENTION_DAYS`).
 - `backend/backup.py` to back up and restore, and `backend/cleanup.py` to find files that no chat or test refers to.

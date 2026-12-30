@@ -19,6 +19,7 @@ from playwright.sync_api import expect, sync_playwright
 
 BACKEND = pathlib.Path(__file__).resolve().parent.parent
 FRONTEND = pathlib.Path(os.environ.get("E2E_FRONTEND", BACKEND.parent / "frontend"))
+sys.path.append(str(BACKEND / "tests"))  # for the small ONNX models
 expect.set_options(timeout=15_000)  # only an upper limit, for slow machines
 
 PAGE = """Here is your page:
