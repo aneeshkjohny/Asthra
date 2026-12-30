@@ -117,6 +117,15 @@ def find_user(name):
       examples: [],
     },
   },
+  {
+    id: 'depth', name: 'Estimate Depth', icon: 'depth', group: 'Understand', finds: true,
+    needs: 'depth', lacking: 'None of your models can estimate depth. Add one as an ONNX file. If you have done so, edit it to say what it does.',
+    start: {
+      title: 'See What a Model Takes for Near and Far',
+      about: 'Choose one or more pictures. The model says how far away everything in them is, and the colours show it on the picture.',
+      examples: [],
+    },
+  },
 ]
 
 export const taskOf = (id: TaskId): Task => TASKS.find(t => t.id === id)!

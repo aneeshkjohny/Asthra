@@ -1135,6 +1135,64 @@ def test_a_model_can_say_what_each_part_of_a_picture_is(open_app, tmp_path):
     expect(shares).to_have_text(["sea75%", "land25%"])
 
 
+def bright_is_near():
+    """A model that takes what is bright for near."""
+    pytest.importorskip("onnxruntime")
+    size = [1, 1, "h", "w"]
+    axes = onnx_files.message((1, "axes"), (8, 1), (20, 7))
+    inside = onnx_files.graph([onnx_files.node("ReduceMean", ["x"], ["y"], (5, axes))],
+                              [onnx_files.value("x", [1, 3, "h", "w"])], [onnx_files.value("y", size)])
+    return onnx_files.model(inside)
+
+
+def bright_and_dark(tmp_path):
+    """A picture whose left half is white, and whose right half is dark."""
+    picture = Image.new("RGB", (600, 400), (40, 40, 40))
+    picture.paste("white", (0, 0, 300, 400))
+    picture.save(tmp_path / "halves.png")
+    return tmp_path / "halves.png"
+
+
+NEAR, FAR = (252, 253, 191), (0, 0, 4)
+
+
+def test_the_depth_is_shown_over_the_picture(open_app, tmp_path):
+    page = open_app(ollama_url="http://127.0.0.1:9")
+    assert has_model(page, "far", bright_is_near())["capabilities"] == ["depth"]
+    open_playground(page, "Estimate Depth")
+    page.get_by_label("Pictures", exact=True).set_input_files(bright_and_dark(tmp_path))
+    page.get_by_role("button", name="Run", exact=True).click()
+    result = page.get_by_role("article", name="Result of far")
+    picture, line = result.get_by_role("img"), result.get_by_label("Where the Depth Begins")
+    expect(line).to_have_value("50")
+    page.wait_for_function(SETTLED)
+    at = {"left": (0.2, 0.2), "right": (0.8, 0.8)}
+    page.wait_for_function("document.querySelector('.dp canvas').width === 640")  # it is painted
+    assert colour_at(page, picture, *at["left"]) == (255, 255, 255)  # the picture itself
+    assert colour_at(page, picture, *at["right"]) == FAR
+
+    line.focus()
+    page.keyboard.press("Home")
+    assert colour_at(page, picture, *at["left"]) == NEAR
+    page.keyboard.press("ArrowRight")
+    expect(line).to_have_value("1")
+    result.get_by_role("button", name="Swap Near and Far").click()
+    page.wait_for_timeout(200)
+    assert [colour_at(page, picture, *place) for place in at.values()] == [FAR, NEAR]
+    box = picture.bounding_box()
+    page.mouse.move(box["x"] + 0.01 * box["width"], box["y"] + 50)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 0.9 * box["width"], box["y"] + 50, steps=5)
+    page.mouse.up()
+    expect(line).to_have_value("90")
+    assert colour_at(page, picture, *at["right"]) == (40, 40, 40)
+
+    page.reload()
+    open_playground(page, "Estimate Depth")
+    earlier_runs(page).get_by_role("button", name="Depth of a picture").click()
+    expect(line).to_be_visible()
+
+
 def test_without_a_model_that_detects_objects_there_is_a_way_to_add_one(open_app):
     page = open_app()
     open_playground(page, "Detect Objects")
@@ -1389,6 +1447,22 @@ def test_shapes_in_pictures_fit_into_the_window(open_app, tmp_path, width):
     assert too_wide(page) == []
 
 
+@pytest.mark.parametrize("width", [1440, 900, 390, 320])
+def test_depth_fits_into_the_window(open_app, tmp_path, width):
+    page = open_app(viewport={"width": width, "height": 800})
+    for name in ("far", "a-model-with-quite-a-long-name"):
+        has_model(page, name, bright_is_near())
+    open_playground(page, "Estimate Depth")
+    page.get_by_label("Pictures", exact=True).set_input_files([png(tmp_path)] * 2)
+    page.get_by_role("button", name="Compare").click()
+    page.get_by_role("button", name="Run Both").click()
+    lines = page.get_by_label("Where the Depth Begins")
+    expect(lines).to_have_count(4)
+    lines.last.fill("20")
+    expect(lines.first).to_have_value("20")  # the same place in all, to compare them
+    assert too_wide(page) == []
+
+
 def test_the_accent_colour_is_kept_and_stays_readable(open_app):
     page = open_app()
     new_chat = page.locator(".new-chat-btn")
@@ -1440,6 +1514,7 @@ def test_no_serious_accessibility_findings(open_app, tmp_path):
     page = open_app()
     onnx_model(page, "finder", *((25 * i + 25, 50, 20, 20, i, 0.9) for i in range(3)))
     has_model(page, "coast", land_and_sea())
+    has_model(page, "far", bright_is_near())
     assert serious_findings(page) == [], "empty start screen"
     send(page, "make me a page")
     assert serious_findings(page) == [], "a chat"
@@ -1476,6 +1551,11 @@ def test_no_serious_accessibility_findings(open_app, tmp_path):
     page.get_by_role("button", name="Run", exact=True).click()
     page.get_by_role("group", name="Shares").get_by_role("button").first.click()
     assert serious_findings(page) == [], "shapes, dark"
+    open_playground(page, "Estimate Depth")
+    page.locator(".pg:not([hidden])").get_by_label("Pictures", exact=True).set_input_files(png(tmp_path))
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.get_by_label("Where the Depth Begins")).to_be_visible()
+    assert serious_findings(page) == [], "depth, dark"
     earlier_runs(page)
     assert serious_findings(page) == [], "earlier runs, dark"
     page.keyboard.press("Escape")

@@ -42,10 +42,8 @@ async def about(model: str) -> About:
     return About(inputs, outputs, found["metadata"], found["names"])
 
 
-async def detect(model: str, pictures: list[str], known: int,
-                 shapes: bool = False) -> list[dict[str, Any]]:
-    """The objects that a model finds in each of these files, see detect.py, or their shapes, see
-    outline.py. `known` is how many kinds it knows, or 0. With each picture are the seconds that the
-    model took, without loading it."""
-    want = "outline" if shapes else "detect"
+async def detect(model: str, pictures: list[str], known: int, want: str = "detect") -> list[dict[str, Any]]:
+    """The objects that a model finds in each of these files, see detect.py. It can also `outline` them or
+    estimate the `depth`, see the files of these names. `known` is how many kinds it knows, or 0. With
+    each picture are the seconds that the model took, without loading it."""
     return (await _ask({"want": want, "model": model, "pictures": pictures, "known": known}))["pictures"]

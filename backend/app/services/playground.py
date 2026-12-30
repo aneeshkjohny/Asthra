@@ -57,7 +57,7 @@ class Test(turns.Written):
                             continue
                         if event["type"] == "delta":
                             content += event["text"]
-                        elif event["type"] == "objects":
+                        elif event["type"] in ("objects", "depth"):
                             content += detection.as_line(event)
                         self.events.put_nowait(event)
         except asyncio.CancelledError:

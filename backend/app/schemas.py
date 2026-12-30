@@ -54,7 +54,7 @@ _Picture = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.(?i:png|jpe
 class RunIn(BaseModel):
     """A test in the playground: one input for one model."""
     model_config = ConfigDict(extra="forbid")
-    task: Literal["make", "review", "picture", "detect", "outline"]
+    task: Literal["make", "review", "picture", "detect", "outline", "depth"]
     model: str = Field(min_length=1)
     text: str = Field("", max_length=200_000)  # what to make, the code, or the question
     picture: _Picture | None = None
@@ -69,11 +69,11 @@ class RunIn(BaseModel):
             raise ValueError("Only a review has these settings, or a file")
         if (self.task == "picture") != (self.picture is not None):
             raise ValueError("A test about a picture needs one, and no other test has one")
-        finding = self.task in ("detect", "outline")
-        if finding != (self.pictures is not None):
-            raise ValueError("Finding objects needs pictures, and no other test has several")
-        if finding == bool(self.text.strip()):
-            raise ValueError("Every test needs a text, except for finding objects, which takes none")
+        for_onnx = self.task in ("detect", "outline", "depth")
+        if for_onnx != (self.pictures is not None):
+            raise ValueError("A test of an ONNX model needs pictures, and no other test has several")
+        if for_onnx == bool(self.text.strip()):
+            raise ValueError("Every test needs a text, except that of an ONNX model, which takes none")
         return self
 
 

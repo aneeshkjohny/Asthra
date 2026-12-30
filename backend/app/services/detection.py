@@ -1,4 +1,7 @@
-"""Finding objects in pictures, and their shapes, for the playground. ONNX models do this, without Ollama."""
+"""Finding objects in pictures, their shapes and the depth, for the playground.
+
+ONNX models do this, without Ollama.
+"""
 import json
 import os
 import statistics
@@ -21,12 +24,13 @@ def _error(code: str, text: str) -> Event:
 
 
 async def find(body: RunIn) -> AsyncIterator[Event]:
-    """One `objects` event for each picture, in their order."""
+    """One `objects` or `depth` event for each picture, in their order."""
     pictures = body.pictures or []
     begin = time.perf_counter()
     model = await run_in_threadpool(store.get, body.model)
     if not model or model.capabilities != [body.task]:
-        yield _error("model_error", f"{body.model} is not one of your models that {body.task} objects.")
+        does = "estimate depth" if body.task == "depth" else f"{body.task} objects"
+        yield _error("model_error", f"{body.model} is not one of your models that {does}.")
         return
     paths = [os.path.join(config.UPLOAD_DIR, picture) for picture in pictures]
     if not all(map(os.path.isfile, paths)):
@@ -34,7 +38,7 @@ async def find(body: RunIn) -> AsyncIterator[Event]:
         return
     try:
         found = await isolated.detect(store.file_of(model), paths, len(model.names) or model.kinds,
-                                      shapes=body.task == "outline")
+                                      body.task)
     except Unusable as e:
         yield _error("model_error", f"{model.name} {e}")
         return
@@ -45,6 +49,9 @@ async def find(body: RunIn) -> AsyncIterator[Event]:
 
     names = dict(enumerate(model.names))
     for picture, seen in zip(pictures, found, strict=True):
+        if "map" in seen:
+            yield {"type": "depth", "picture": picture, "map": seen["map"]}
+            continue
         items = [{"name": names.get(item["kind"]) or f"Kind {item['kind'] + 1}",
                   **{key: value for key, value in item.items() if key != "kind"}} for item in seen["items"]]
         yield {"type": "objects", "picture": picture, "items": items}
@@ -54,14 +61,18 @@ async def find(body: RunIn) -> AsyncIterator[Event]:
 
 
 def as_line(event: Event) -> str:
-    """How the objects of one picture are saved."""
-    return json.dumps({"picture": event["picture"], "items": event["items"]}, ensure_ascii=False) + "\n"
+    """How the result for one picture is saved."""
+    result = {key: value for key, value in event.items() if key != "type"}
+    return json.dumps(result, ensure_ascii=False) + "\n"
 
 
 def title(content: str) -> str:
     """What was found, the most frequent kind first: "cat (2), couch". Some models do not tell the objects
     of a kind apart, and give each kind its share of the picture."""
-    items = [item for line in content.strip().split("\n") for item in json.loads(line)["items"]]
+    pictures = [json.loads(line) for line in content.strip().split("\n")]
+    if "map" in pictures[0]:
+        return f"Depth of {len(pictures)} pictures" if len(pictures) > 1 else "Depth of a picture"
+    items = [item for picture in pictures for item in picture["items"]]
     kinds = Counter(item["name"] for item in items if item.get("score", 1) >= _LIKELY).most_common()
     single = all("score" in item for item in items)
     return ", ".join(f"{name} ({n})" if n > 1 and single else name for name, n in kinds) or "Nothing found"
