@@ -1,4 +1,10 @@
-export type Kind = 'bug' | 'security' | 'tip'
+import type { ReviewOptions } from '../../api'
+
+export const KINDS: ReviewOptions['kinds'] = ['bug', 'security', 'speed', 'clarity']
+export const USUAL: ReviewOptions = { kinds: KINDS, depth: 'normal' }
+
+/** "tip" is for a kind that is not known, and in runs from before there were four. */
+export type Kind = ReviewOptions['kinds'][number] | 'tip'
 
 export interface Comment {
   line: number // counted from 1, and 0 if it is about none
@@ -43,9 +49,27 @@ export function commentsIn(reply: string, code: string): Comment[] | null {
     const changes = typeof fix === 'string' && !!fix.trim() && fix.trim() !== there?.trim()
     return [{
       line: there === undefined ? 0 : at,
-      kind: kind === 'bug' || kind === 'security' ? kind : 'tip',
+      kind: KINDS.find(k => k === kind) ?? 'tip',
       comment: comment.trim(),
       fix: changes ? fix : '',
     }]
   }).sort((a, b) => a.line - b.line) ?? null
+}
+
+/** Models also name problems of other kinds than those they were asked for. */
+export const chosen = (comments: Comment[], kinds?: ReviewOptions['kinds']) =>
+  comments.filter(c => c.kind === 'tip' || !kinds || kinds.includes(c.kind))
+
+/** In one form, so that two of them can be compared. */
+export function inOrder({ instructions, kinds, depth, first_line, last_line } = USUAL): ReviewOptions {
+  return { instructions, kinds: KINDS.filter(k => kinds.includes(k)), depth, first_line, last_line }
+}
+
+/** Why the review cannot be about these lines, or nothing. */
+export function linesWrong({ first_line: first = 1, last_line }: ReviewOptions, code: string): string {
+  if (!code.trim()) return ''
+  const there = linesOf(code).length
+  const last = last_line ?? there
+  if (Math.min(first, last) < 1 || Math.max(first, last) > there) return `The code has ${there === 1 ? 'only one line' : `lines 1 to ${there}`}.`
+  return first > last ? 'The first line comes after the last one.' : ''
 }

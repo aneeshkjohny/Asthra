@@ -1,22 +1,25 @@
 import { Fragment, memo, useMemo, useRef } from 'react'
+import type { ReviewOptions } from '../../api'
 import { CopyButton } from '../../CopyButton'
 import { Icon, type IconName } from '../../Icon'
 import { Markdown } from '../chat/Markdown'
-import { commentsIn, linesOf, type Comment, type Kind } from './review'
+import { chosen, commentsIn, linesOf, type Comment, type Kind } from './review'
 import type { Result } from './useRun'
 
 const NONE: Comment[] = []
-const KINDS: Record<Kind, { name: string; icon: IconName }> = {
+export const NAMES: Record<Kind, { name: string; icon: IconName }> = {
   bug: { name: 'Bug', icon: 'alert' },
   security: { name: 'Security', icon: 'alert' },
+  speed: { name: 'Speed', icon: 'bulb' },
+  clarity: { name: 'Readability', icon: 'bulb' },
   tip: { name: 'Suggestion', icon: 'bulb' },
 }
 const place = (line: number) => (line ? `Line ${line}` : 'Whole Code')
 
 function Note({ of: { line, kind, comment, fix } }: { of: Comment }) {
   return (
-    <div className="rv-note" data-kind={kind} role="note" aria-label={`${KINDS[kind].name}, ${place(line)}`} tabIndex={-1}>
-      <strong><Icon name={KINDS[kind].icon} size={16} />{KINDS[kind].name}</strong>
+    <div className="rv-note" data-kind={kind} role="note" aria-label={`${NAMES[kind].name}, ${place(line)}`} tabIndex={-1}>
+      <strong><Icon name={NAMES[kind].icon} size={16} />{NAMES[kind].name}</strong>
       <Markdown text={comment} />
       {fix && (
         <div className="code-block">
@@ -46,8 +49,8 @@ const Commented = memo(function Commented({ code, comments }: { code: string; co
       {comments.length > 0 && (
         <nav aria-label="Comments">
           {comments.map((c, i) => (
-            <button key={i} data-kind={c.kind} title={KINDS[c.kind].name} onClick={() => show(i)}>
-              <Icon name={KINDS[c.kind].icon} size={14} />{place(c.line)}
+            <button key={i} data-kind={c.kind} title={NAMES[c.kind].name} onClick={() => show(i)}>
+              <Icon name={NAMES[c.kind].icon} size={14} />{place(c.line)}
             </button>
           ))}
         </nav>
@@ -66,10 +69,12 @@ const Commented = memo(function Commented({ code, comments }: { code: string; co
 })
 
 /** The code that was reviewed, with each comment below its line. */
-export function ReviewView({ result, code }: { result: Result; code: string }) {
-  const found = JSON.stringify(commentsIn(result.content, code))
+export function ReviewView({ result, code, kinds }: { result: Result; code: string; kinds?: ReviewOptions['kinds'] }) {
+  const all = commentsIn(result.content, code)
+  const found = JSON.stringify(all && chosen(all, kinds))
   const comments = useMemo<Comment[] | null>(() => JSON.parse(found), [found])
   const done = result.state === 'done'
+  const others = (all?.length ?? 0) - (comments?.length ?? 0)
 
   if (done && !comments) {
     return (
@@ -81,7 +86,8 @@ export function ReviewView({ result, code }: { result: Result; code: string }) {
   }
   return (
     <>
-      {done && comments?.length === 0 && <p className="pg-note">No comments: the model found nothing to change.</p>}
+      {done && comments?.length === 0 && !others && <p className="pg-note">No comments: the model found nothing to change.</p>}
+      {done && others > 0 && <p className="pg-note">{others === 1 ? 'One comment is' : `${others} comments are`} not shown, because you did not ask for {others === 1 ? 'its kind' : 'their kinds'}.</p>}
       <Commented code={code} comments={comments ?? NONE} />
     </>
   )

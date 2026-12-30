@@ -5,6 +5,8 @@ import { Markdown } from '../chat/Markdown'
 import { ModelMenu } from '../chat/ModelMenu'
 import { MakeView } from './MakeView'
 import { PictureField } from './PictureField'
+import { inOrder, linesWrong, USUAL } from './review'
+import { ReviewSettings } from './ReviewSettings'
 import { ReviewView } from './ReviewView'
 import { describeTime, suitedTo, taskOf, type Task, type TaskId } from './tasks'
 import { useRun, type Result } from './useRun'
@@ -48,7 +50,7 @@ function Start({ task: { icon, lacking, start }, possible, onExample, onAddModel
 /** What a model made of the input, in the form that suits the kind of test. */
 function Made({ from, result }: { from: RunInput; result: Result }) {
   if (from.task === 'make') return <MakeView result={result} />
-  if (from.task === 'review') return <ReviewView result={result} code={from.text} />
+  if (from.task === 'review') return <ReviewView result={result} code={from.text} kinds={from.review?.kinds} />
   if (result.state === 'done' && !result.content.trim()) return <p className="pg-note">The model gave no answer.</p>
   return <Markdown text={result.content} streaming={result.state === 'running' && !!result.content} />
 }
@@ -75,6 +77,7 @@ export function Playground({
   const [text, setText] = useState('')
   const [picture, setPicture] = useState<string>()
   const [temperature, setTemperature] = useState(0.2)
+  const [review, setReview] = useState(USUAL)
   const [picked, setPicked] = useState<string[]>([]) // one model, or two to compare
   const { results, madeFrom, running, missing, run, stop, show } = useRun(saved, onSaved)
   const stage = useRef<HTMLElement>(null)
@@ -86,10 +89,10 @@ export function Playground({
   const other = suited.find(m => !names.includes(m.name))?.name
   const comparing = names.length > 1
 
-  const input: RunInput = { task: id, text, picture, temperature }
+  const input: RunInput = { task: id, text, picture, temperature, ...(id === 'review' && { review }) }
   const left = missing(input, names)
   const installed = (name: string) => suited.some(m => m.name === name)
-  const complete = !!text.trim() && (id !== 'picture' || !!picture)
+  const complete = !!text.trim() && (id !== 'picture' || !!picture) && (id !== 'review' || !linesWrong(review, text))
   const ready = complete && names.every(installed) && reachable && !running
   const shown = names.map(name => results.find(r => r.model === name))
   const changed = shown.some(Boolean) && left.length === names.length && shown.every(r => r?.state !== 'stopped' && r?.state !== 'failed')
@@ -101,6 +104,7 @@ export function Playground({
     setText(opened.input.text)
     setPicture(opened.input.picture)
     setTemperature(opened.settings.temperature)
+    setReview(inOrder(opened.settings.review))
     setPicked([...new Set(opened.results.map(r => r.model))].slice(0, 2))
     show({ task: opened.task, ...opened.input, ...opened.settings }, opened)
     onSaved(opened.id)
@@ -120,12 +124,13 @@ export function Playground({
         {id === 'picture' && <PictureField picture={picture} onPick={setPicture} onError={onError} />}
         <div className="field">
           <label htmlFor={`pg-text-${id}`}>{task.input}</label>
-          <textarea id={`pg-text-${id}`} rows={id === 'review' ? 14 : 7} maxLength={200_000} value={text} placeholder={task.placeholder}
+          <textarea id={`pg-text-${id}`} rows={id === 'review' ? 11 : 7} maxLength={200_000} value={text} placeholder={task.placeholder}
             {...(id === 'review' && { className: 'pg-source', spellCheck: false, wrap: 'off' })}
             onChange={e => setText(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); start() } }} />
         </div>
         <h2>Settings</h2>
+        {id === 'review' && <ReviewSettings options={review} code={text} onChange={setReview} />}
         <div className="field">
           <label htmlFor={`pg-temperature-${id}`}>Creativity</label>
           <div className="slider-row">

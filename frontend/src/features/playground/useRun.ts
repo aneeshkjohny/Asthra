@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { api, type ReplyEvent, type RunInput, type Stats, type TestRunDetails } from '../../api'
+import { inOrder } from './review'
 
 export interface Result {
   model: string
@@ -10,7 +11,8 @@ export interface Result {
   stats?: Partial<Stats>
 }
 
-const key = ({ task, text, picture, temperature }: RunInput) => JSON.stringify([task, text, picture, temperature])
+const key = ({ task, text, picture, temperature, review }: RunInput) =>
+  JSON.stringify([task, text, picture, temperature, task === 'review' && inOrder(review)])
 
 /** Running a test with one or more models and following the results. `saved` is the run they belong to. */
 export function useRun(saved: string | null, onSaved: (run: string | null) => void) {

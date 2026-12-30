@@ -721,7 +721,20 @@ details.models-part { margin: 0; border-top: 1px solid var(--border); padding-to
 }
 .pg-pick:hover { border-color: var(--accent); color: var(--accent); }
 .pg-pick img { max-width: 50%; max-height: 72px; border-radius: 6px; }
+.pg-setup .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.pg-setup .pg-depths { grid-template-columns: repeat(3, auto); }
+.field .pg-depths label.choice { justify-content: center; padding: 6px; font-size: 13px; }
+.pg-setup .field label.choice { min-height: 36px; }
+.choice input[type='checkbox'] { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--fill); }
+.pg-lines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.pg-lines input { width: 100%; min-height: 36px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); font-size: 13.5px; }
+.pg-lines input[aria-invalid='true'] { border-color: var(--danger); }
+.pg-told summary { font-size: 13px; font-weight: 580; cursor: pointer; }
+.pg-told > :not(summary) { margin-top: 8px; }
+.pg-changed { margin-left: 8px; padding: 1px 7px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
+.pg-told pre { max-height: 260px; margin: 8px 0 0; padding: 10px 12px; overflow-y: auto; border: 1px solid var(--code-border); border-radius: 9px; background: var(--code-bg); font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .pg-setup .hint { margin: 5px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
+.pg-setup .pg-wrong { color: var(--danger); }
 .pg-run {
   position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; margin: auto -18px 0; padding: 12px 18px 16px;
   border-top: 1px solid var(--border); background: var(--bg);
@@ -769,7 +782,7 @@ details.models-part { margin: 0; border-top: 1px solid var(--border); padding-to
 .rv nav button { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 12.5px; }
 .rv nav button:hover { border-color: var(--accent); }
 .rv nav .icon, .rv-note > strong { color: var(--danger); }
-.rv nav [data-kind='tip'] .icon, .rv-note[data-kind='tip'] > strong { color: var(--accent); }
+.rv nav :not([data-kind='bug'], [data-kind='security']) > .icon, .rv-note:not([data-kind='bug'], [data-kind='security']) > strong { color: var(--accent); }
 .rv-code { padding: 10px 0; border: 1px solid var(--code-border); border-radius: 10px; background: var(--code-bg); }
 .rv-line { display: grid; grid-template-columns: 48px minmax(0, 1fr); padding-right: 14px; font: 12.5px/1.65 var(--mono); }
 .rv-line > span { padding-right: 14px; color: var(--text-muted); text-align: right; user-select: none; }
