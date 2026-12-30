@@ -109,6 +109,9 @@ class Provider(Protocol):
     async def make_room(self, model: str) -> None:
         """Have the other models leave the graphics card, so that this one can have all of it. Never fails."""
 
+    async def leave_the_card(self) -> None:
+        """Have the models that Asthra used leave the graphics card, for another program. Never fails."""
+
     def is_cloud_model(self, name: str) -> bool:
         """Whether the model of this name would run on somebody else's computers."""
 

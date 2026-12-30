@@ -2,8 +2,10 @@
 import asyncio
 import json
 import re
-from collections.abc import AsyncGenerator
+from collections import defaultdict
+from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
+from functools import partial
 from typing import Any, BinaryIO
 
 import httpx
@@ -60,6 +62,7 @@ def _is_cloud(name: str, info: dict[str, Any]) -> bool:
 
 
 _warned: set[str] = set()
+_used: defaultdict[str, set[str]] = defaultdict(set)  # by address: the models that Asthra has asked something
 
 
 def _changed(name: str, digest: str | None) -> bool:
@@ -234,19 +237,28 @@ class Ollama:
     async def _loaded(self) -> list[dict[str, Any]]:
         return (await self._get("/api/ps", 5)).get("models") or []
 
-    async def make_room(self, model: str) -> None:
-        if self.is_cloud_model(model):
-            return
+    async def _unload(self, which: Callable[[list[dict[str, Any]]], set[str]]) -> bool:
+        """Unload these of the loaded models, and wait until they are gone. False if that did not work."""
         try:
             async with asyncio.timeout(_UNLOAD_SECONDS), httpx.AsyncClient(timeout=5) as client:
-                leaving = _in_the_way(model, await self._loaded())
+                leaving = which(await self._loaded())
                 for name in leaving:
                     unload = {"model": name, "keep_alive": 0}
                     (await client.post(f"{self.address}/api/generate", json=unload)).raise_for_status()
                 while leaving & {m["name"] for m in await self._loaded()}:  # it answers before they are gone
                     await asyncio.sleep(0.1)
         except (TimeoutError, Unavailable, httpx.HTTPError, KeyError, TypeError, AttributeError):
+            return False
+        return True
+
+    async def make_room(self, model: str) -> None:
+        if not self.is_cloud_model(model) and not await self._unload(partial(_in_the_way, model)):
             log.warning("Other models may still be loaded, so %s may be slower than it could be", model)
+
+    async def leave_the_card(self) -> None:
+        used = _used[self.address]
+        if used and not await self._unload(lambda loaded: used & {m["name"] for m in loaded}):
+            log.warning("Models that Asthra used may still be in the graphics memory")
 
     def is_cloud_model(self, name: str) -> bool:
         return _is_cloud(name, {})
@@ -357,6 +369,7 @@ class Ollama:
             # Unless told otherwise, some models think first, and may then never come to such an answer.
             body["think"] = False
 
+        _used[self.address].add(model_names.full(request.model))
         calls: list[dict[str, Any]] = []
         done: Done | None = None
         async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10)) as client:
@@ -403,6 +416,7 @@ class Ollama:
             "messages": [{"role": "user", "content": manifest.ocr_prompt(config.OCR_MODEL),
                           "images": [image_b64]}],
         }
+        _used[self.address].add(model_names.full(config.OCR_MODEL))
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(_OCR_SECONDS, connect=15)) as client:
                 response = await client.post(f"{self.address}/api/chat", json=body)
