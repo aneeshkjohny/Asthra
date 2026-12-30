@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { api } from '../../api'
 import { Icon } from '../../Icon'
 
@@ -14,7 +14,7 @@ interface Props {
 export function PictureField({ pictures, several = false, onPick, onError }: Props) {
   const [sending, setSending] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const id = several ? 'pg-pictures' : 'pg-picture'
+  const id = useId() // several tests have such a field
   const [first] = pictures
 
   async function take(list: FileList | null) {

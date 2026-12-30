@@ -1,4 +1,5 @@
 """The main things a person does, in a real browser."""
+import io
 import re
 import struct
 import zlib
@@ -7,6 +8,7 @@ from itertools import pairwise
 import onnx_files
 import pytest
 from conftest import FRONTEND, free_port
+from PIL import Image
 from playwright.sync_api import expect
 
 
@@ -953,10 +955,43 @@ def onnx_model(page, name, *found):
         for row, number in enumerate(box):
             rows[row][i] = number
         rows[4 + kind][i] = score
-    data = onnx_files.finds({"y": rows}, names="['cat', 'dog', 'bird']", size=[100, 100])
+    has_model(page, name, onnx_files.finds({"y": rows}, names="['cat', 'dog', 'bird']", size=[100, 100]))
+
+
+def has_model(page, name, data):
+    """Add this file without a click, and give what the app knows about it."""
     at = page.url.rstrip("/") + f"/api/models/onnx?name={name}"
-    assert page.request.post(at, data=data, headers={"Content-Type": "application/octet-stream"}).ok
+    added = page.request.post(at, data=data, headers={"Content-Type": "application/octet-stream"})
+    assert added.ok
     page.reload()
+    return added.json()
+
+
+def constant_model(outputs, names):
+    """A model that takes a picture of 160 x 160 points, and always gives these outputs: rows and form."""
+    pytest.importorskip("onnxruntime")
+    inside = onnx_files.graph(
+        [onnx_files.numbers(name, rows, size) for name, (rows, size) in outputs.items()],
+        [onnx_files.value("images", [1, 3, 160, 160])],
+        [onnx_files.value(name, size) for name, (_, size) in outputs.items()])
+    return onnx_files.model(inside, metadata={"names": str(names)})
+
+
+def object_shapes():
+    """A cat, whose shape is the upper left half of its box, and a dog that fills its box."""
+    rows = [[0.0] * 60 for _ in range(4 + 2 + 32)]
+    for i, (x, size, kind, score, picture) in enumerate(((40, 70, 0, 0.9, 0), (120, 40, 1, 0.7, 1))):
+        for row, number in ((0, x), (1, x), (2, size), (3, size), (4 + kind, score), (6 + picture, 1.0)):
+            rows[row][i] = number
+    half = [[1.0 if x + y < 7 else -1.0 for x in range(16)] for y in range(16)]
+    outputs = {"boxes": (rows, [1, 38, 60]), "pictures": (half + [[1.0] * 16] * 16 * 31, [1, 32, 16, 16])}
+    return constant_model(outputs, ["cat", "dog"])
+
+
+def land_and_sea():
+    """A model that gives each point its kind: the left quarter is land, and the rest is sea."""
+    rows = [[1.0 if x < 4 else -1.0 for x in range(16)]] * 16 + [[0.0] * 16] * 16
+    return constant_model({"y": (rows, [1, 2, 16, 16])}, ["land", "sea"])
 
 
 def detected(page, model="finder"):
@@ -1030,6 +1065,74 @@ def test_two_models_find_objects_in_several_pictures(open_app, tmp_path):
     expect(others).to_have_count(2)  # hidden in both
     expect(first).to_contain_text("All kinds are hidden.")
     assert others.first.locator("b").is_hidden()  # where it is narrow, there is only the certainty
+
+    page.set_viewport_size({"width": 800, "height": 700})  # now the results are below each other
+    of_one.first.click()
+    expect(second.get_by_role("img", name="Picture 2")).to_be_in_viewport()
+
+
+def colour_at(page, picture, x, y):
+    """The colour on the screen at this place in a picture, given in shares of it."""
+    box = picture.bounding_box()
+    at = int(box["x"] + x * box["width"]), int(box["y"] + y * box["height"])
+    with Image.open(io.BytesIO(page.screenshot())) as screen:
+        return screen.convert("RGB").getpixel(at)
+
+
+def test_the_shapes_of_objects_are_shown_on_the_picture(open_app, tmp_path):
+    page = open_app(ollama_url="http://127.0.0.1:9")
+    assert has_model(page, "shapes", object_shapes())["capabilities"] == ["outline"]
+    open_playground(page, "Outline Objects")
+    page.get_by_label("Pictures", exact=True).set_input_files(png(tmp_path, 600, 600))
+    page.get_by_role("button", name="Run", exact=True).click()
+    result, shapes, objects = detected(page, "shapes")
+    expect(shapes).to_have_text(["cat 90%", "dog 70%"])
+    expect(objects).to_have_text(["cat90%", "dog70%"])
+    picture, plain = result.get_by_role("img"), (0x2E, 0x7D, 0x5B)
+    page.wait_for_function(SETTLED)
+    assert colour_at(page, picture, 0.4, 0.4) == plain  # in the box of the cat, but not in its shape
+    cat, dog = colour_at(page, picture, 0.15, 0.15), colour_at(page, picture, 0.75, 0.75)
+    assert plain != cat != dog != plain
+    page.get_by_label("Strength of the Colours").fill("100")
+    assert colour_at(page, picture, 0.15, 0.15) == (0xC2, 0x25, 0x5C)
+
+    size = picture.bounding_box()["width"]
+    picture.click(position={"x": 0.15 * size, "y": 0.15 * size})
+    expect(objects.first).to_have_attribute("aria-pressed", "true")
+    expect(result.locator(".ob-frame.on")).to_have_text("cat 90%")
+    picture.click(position={"x": 0.4 * size, "y": 0.4 * size})  # nothing is there
+    expect(result.locator(".ob-frame.on")).to_have_count(0)
+    page.get_by_label("Minimum Certainty").fill("80")
+    expect(shapes).to_have_text(["cat 90%"])
+    result.get_by_title("Hide").click()
+    expect(shapes).to_have_count(0)
+
+
+def test_a_model_can_say_what_each_part_of_a_picture_is(open_app, tmp_path):
+    page = open_app()
+    assert has_model(page, "coast", land_and_sea())["capabilities"] == ["outline"]
+    open_playground(page, "Outline Objects")
+    certainty = page.get_by_label("Minimum Certainty")
+    expect(certainty).to_be_enabled()
+    page.get_by_label("Pictures", exact=True).set_input_files(png(tmp_path))
+    page.get_by_role("button", name="Run", exact=True).click()
+    result, shapes, _ = detected(page, "coast")
+    shares = result.get_by_role("group", name="Shares").get_by_role("button")
+    expect(shares).to_have_text(["sea75%", "land25%"])
+    expect(result.get_by_role("status").filter(has_text="2 kinds")).to_be_visible()
+    expect(certainty).to_be_disabled()  # the model does not say
+    expect(shapes).to_have_text(["", ""])
+    picture = result.get_by_role("img")
+    picture.click(position={"x": 20, "y": 20})
+    expect(shares.last).to_have_attribute("aria-pressed", "true")
+    expect(result.locator(".ob-frame.on")).to_have_text("land 25%")
+    result.get_by_role("group", name="Kinds of Objects").get_by_role("button", name="land").click()
+    expect(shares).to_have_text(["sea75%"])
+
+    page.reload()
+    open_playground(page, "Outline Objects")
+    earlier_runs(page).get_by_role("button", name="sea, land").click()
+    expect(shares).to_have_text(["sea75%", "land25%"])
 
 
 def test_without_a_model_that_detects_objects_there_is_a_way_to_add_one(open_app):
@@ -1271,6 +1374,21 @@ def test_objects_in_pictures_fit_into_the_window(open_app, tmp_path, width):
     assert too_wide(page) == []
 
 
+@pytest.mark.parametrize("width", [1440, 900, 390, 320])
+def test_shapes_in_pictures_fit_into_the_window(open_app, tmp_path, width):
+    page = open_app(viewport={"width": width, "height": 800})
+    has_model(page, "shapes", object_shapes())
+    has_model(page, "a-model-with-quite-a-long-name", land_and_sea())
+    open_playground(page, "Outline Objects")
+    page.get_by_label("Pictures", exact=True).set_input_files([png(tmp_path)] * 2)
+    page.get_by_role("button", name="Compare").click()
+    page.get_by_role("button", name="Run Both").click()
+    expect(page.locator(".ob-frame")).to_have_count(8)
+    expect(page.get_by_label("Minimum Certainty")).to_be_enabled()  # it counts for one of the two
+    expect(page.get_by_role("group", name="Shares in Picture 2").get_by_role("button")).to_have_count(2)
+    assert too_wide(page) == []
+
+
 def test_the_accent_colour_is_kept_and_stays_readable(open_app):
     page = open_app()
     new_chat = page.locator(".new-chat-btn")
@@ -1321,6 +1439,7 @@ def serious_findings(page):
 def test_no_serious_accessibility_findings(open_app, tmp_path):
     page = open_app()
     onnx_model(page, "finder", *((25 * i + 25, 50, 20, 20, i, 0.9) for i in range(3)))
+    has_model(page, "coast", land_and_sea())
     assert serious_findings(page) == [], "empty start screen"
     send(page, "make me a page")
     assert serious_findings(page) == [], "a chat"
@@ -1352,6 +1471,11 @@ def test_no_serious_accessibility_findings(open_app, tmp_path):
     assert serious_findings(page) == [], "objects"
     page.get_by_title("Toggle Theme").click()
     assert serious_findings(page) == [], "objects, dark"
+    open_playground(page, "Outline Objects")
+    page.locator(".pg:not([hidden])").get_by_label("Pictures", exact=True).set_input_files(png(tmp_path))
+    page.get_by_role("button", name="Run", exact=True).click()
+    page.get_by_role("group", name="Shares").get_by_role("button").first.click()
+    assert serious_findings(page) == [], "shapes, dark"
     earlier_runs(page)
     assert serious_findings(page) == [], "earlier runs, dark"
     page.keyboard.press("Escape")

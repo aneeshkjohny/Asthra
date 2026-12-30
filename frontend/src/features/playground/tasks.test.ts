@@ -17,6 +17,7 @@ test('only models that see are offered for pictures', () => {
 test('an ONNX model is only offered for what it was said to do', () => {
   const models = [{ ...model('yolo', 'detect'), program: 'onnx' as const }, { ...model('new'), program: 'onnx' as const }, { ...model('far', 'depth'), program: 'onnx' as const }]
   expect(suitedTo(taskOf('detect'), models).map(m => m.name)).toEqual(['yolo'])
+  expect(suitedTo(taskOf('outline'), models)).toEqual([])
 })
 
 describe('pageIn', () => {

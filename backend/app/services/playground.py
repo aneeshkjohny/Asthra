@@ -75,7 +75,7 @@ class Test(turns.Written):
         self.close()
 
     def _work(self) -> AsyncIterator[turns.Event]:
-        return detection.find(self.body) if self.body.task == "detect" else _answer(self.server, self.body)
+        return detection.find(self.body) if self.body.pictures else _answer(self.server, self.body)
 
     async def _saved(self, content: str, done: turns.Event) -> turns.Event:
         """Save the result, and give the last event with the run that it belongs to."""
@@ -126,7 +126,7 @@ def _title(body: RunIn, content: str) -> str:
     """The title of the page that was written, the file or first line of the code, what was found, or
     the beginning of the question."""
     title = body.text
-    if body.task == "detect":
+    if body.pictures:
         title = detection.title(content)
     elif body.task == "review":
         title = body.file or title.strip().split("\n")[0]
