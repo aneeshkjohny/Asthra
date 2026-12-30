@@ -405,6 +405,57 @@ def test_a_model_is_found_and_downloaded(open_app, ollama):
     expect(page.get_by_role("menuitemradio", name=name)).to_be_visible()
 
 
+def test_a_program_is_downloaded_only_when_asked_and_can_be_removed(open_app, ollama):
+    """The answers stand for those of the server: it would ask GitHub."""
+    program = {"name": "stable-diffusion.cpp", "does": "Makes pictures", "maker": "leejet", "licence": "MIT",
+               "page": "https://github.com/leejet/stable-diffusion.cpp", "version": "v2",
+               "size": 40 * 1024 ** 2, "unpacked": 100 * 1024 ** 2, "installed": "", "lacking": ""}
+    job = {"id": "1", "name": program["name"], "state": "running", "done": 1024 ** 2, "total": 40 * 1024 ** 2,
+           "left": None, "error": ""}
+    jobs, asked = [], []
+
+    def change(route):
+        asked.append(route.request.method)
+        jobs[:] = [job] if route.request.method == "POST" else []
+        program["installed"] = ""
+        route.fulfill(json={})
+
+    def dropped(route):
+        jobs.clear()
+        route.fulfill(json={"ok": True})
+    page = open_app()
+    page.route("**/api/programs", lambda route: route.fulfill(json=[program]))
+    page.route("**/api/programs/*", change)
+    page.route("**/api/models/downloads", lambda route: route.fulfill(json=jobs))
+    page.route("**/api/models/downloads/*", dropped)
+    tab = models_tab(page, ollama)
+    part = tab.get_by_role("region", name="Programs")
+    expect(part).to_contain_text("By leejet · MIT licence · 40 MB to download, 100 MB on the disk")
+    assert serious_findings(page) == [], "a program"
+    assert asked == []
+    part.get_by_role("button", name="Download stable-diffusion.cpp").click()
+    expect(part).to_contain_text("On Its Way")
+    expect(tab.get_by_role("region", name="On Their Way")).to_contain_text("1.0 MB of 40 MB")
+
+    program["installed"] = "v1"  # an older one, so that there is also an update
+    jobs[:] = [job | {"state": "done"}]
+    expect(page.get_by_text("stable-diffusion.cpp is ready.")).to_be_visible()
+    expect(part).to_contain_text("Installed: v1")
+    expect(part.get_by_role("button", name="Update stable-diffusion.cpp")).to_be_visible()
+    part.get_by_role("button", name="Remove stable-diffusion.cpp").click()
+    part.get_by_role("button", name="Keep").click()
+    part.get_by_role("button", name="Remove stable-diffusion.cpp").click()
+    part.get_by_role("button", name="Remove", exact=True).click()
+    expect(part.get_by_role("button", name="Download stable-diffusion.cpp")).to_be_visible()
+    assert asked == ["POST", "DELETE"]
+
+    program["lacking"] = "This Linux is too old for it."
+    page.reload()
+    part = models_tab(page, ollama).get_by_role("region", name="Programs")
+    expect(part).to_contain_text("This Linux is too old for it.")
+    expect(part.get_by_role("button")).to_have_count(0)
+
+
 def test_a_model_of_ones_own_is_added_and_removed_again(open_app, ollama):
     page = open_app()
     tab = models_tab(page, ollama)

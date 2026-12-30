@@ -7,7 +7,17 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, config, datalock, logging_setup, ollama_version, private, readiness, retention
+from . import (
+    __version__,
+    config,
+    datalock,
+    logging_setup,
+    ollama_version,
+    private,
+    programs,
+    readiness,
+    retention,
+)
 from . import database as db
 from .controllers import (
     chat,
@@ -21,6 +31,7 @@ from .controllers import (
     skills,
     uploads,
 )
+from .controllers import programs as programs_controller
 from .models import extraction
 from .onnx import store
 from .security import LOOPBACK_HOSTS, LocalOnlyGuard
@@ -34,6 +45,7 @@ async def lifespan(_: FastAPI):
         private.protect()
         extraction.forget_missing()
         store.forget_unfinished()
+        programs.forget_unfinished()
         if config.RETENTION_DAYS:
             retention.remove_older_than(config.RETENTION_DAYS)
         await ollama_version.status()  # logs a warning if Ollama is out of date
@@ -61,6 +73,7 @@ def create_app() -> FastAPI:
     app.include_router(models.router)
     app.include_router(onnx_models.router)
     app.include_router(playground.router)
+    app.include_router(programs_controller.router)
 
     @app.get("/api/health")
     async def health() -> dict:

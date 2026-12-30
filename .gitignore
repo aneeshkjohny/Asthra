@@ -4,6 +4,7 @@ frontend/dist/
 backend/asthra.db*
 backend/uploads/
 backend/models/
+backend/programs/
 backend/asthra.lock
 backend/replaced-*/
 backend/restoring-*/
