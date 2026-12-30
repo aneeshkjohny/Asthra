@@ -82,6 +82,7 @@ export function Playground({
   const [writing, setWriting] = useState(id === 'review') // code is written where its comments appear
   const [pictures, setPictures] = useState<string[]>([]) // one, except for finding objects
   const [certainty, setCertainty] = useState(50) // percent
+  const [strength, setStrength] = useState(50) // of the colours, in percent
   const [unwanted, setUnwanted] = useState<string[]>([]) // kinds of objects that are hidden
   const [temperature, setTemperature] = useState(0.2)
   const [review, setReview] = useState(USUAL)
@@ -95,22 +96,25 @@ export function Playground({
   const names = picked.length ? picked : [first]
   const other = suited.find(m => !names.includes(m.name))?.name
   const comparing = names.length > 1
-  const possible = suited.length > 0 || (!models.length && id !== 'detect')
+  const possible = suited.length > 0 || (!models.length && !task.finds)
 
   const input: RunInput = {
     task: id, text, temperature,
-    ...(id === 'review' && { file, review }), ...(id === 'picture' && { picture: pictures[0] }), ...(id === 'detect' && { pictures }),
+    ...(id === 'review' && { file, review }), ...(id === 'picture' && { picture: pictures[0] }), ...(task.finds && { pictures }),
   }
   const left = missing(input, names)
   const installed = (name: string) => suited.some(m => m.name === name)
-  const complete = id === 'detect' ? pictures.length > 0
+  const complete = task.finds ? pictures.length > 0
     : !!text.trim() && (id !== 'picture' || pictures.length > 0) && (id !== 'review' || !linesWrong(review, text))
   const ready = complete && names.every(installed) && reachable && !running
   const shown = names.map(name => results.find(r => r.model === name))
   const editing = id === 'review' && possible && (writing || !shown.some(Boolean))
   const changed = shown.some(Boolean) && left.length === names.length && shown.every(r => r?.state !== 'stopped' && r?.state !== 'failed')
   const pictured = shown.some(Boolean) ? madeFrom?.picture : input.picture // the one that the answers are about
-  const colour = useMemo(() => coloursFor(id === 'detect' ? results.map(r => seenIn(r.content)) : []), [results])
+  const seen = useMemo(() => (task.finds ? results.map(r => seenIn(r.content)) : []), [results])
+  const colour = useMemo(() => coloursFor(seen), [seen])
+  const items = seen.flat().flatMap(s => s.items)
+  const certain = !items.length || items.some(item => item.score != null) // or there are only kinds, with their share
 
   useEffect(() => {
     if (!opened) return
@@ -139,7 +143,7 @@ export function Playground({
         {id !== 'review' && (
           <>
             <h2>Input</h2>
-            {!!(id === 'picture' || id === 'detect') && <PictureField pictures={pictures} several={id === 'detect'} onPick={setPictures} onError={onError} />}
+            {!!(id === 'picture' || task.finds) && <PictureField pictures={pictures} several={task.finds} onPick={setPictures} onError={onError} />}
             {task.input && <div className="field">
               <label htmlFor={`pg-text-${id}`}>{task.input}</label>
               <textarea id={`pg-text-${id}`} rows={7} maxLength={200_000} value={text} placeholder={task.placeholder}
@@ -150,14 +154,27 @@ export function Playground({
         )}
         <h2>Settings</h2>
         {id === 'review' && <ReviewSettings options={review} code={text} onChange={setReview} />}
-        {id === 'detect' && (
+        {task.finds && (
           <div className="field">
-            <label htmlFor="pg-certainty">Minimum Certainty</label>
+            <label htmlFor={`pg-certainty-${id}`}>Minimum Certainty</label>
             <div className="slider-row">
-              <input id="pg-certainty" type="range" min={5} max={95} value={certainty} onChange={e => setCertainty(parseInt(e.target.value))} />
+              <input id={`pg-certainty-${id}`} type="range" min={5} max={95} disabled={!certain} value={certainty} onChange={e => setCertainty(parseInt(e.target.value))} />
               <span className="slider-val">{certainty}%</span>
             </div>
-            <div className="hint">Objects that the model is less certain of are not shown. This changes the result at once.</div>
+            <div className="hint">
+              {certain ? 'Objects that the model is less certain of are not shown. This changes the result at once.'
+                : 'Not for this result: the model says what each point of the picture is, but not how certain it is.'}
+            </div>
+          </div>
+        )}
+        {id === 'outline' && (
+          <div className="field">
+            <label htmlFor="pg-strength">Strength of the Colours</label>
+            <div className="slider-row">
+              <input id="pg-strength" type="range" min={10} max={100} value={strength} onChange={e => setStrength(parseInt(e.target.value))} />
+              <span className="slider-val">{strength}%</span>
+            </div>
+            <div className="hint">With less, there is more to see of the picture.</div>
           </div>
         )}
         {task.creativity && <div className="field">
@@ -226,8 +243,9 @@ export function Playground({
                     {result?.reason && NOTES[result.reason] && <p className="pg-note">{NOTES[result.reason]}</p>}
                     <div className="pg-body">
                       {result && madeFrom
-                        ? (result.state !== 'failed' || result.content) && (id === 'detect'
-                          ? <ObjectsView key={name} pictures={madeFrom.pictures ?? []} content={result.content} atLeast={certainty} colour={colour} hidden={unwanted} onHide={setUnwanted} />
+                        ? (result.state !== 'failed' || result.content) && (task.finds
+                          ? <ObjectsView key={name} pictures={madeFrom.pictures ?? []} content={result.content} atLeast={certainty} strength={strength / 100}
+                              colour={colour} hidden={unwanted} onHide={setUnwanted} />
                           : <Made key={name} from={madeFrom} result={result} />)
                         : shown.some(Boolean) || i > 0
                           ? <p className="pg-wait">Run the test to see what {name} makes of it.</p>

@@ -82,29 +82,36 @@ def _run(session: Any, values: Any) -> dict[str, Any]:
     return {about.name: output for about, output in zip(session.get_outputs(), outputs, strict=True)}
 
 
-def _detect(session: Any, pictures: list[str], known: int) -> dict[str, Any]:
+def _detect(session: Any, pictures: list[str], known: int, shapes: bool) -> dict[str, Any]:
     """The objects in each of the pictures, and how many seconds the model took."""
-    from . import detect  # it needs NumPy, which is not everywhere
+    from . import detect, outline  # they need NumPy, which is not everywhere
 
     inputs = session.get_inputs()
     if len(inputs) != 1:
         raise Unusable(f"needs {len(inputs)} inputs, and Asthra can give it only one.")
     metadata = session.get_modelmeta().custom_metadata_map
-    height, width = detect.input_size(inputs[0].shape, inputs[0].type, metadata)
-    # The DETR family was trained with stretched pictures, and YOLO with grey beside them.
-    stretch = len(session.get_outputs()) > 1 and any(o.shape[2:] == [4] for o in session.get_outputs())
+    forms = [output.shape for output in session.get_outputs()]
+    # Models that give each point its kind, and not from Ultralytics, whose files have notes.
+    normal = shapes and len(forms) == 1 and "imgsz" not in metadata
+    height, width = detect.input_size(inputs[0].shape, inputs[0].type, metadata,
+                                      outline.USUAL if normal else detect.USUAL)
+    # These and the DETR family were trained with stretched pictures, and YOLO with grey beside them.
+    stretch = normal or len(forms) > 1 and any(form[2:] == [4] for form in forms)
     found = []
     for i, path in enumerate(pictures):
         try:
             values, placed = detect.prepare(path, height, width, stretch)
         except BadPicture as e:
             raise BadPicture(i) from e
+        if normal:
+            values = outline.normalised(values)
         if inputs[0].type == "tensor(float16)":
             values = values.astype("float16")
         begin = time.perf_counter()
         outputs = _run(session, values)
         seconds = time.perf_counter() - begin
-        found.append({"seconds": seconds, "items": detect.objects(outputs, height, width, known, placed)})
+        read = outline.shapes if shapes else detect.objects
+        found.append({"seconds": seconds, "items": read(outputs, height, width, known, placed)})
     return {"pictures": found}
 
 
@@ -120,7 +127,7 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
         session = _load(ort, request["model"])
         if request["want"] == "about":
             return _about(session)
-        return _detect(session, request["pictures"], request["known"])
+        return _detect(session, request["pictures"], request["known"], request["want"] == "outline")
     except Unusable as e:
         return {"unusable": str(e), "cause": type(e.__cause__ or e).__name__}
     except BadPicture as e:

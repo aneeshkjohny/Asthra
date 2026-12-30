@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { FoundObject } from '../../api'
-import { coloursFor, isCertain, kindsIn, percent, seenIn, type Seen } from './objects'
+import { amount, coloursFor, isCertain, kindsIn, percent, seenIn, type Seen } from './objects'
 
 const found = (name: string, score: number): FoundObject => ({ name, score, box: [0, 0, 1, 1] })
 const seen = (...items: FoundObject[]): Seen => ({ picture: 'a.png', items })
@@ -24,6 +24,14 @@ test('the kinds are counted in all pictures, from the minimum certainty on', () 
   expect(kindsIn(pictures, 50)).toEqual([{ name: 'dog', count: 2 }, { name: 'cat', count: 1 }])
   expect(kindsIn(pictures, 5)).toEqual([{ name: 'dog', count: 2 }, { name: 'cat', count: 2 }])
   expect(kindsIn(pictures, 99)).toEqual([])
+})
+
+test('a kind with all of its points has a share of the picture, and no certainty', () => {
+  const kind = (name: string, share: number): FoundObject => ({ name, share, box: [0, 0, 1, 1] })
+  expect([0.346, 0.0101, 0.004, 1].map(share => amount(kind('sky', share)))).toEqual(['35%', '1%', '<1%', '100%'])
+  expect(amount(found('cat', 0.999))).toBe('99%')
+  expect(isCertain(kind('sky', 0.01), 95)).toBe(true)
+  expect(kindsIn([seen(kind('sea', 0.2), kind('sky', 0.7))], 95).map(k => k.name)).toEqual(['sky', 'sea'])
 })
 
 test('a kind has the same colour in both results', () => {

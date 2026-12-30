@@ -136,6 +136,7 @@ def test_names_in_a_file_are_read_and_never_run(client, text, names):
     ([[1, 25200, 85]], "detect", 80),  # an older YOLO
     ([["n", 300, 80], ["n", 300, 4]], "detect", 80), ([[1, 100, 4], [1, 100, 3]], "detect", 3),  # DETR
     ([[1, 116, 8400], [1, 32, 160, 160]], "outline", 80), ([["n", 150, "h", "w"]], "outline", 150),
+    ([[1, 1000, 38], [1, 32, 160, 160]], "outline", 0),  # with its own removal of doubles
     ([[1, 518, 518]], "depth", 0), ([["n", "h", "w"]], "depth", 0), ([["n", 1, "h", "w"]], "depth", 0),
     ([[1, 1000]], "", 0), ([], "", 0), ([[1, 5], [1, 7]], "", 0)])
 def test_what_a_model_does_is_guessed_from_its_outputs(client, shapes, does, kinds):
@@ -143,6 +144,15 @@ def test_what_a_model_does_is_guessed_from_its_outputs(client, shapes, does, kin
     from app.onnx.purpose import guess
 
     assert guess(About([], [Value("y", s, "tensor(float)") for s in shapes], {}, [])) == (does, kinds)
+
+
+@pytest.mark.parametrize("shape", [[1, 1024, 1024], [1, 1, "h", "w"]])
+@pytest.mark.parametrize("type_", ["tensor(uint8)", "tensor(int64)"])
+def test_whole_numbers_are_kinds_and_no_depth(client, shape, type_):
+    from app.onnx import About, Value
+    from app.onnx.purpose import guess
+
+    assert guess(About([], [Value("y", shape, type_)], {}, [])) == ("outline", 0)
 
 
 def test_the_models_stay_when_everything_is_deleted_and_are_not_exported(client, dirs):

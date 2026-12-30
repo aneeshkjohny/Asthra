@@ -41,7 +41,9 @@ def guess(about: About) -> tuple[str, int]:
         if boxes[2] == 4 and beside:  # DETR and its successors
             return "outline" if pictures else "detect", _count(beside[0][2])
     if len(lists) == 1 and len(pictures) == 1 and pictures[0][1] == _MASKS:
-        return "outline", _count(lists[0][1], 4 + _MASKS)
+        return "outline", 0 if lists[0][2] == 6 + _MASKS else _count(lists[0][1], 4 + _MASKS)
+    if len(shapes) == 1 and "int" in about.outputs[0].type and (lists or pictures and pictures[0][1] == 1):
+        return "outline", 0  # for each point the number of its kind
     if len(shapes) == 1 and pictures:
         return ("depth", 0) if pictures[0][1] == 1 else ("outline", _count(pictures[0][1]))
     if len(shapes) == 1 and lists:

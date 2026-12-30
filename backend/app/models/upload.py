@@ -19,7 +19,7 @@ def of_messages(where: str = "", params: tuple = ()) -> set[str]:
 
 def of_runs(which: str = "1", params: tuple = ()) -> set[str]:
     """The pictures of the matching test runs."""
-    query = f"SELECT input FROM runs WHERE task IN ('picture', 'detect') AND ({which})"  # noqa: S608 - fixed text
+    query = f"SELECT input FROM runs WHERE task IN ('picture', 'detect', 'outline') AND ({which})"  # noqa: S608 - fixed text
     given = [json.loads(row["input"]) for row in db.get_all(query, params)]
     return {picture for g in given for picture in g.get("pictures", [g.get("picture")])}
 

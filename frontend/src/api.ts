@@ -215,8 +215,10 @@ export interface Stats {
 /** Something that a model found in a picture. */
 export interface FoundObject {
   name: string
-  score: number // how certain the model is, from 0 to 1
+  score?: number // how certain the model is of a single object, from 0 to 1
+  share?: number // of the picture, if the model does not tell the objects of a kind apart
   box: [left: number, top: number, width: number, height: number] // as shares of the picture
+  shape?: string // a PNG (as base64) of the size of the box, in which the rest is transparent
 }
 
 /** The events of a reply, as docs/reply-stream.md describes them. */
@@ -248,7 +250,7 @@ export interface ReviewOptions {
 
 /** What is given to a model in the playground. */
 export interface RunInput {
-  task: 'make' | 'review' | 'picture' | 'detect'
+  task: 'make' | 'review' | 'picture' | 'detect' | 'outline'
   /** What to make, the code to review, or the question about the picture. Empty for finding objects. */
   text: string
   /** The ID of an uploaded one. */

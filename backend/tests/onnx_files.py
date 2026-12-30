@@ -51,9 +51,9 @@ def constant(name: str, numbers: list[int]) -> bytes:
     return node("Constant", [], [name], (5, message((1, "value"), (5, data), (20, 4))))
 
 
-def numbers(name: str, rows: Rows) -> bytes:
-    """A node that gives these numbers, as a list for the one picture."""
-    data = message((1, 1), (1, len(rows)), (1, len(rows[0])), (2, FLOAT),
+def numbers(name: str, rows: Rows, size: list[int] | None = None) -> bytes:
+    """A node that gives these numbers, as a list for the one picture or in this form."""
+    data = message(*((1, n) for n in size or [1, len(rows), len(rows[0])]), (2, FLOAT),
                    (9, b"".join(struct.pack("<f", n) for row in rows for n in row)))
     return node("Constant", [], [name], (5, message((1, "value"), (5, data), (20, 4))))
 

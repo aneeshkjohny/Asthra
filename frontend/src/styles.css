@@ -861,6 +861,10 @@ details.models-part { margin: 0; border-top: 1px solid var(--border); padding-to
 .ob-frame.right > span { right: -2px; left: auto; }
 .ob-frame.off { opacity: 0.25; }
 .ob-frame.on { z-index: 1; border-width: 4px; }
+.ob-frame.shaped { border-color: transparent; outline: none; pointer-events: none; }
+.ob-frame.shaped.on:not(.spread) { border: 2px solid #fff; outline: 2px solid var(--kind); }
+.ob-frame.spread.on { border-width: 2px; }
+.ob-frame > i { position: absolute; inset: -2px; background: var(--kind); mask-size: 100% 100%; }
 .ob-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .ob-side .pg-note { margin: 0; }
 .ob-side h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }

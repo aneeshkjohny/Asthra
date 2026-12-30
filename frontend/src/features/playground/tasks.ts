@@ -13,6 +13,8 @@ export interface Task {
   /** What a model must be able to do, in the words of Ollama or of ONNX models, and what to say if none can. */
   needs: string
   lacking: string
+  /** It takes one or more pictures and no text, and shows what is in them. For ONNX models. */
+  finds?: boolean
   /** The name of the text that the model gets, and an example of it. */
   input?: string
   placeholder?: string
@@ -98,11 +100,20 @@ def find_user(name):
     },
   },
   {
-    id: 'detect', name: 'Detect Objects', icon: 'detect', group: 'Understand',
+    id: 'detect', name: 'Detect Objects', icon: 'detect', group: 'Understand', finds: true,
     needs: 'detect', lacking: 'None of your models can detect objects. Add one as an ONNX file. If you have done so, edit it to say what it does.',
     start: {
       title: 'See What a Model Finds',
       about: 'Choose one or more pictures. The model puts a frame around each object that it knows, and says how certain it is.',
+      examples: [],
+    },
+  },
+  {
+    id: 'outline', name: 'Outline Objects', icon: 'outline', group: 'Understand', finds: true,
+    needs: 'outline', lacking: 'None of your models can outline objects. Add one as an ONNX file. If you have done so, edit it to say what it does.',
+    start: {
+      title: 'See the Shapes That a Model Finds',
+      about: 'Choose one or more pictures. The model shows the shape of each object that it knows, or what each part of the picture is.',
       examples: [],
     },
   },

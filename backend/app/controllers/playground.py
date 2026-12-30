@@ -15,9 +15,10 @@ from ..views import stream
 router = APIRouter()
 
 
-def _server_for(task: str, model: str) -> Provider:
+def _server_for(body: RunIn) -> Provider:
     server = providers.current()
-    if task != "detect" and not config.ALLOW_CLOUD_MODELS and server.is_cloud_model(model):
+    own = body.pictures is not None  # an ONNX model, which this server does not run
+    if not own and not config.ALLOW_CLOUD_MODELS and server.is_cloud_model(body.model):
         raise HTTPException(400, "Cloud models are disabled on this server")
     return server
 
@@ -25,14 +26,14 @@ def _server_for(task: str, model: str) -> Provider:
 @router.post("/api/playground/runs")
 async def run(body: RunIn) -> StreamingResponse:
     """Give an input to a model and stream its result, in the form of docs/reply-stream.md."""
-    return stream.answer(playground.start(_server_for(body.task, body.model), body).listen())
+    return stream.answer(playground.start(_server_for(body), body).listen())
 
 
 @router.post("/api/playground/runs/{run_id}/results")
 async def add_result(run_id: str, body: ResultIn) -> StreamingResponse:
     """Give the input and settings of a run to another model."""
     same = playground.again(await run_in_threadpool(get_run, run_id), body.model)
-    return stream.answer(playground.start(_server_for(same.task, same.model), same, run_id).listen())
+    return stream.answer(playground.start(_server_for(same), same, run_id).listen())
 
 
 @router.post("/api/playground/instructions")

@@ -432,7 +432,7 @@ export default function App() {
 
         {openTests.map(task => (
           <Playground key={task} task={task} hidden={workspace !== 'playground' || task !== test} preferred={model}
-            models={task === 'detect' ? onnxModels : models} reachable={task === 'detect' || !modelsError} elsewhere={(task !== 'detect' && elsewhere) || ''}
+            {...(taskOf(task).finds ? { models: onnxModels, reachable: true, elsewhere: '' } : { models, reachable: !modelsError, elsewhere: elsewhere || '' })}
             opened={testRuns.opened?.task === task ? testRuns.opened : null} saved={testRuns.current[task] ?? null}
             onSaved={run => testRuns.show(task, run)} onError={setToast}
             onRetry={() => loadModels()} onAddModels={() => openSettings('models')} />
