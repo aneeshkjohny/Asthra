@@ -22,3 +22,4 @@ class About:
     inputs: list[Value]
     outputs: list[Value]
     metadata: dict[str, str]  # whatever its maker wrote down
+    names: list[str]  # of the objects that it finds, if the file has them

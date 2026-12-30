@@ -1,7 +1,7 @@
 """Pydantic request schemas shared across controllers."""
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 
 class Settings(BaseModel):
@@ -103,6 +103,24 @@ class ModelServer(BaseModel):
 class ModelDownload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(max_length=500)  # or a link
+
+
+_OneLine = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\r\n]*$")]
+
+
+class OnnxDescription(BaseModel):
+    """What a model that Asthra keeps itself does, and the names of the objects it knows."""
+    model_config = ConfigDict(extra="forbid")
+    does: Literal["detect", "outline", "depth"]
+    names: list[_OneLine] = Field(max_length=10_000)
+
+    @field_validator("names")
+    @classmethod
+    def without_empty_ones_at_the_end(cls, names: list[str]) -> list[str]:
+        """Those in between stay: the place of a name says which kind of object it is for."""
+        while names and not names[-1]:
+            names.pop()
+        return names
 
 
 class DeleteEverything(BaseModel):

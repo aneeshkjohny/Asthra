@@ -2,6 +2,7 @@
 
 It uses only the processor, and never loads operators from other libraries.
 """
+import ast
 import os
 from typing import Any
 
@@ -10,6 +11,7 @@ from .base import NONE_HERE, Unusable
 
 MEMORY = 8 * 1024 ** 3  # bytes, of which each thread reserves some
 THREADS = 16  # more hardly make one picture faster
+MOST_NAMES = 10_000
 
 
 def _out_of_memory(error: Exception) -> bool:
@@ -41,10 +43,29 @@ def _load(ort: Any, path: str) -> Any:
         raise Unusable(why) from e
 
 
+def _names(text: str) -> list[str]:
+    """The names of the objects, as Ultralytics writes them: {0: 'cat', 1: 'dog'}.
+
+    They are only read, never run. That happens in this process, because text that was made to do harm
+    can also crash the reader.
+    """
+    try:
+        found = ast.literal_eval(text)
+        if isinstance(found, dict):
+            found = [found.get(i, "") for i in range(max(found) + 1)] if max(found) < MOST_NAMES else []
+        if not isinstance(found, (list, tuple)):
+            return []
+        names = [" ".join(str(name).split())[:100] for name in found[:MOST_NAMES]]
+        return [name.encode("utf-8", "replace").decode() for name in names]  # half characters cannot be saved
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return []  # then the user gives them
+
+
 def _about(session: Any) -> dict[str, Any]:
+    metadata = session.get_modelmeta().custom_metadata_map
     return {**{side: [{"name": v.name, "shape": v.shape, "type": v.type} for v in values]
                for side, values in (("inputs", session.get_inputs()), ("outputs", session.get_outputs()))},
-            "metadata": session.get_modelmeta().custom_metadata_map}
+            "metadata": metadata, "names": _names(metadata.get("names", ""))}
 
 
 def _run(np: Any, session: Any) -> dict[str, Any]:

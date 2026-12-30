@@ -15,12 +15,14 @@ from .controllers import (
     data,
     model_server,
     models,
+    onnx_models,
     playground,
     projects,
     skills,
     uploads,
 )
 from .models import extraction
+from .onnx import store
 from .security import LOOPBACK_HOSTS, LocalOnlyGuard
 from .services import downloads, turns
 
@@ -31,6 +33,7 @@ async def lifespan(_: FastAPI):
         db.init_db()
         private.protect()
         extraction.forget_missing()
+        store.forget_unfinished()
         if config.RETENTION_DAYS:
             retention.remove_older_than(config.RETENTION_DAYS)
         await ollama_version.status()  # logs a warning if Ollama is out of date
@@ -56,6 +59,7 @@ def create_app() -> FastAPI:
     app.include_router(data.router)
     app.include_router(model_server.router)
     app.include_router(models.router)
+    app.include_router(onnx_models.router)
     app.include_router(playground.router)
 
     @app.get("/api/health")

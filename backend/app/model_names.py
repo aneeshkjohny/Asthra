@@ -6,6 +6,7 @@ HUB = "hf.co/"  # what Ollama calls models on Hugging Face
 _PART = r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}"
 _NAME = re.compile(rf"(?:hf\.co/{_PART}/{_PART}|(?:{_PART}/)?{_PART})(?::{_PART})?")
 _OWN = re.compile(rf"{_PART}(?::{_PART})?")
+PLAIN = re.compile(_PART)  # can be the name of a file
 _HOSTS = {"huggingface.co", "www.huggingface.co", "hf.co"}
 _NO_NAME = ValueError("That is not the name or the link of a model on Hugging Face or in the Ollama library.")
 
@@ -54,11 +55,21 @@ def cleaned(text: str) -> str:
     return name
 
 
-def own(text: str) -> str:
-    """The name for a model from a file of one's own, or a ValueError."""
+def _checked(text: str, form: re.Pattern[str]) -> str:
     name = text.strip().lower()
-    if not _OWN.fullmatch(name):
+    if not form.fullmatch(name):
         raise ValueError("Use only letters, numbers, dots, dashes and underscores for the name.")
+    return name
+
+
+def plain(text: str) -> str:
+    """The name for a model that Asthra keeps itself, or a ValueError."""
+    return _checked(text, PLAIN)
+
+
+def own(text: str) -> str:
+    """The name for a model from a file of one's own that goes to Ollama, or a ValueError."""
+    name = _checked(text, _OWN)
     if name.endswith((":cloud", "-cloud")):
         raise ValueError('A name that ends in "cloud" is for models that run on ollama.com.')
     return name
