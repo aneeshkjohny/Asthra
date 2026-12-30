@@ -21,6 +21,7 @@ export const KIND_ICON: Record<Attachment['kind'], IconName> = {
 const ABILITIES: [capability: string, shown: string][] = [
   ['completion', 'Chat'], ['vision', 'pictures'], ['tools', 'tools'], ['thinking', 'thinking'],
   ['embedding', 'Compares texts, not for chatting'],
+  ['pictures', 'Makes pictures'], ['video', 'Makes video'],
   ['detect', 'Detects objects'], ['outline', 'Outlines objects'], ['depth', 'Estimates depth'],
 ]
 

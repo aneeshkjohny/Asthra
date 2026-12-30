@@ -1,4 +1,7 @@
 """Finding models on Hugging Face. Nothing is asked there unless somebody searches."""
+import json
+import re
+
 import pytest
 
 GB = 1_000_000_000
@@ -23,8 +26,36 @@ def test_words_are_searched_among_the_models_that_ollama_can_use(client, hub):
          "capabilities": ["completion", "vision", "tools", "thinking"]},
         {"id": "b/Other-GGUF", "downloads": 7, "likes": 0, "restricted": True, "parameters": 0,
          "context": 0, "capabilities": ["completion"]}]}
-    assert len(hub.asked) == 1
-    assert "search=qwen+coder" in hub.asked[0] and "apps=ollama" in hub.asked[0]
+    assert sorted(re.findall("(?:apps|filter)=[a-z-]+", " ".join(hub.asked))) == [
+        "apps=ollama", "filter=text-to-image", "filter=text-to-video"]
+    assert all("search=qwen+coder" in asked for asked in hub.asked)
+
+
+def test_models_for_pictures_and_video_are_found_as_well(client, hub):
+    def answer(handler):
+        found = [{"id": "a/Text-GGUF", "downloads": 50, "pipeline_tag": "text-generation"}]
+        if "filter=text-to-image" in handler.path:
+            file = [{"rfilename": "x.safetensors"}]
+            found = [
+                {"id": "a/Painter", "downloads": 90, "pipeline_tag": "image-to-image", "siblings": file},
+                {"id": "a/Untold", "downloads": 80, "tags": ["text-to-image"], "siblings": file},
+                {"id": "a/Parts", "downloads": 70, "pipeline_tag": "text-to-image",
+                 "siblings": [{"rfilename": "unet/model.safetensors"}, {"rfilename": "x_lora.safetensors"}]}]
+        elif "filter=text-to-video" in handler.path:
+            found = [{"id": "a/Filmer", "downloads": 20, "pipeline_tag": "text-to-video", "siblings": [
+                {"rfilename": "y.gguf"}], "gguf": {"total": 5, "architecture": "wan"}}]
+        else:  # its publisher did not say what it is for, but its file does
+            found.append({"id": "a/Quiet-GGUF", "downloads": 10, "siblings": [{"rfilename": "z.gguf"}],
+                          "gguf": {"total": 5, "architecture": "sdxl", "context_length": 77}})
+        body = json.dumps(found).encode()
+        handler.send_response(200)
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+    hub.answers["*"] = (200, answer)
+    assert [(m["id"], m["capabilities"]) for m in find(client, "something").json()["models"]] == [
+        ("a/Painter", ["pictures"]), ("a/Untold", ["pictures"]), ("a/Text-GGUF", ["completion"]),
+        ("a/Filmer", ["video"]), ("a/Quiet-GGUF", ["pictures"])]
 
 
 def test_a_link_shows_the_versions_that_can_be_downloaded(client, hub):
@@ -42,7 +73,8 @@ def test_a_link_shows_the_versions_that_can_be_downloaded(client, hub):
     assert found["repo"] == {
         "id": "someone/Some-GGUF", "licence": "apache-2.0", "restricted": False, "split": 1,
         "downloads": 0, "likes": 5, "parameters": 8_000_000_000, "context": 4096,
-        "capabilities": ["completion", "vision"], "scores": [], "scores_of": "", "versions": [
+        "capabilities": ["completion", "vision"], "scores": [], "scores_of": "", "pictures": None,
+        "versions": [
             # With the file for reading pictures, which Ollama downloads as well.
             {"name": f"{name}:Q2_K", "label": "Q2_K", "size": 4 * GB, "balanced": False},
             {"name": f"{name}:Q4_K_M", "label": "Q4_K_M", "size": 6 * GB, "balanced": True},

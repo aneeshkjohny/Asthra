@@ -80,7 +80,7 @@ test('what is there of a model does not have to be downloaded', () => {
 test('a version that runs well is offered first', () => {
   const versions: ModelVersion[] = ([['UD-IQ2_M', 2], ['Q3_K_S', 3], ['Q3', 5], ['Q4', 8], ['Q8', 16]] as const)
     .map(([label, size]) => ({ name: label, label, size: size * GB, balanced: label === 'Q4' }))
-  const first = (d: Device | null) => bestVersion(versions, d)?.label
+  const first = (d: Device | null) => bestVersion(versions, size => fit(size, d))?.label
   expect(first(null)).toBe('Q4')
   expect(first(device(64, 24))).toBe('Q4') // not the largest: it would only be slower
   expect(first(device(64, 8))).toBe('Q3')

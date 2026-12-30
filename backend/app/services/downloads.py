@@ -83,8 +83,8 @@ def is_running(name: str) -> bool:
     return any(job.name == name and job.state == "running" for job in _jobs.values())
 
 
-def picture_model(name: str) -> dict[str, Any]:
-    return _once(name, lambda report: picture_models.install(name, report))
+def picture_model(note: picture_models.Note) -> dict[str, Any]:
+    return _once(note["name"], lambda report: picture_models.install(note, report))
 
 
 def program(name: str) -> dict[str, Any]:
