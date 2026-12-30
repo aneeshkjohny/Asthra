@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { describeTime, describeWhen, pageIn, suitedTo, taskOf } from './tasks'
+import { byDay, dayOf, describeTime, pageIn, suitedTo, taskOf, timeOf } from './tasks'
 
 const model = (name: string, ...capabilities: string[]) => ({ name, capabilities })
 
@@ -41,8 +41,12 @@ test('times are easy to read', () => {
   expect([0.42, 9.94, 9.96, 59.4, 59.6, 125].map(describeTime)).toEqual(['0.4 s', '9.9 s', '10 s', '59 s', '1 min 0 s', '2 min 5 s'])
 })
 
-test('a test of today has a time, and an older one a date', () => {
-  const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 5)
-  const when = (time: Date) => describeWhen(time.toISOString(), at(29, 23), 'en-GB')
-  expect([at(29, 9), at(28, 23), at(1, 0)].map(when)).toEqual(['09:05', '28 Dec', '1 Dec'])
+test('runs are grouped by day, in words where there are some', () => {
+  const run = (...at: [year: number, month: number, day: number, hour: number]) => ({ created_at: new Date(...at).toISOString() })
+  const runs = [run(2026, 0, 1, 9), run(2026, 0, 1, 0), run(2025, 11, 31, 23), run(2025, 11, 30, 8)]
+  const days = byDay(runs, new Date(2026, 0, 1, 12), 'en-GB')
+  expect(days.map(([day, items]) => [day.replace(',', ''), items.length])).toEqual([['Today', 2], ['Yesterday', 1], ['Tuesday 30 December 2025', 1]])
+  expect(days.flatMap(([, items]) => items)).toEqual(runs)
+  expect(dayOf(runs[3]!.created_at, new Date(2025, 11, 1), 'en-GB').replace(',', '')).toBe('Tuesday 30 December')
+  expect(timeOf(runs[0]!.created_at, 'en-GB')).toBe('09:00')
 })

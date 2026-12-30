@@ -1059,7 +1059,9 @@ def test_each_kind_of_test_keeps_its_own_input_and_goes_on(open_app, ollama):
     expect(page.get_by_role("note")).to_have_count(3)
     saved = earlier_runs(page).get_by_role("button", name="some code")
     expect(saved).to_have_attribute("aria-current", "true")
+    page.keyboard.press("Escape")
     open_playground(page)
+    earlier_runs(page)
     expect(saved).not_to_have_attribute("aria-current", "true")
     saved.click()  # leads to the kind of test it is
     expect(page.get_by_role("heading", name="Review Code", level=1)).to_be_visible()
@@ -1073,14 +1075,68 @@ def test_one_model_alone_cannot_be_compared(open_app):
 
 
 def earlier_runs(page):
-    return page.get_by_role("group", name="Earlier Runs")
+    """The drawer on the right, which is opened if it is not open yet."""
+    drawer = page.get_by_role("dialog", name="Earlier Runs")
+    if not drawer.is_visible():
+        page.get_by_role("button", name="Earlier Runs").click()
+    return drawer
+
+
+def test_the_earlier_tests_are_in_a_drawer_on_the_right(open_app, ollama):
+    page = open_app()
+    clock, drawer = (page.get_by_role(role, name="Earlier Runs") for role in ("button", "dialog"))
+    expect(clock).to_have_count(0)  # they have nothing to do with the chats
+    open_playground(page)
+    clock.click()
+    expect(drawer).to_contain_text("No Runs Yet")
+    page.keyboard.press("Escape")
+    expect(drawer).to_have_count(0)
+    expect(clock).to_be_focused()
+
+    page.get_by_label("What to Build").fill("make me a page")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.locator("iframe")).to_be_visible()
+    expect(page.get_by_role("navigation", name="Playground")).not_to_contain_text("Demo")
+    clock.click()
+    expect(drawer.get_by_role("group", name="Today").get_by_role("button", name="Demo")).to_contain_text(
+        "Generate Code · m1")
+    page.wait_for_function(SETTLED)
+    box = drawer.bounding_box()
+    assert box["x"] + box["width"] == 1280 and box["height"] == 800 and box["width"] < 450
+    drawer.get_by_role("button", name="More").click()
+    page.keyboard.press("Escape")  # closes the menu only
+    expect(page.get_by_role("button", name="Delete Run")).to_have_count(0)
+    expect(drawer).to_be_visible()
+    page.mouse.click(400, 400)  # beside it
+    expect(drawer).to_have_count(0)
+    clock.click()
+    drawer.get_by_role("button", name="Demo").click()
+    expect(drawer).to_have_count(0)  # it does not cover the result
+    clock.click()
+    page.keyboard.press("Control+k")  # a new chat
+    expect(page.get_by_label("Message")).to_be_visible()
+    expect(drawer).to_have_count(0)
+
+
+def test_the_drawer_fits_on_a_phone(open_app):
+    page = open_app(viewport={"width": 320, "height": 600})
+    open_playground(page)
+    page.get_by_label("What to Build").fill("make me a page")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.locator("iframe")).to_be_visible()
+    drawer = earlier_runs(page)
+    page.wait_for_function(SETTLED)
+    expect(drawer.get_by_role("button", name="Demo")).to_be_in_viewport(ratio=1)
+    expect(drawer.get_by_role("button", name="Close")).to_be_in_viewport(ratio=1)
+    assert drawer.evaluate("e => e.scrollWidth <= e.clientWidth")
+    assert drawer.bounding_box()["x"] >= 0
+    assert too_wide(page) == []
 
 
 def test_an_earlier_test_is_opened_again_with_its_results(open_app, ollama):
     ollama.models = ["m1", "m2"]
     page = open_app()
     open_playground(page)
-    expect(earlier_runs(page)).to_contain_text("None yet")
     page.get_by_label("What to Build").fill("make me a page")
     page.get_by_label("Creativity").fill("0.9")
     page.get_by_role("button", name="Compare").click()
@@ -1118,7 +1174,7 @@ def test_deleting_an_earlier_test_asks_first(open_app):
     expect(run).to_have_count(0)
     page.reload()
     open_playground(page)
-    expect(earlier_runs(page)).to_contain_text("None yet")
+    expect(earlier_runs(page)).to_contain_text("No Runs Yet")
 
 
 def test_opening_an_earlier_test_does_not_end_the_one_that_runs(open_app):
@@ -1126,12 +1182,11 @@ def test_opening_an_earlier_test_does_not_end_the_one_that_runs(open_app):
     open_playground(page)
     page.get_by_label("What to Build").fill("make me a page")
     page.get_by_role("button", name="Run", exact=True).click()
-    run = earlier_runs(page).get_by_role("button", name="Demo")
-    expect(run).to_be_visible()
+    expect(page.locator("iframe")).to_be_visible()
     page.get_by_label("What to Build").fill("write it slowly")
     page.get_by_role("button", name="Run", exact=True).click()
     expect(page.get_by_text("Writing…")).to_be_visible()
-    run.click()
+    earlier_runs(page).get_by_role("button", name="Demo").click()
     expect(page.locator(".toast")).to_contain_text("A test is running.")
     expect(page.get_by_text("Writing…")).to_be_visible()
     expect(page.get_by_label("What to Build")).to_have_value("write it slowly")
@@ -1297,6 +1352,9 @@ def test_no_serious_accessibility_findings(open_app, tmp_path):
     assert serious_findings(page) == [], "objects"
     page.get_by_title("Toggle Theme").click()
     assert serious_findings(page) == [], "objects, dark"
+    earlier_runs(page)
+    assert serious_findings(page) == [], "earlier runs, dark"
+    page.keyboard.press("Escape")
     page.get_by_role("group", name="Workspace").get_by_role("button", name="Chat").click()
     page.get_by_role("button", name="Settings for This Chat").click()
     expect(page.get_by_role("dialog")).to_be_visible()

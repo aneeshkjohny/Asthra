@@ -130,10 +130,25 @@ export function describeTime(seconds: number): string {
   return whole < 60 ? `${whole} s` : `${Math.floor(whole / 60)} min ${whole % 60} s`
 }
 
-/** The time for today, and the day for anything older. */
-export function describeWhen(time: string, now = new Date(), locale?: string): string {
+export const timeOf = (time: string, locale?: string) =>
+  new Date(time).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+
+/** The day of a time, in the words that one would use on the day `now`. */
+export function dayOf(time: string, now = new Date(), locale?: string): string {
   const then = new Date(time)
-  return then.toDateString() === now.toDateString()
-    ? then.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-    : then.toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  if (then.toDateString() === now.toDateString()) return 'Today'
+  if (then.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  const year = then.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+  return then.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year })
+}
+
+/** What was made on the same day together, in the same order. */
+export function byDay<T extends { created_at: string }>(items: T[], now?: Date, locale?: string): [day: string, items: T[]][] {
+  const days = new Map<string, T[]>()
+  for (const item of items) {
+    const day = dayOf(item.created_at, now, locale)
+    days.set(day, [...(days.get(day) ?? []), item])
+  }
+  return [...days]
 }
