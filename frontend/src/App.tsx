@@ -78,7 +78,7 @@ export default function App() {
   const [openTests, setOpenTests] = useState<TaskId[]>([]) // each keeps its input and its results
   const testRuns = useRuns(setToast)
   const {
-    models, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
+    models, onnxModels, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
     ollamaWarning, dismissOllamaWarning, dataInfo, elsewhere,
   } = useModels()
   const {
@@ -551,6 +551,7 @@ export default function App() {
           skills={skills}
           onSkillsChanged={refreshSkills}
           models={models}
+          onnxModels={onnxModels}
           modelsReachable={!modelsError}
           elsewhere={elsewhere || ''}
           arriving={arriving}

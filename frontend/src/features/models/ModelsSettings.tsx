@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { api, type Model } from '../../api'
+import { api, type Model, type OnnxModel } from '../../api'
 import { Icon } from '../../Icon'
 import { describeModel, fmtBytes } from '../../util'
 import { ModelServerSettings } from '../settings/ModelServerSettings'
 import { AddModel } from './AddModel'
-import { progress } from './models'
+import { DescribeOnnx } from './DescribeOnnx'
+import { describeOnnx, isOnnx, progress } from './models'
 import type { Downloads } from './useDownloads'
 
 interface Props {
-  models: Model[]
+  models: Model[] // of Ollama
+  onnx: OnnxModel[]
   reachable: boolean
   elsewhere: string // the other computer that the models are on, if they are on one
   arriving: Downloads
@@ -17,14 +19,15 @@ interface Props {
 }
 
 /** Everything about models: those on their way, adding one, those that are there, and the server they are on. */
-export function ModelsSettings({ models, reachable, elsewhere, arriving, onChanged, onError }: Props) {
-  const [removing, setRemoving] = useState<string | null>(null) // asks first
+export function ModelsSettings({ models, onnx, reachable, elsewhere, arriving, onChanged, onError }: Props) {
+  const [removing, setRemoving] = useState<Model | null>(null) // asks first
+  const [describing, setDescribing] = useState('') // the name of an ONNX model
   const { downloads, upload } = arriving
 
-  async function remove(name: string) {
+  async function remove(model: Model) {
     setRemoving(null)
     try {
-      await api.removeModel(name)
+      await (isOnnx(model) ? api.removeOnnxModel(model.name) : api.removeModel(model.name))
     } catch (e) {
       onError(`Error: ${e instanceof Error ? e.message : e}`)
     }
@@ -58,23 +61,26 @@ export function ModelsSettings({ models, reachable, elsewhere, arriving, onChang
         </section>
       )}
 
-      {reachable && <AddModel models={models} arriving={arriving} />}
+      <AddModel models={models} reachable={reachable} arriving={arriving} onChanged={onChanged} />
 
-      {reachable && (
+      {(reachable || onnx.length > 0) && (
         <section className="models-part" aria-label="Installed Models">
           <h3>Installed Models</h3>
-          {models.length === 0 && <p className="hint">None yet.</p>}
+          {models.length + onnx.length === 0 && <p className="hint">None yet.</p>}
           <div className="model-list">
-            {models.map(m => (
-              <div className="model-row" key={m.name}>
-                <span className="model-row-text"><b>{m.name}</b><span className="model-about">{[m.size ? fmtBytes(m.size) : '', describeModel(m)].filter(Boolean).join(' · ')}</span></span>
-                {removing === m.name ? (
+            {[...(reachable ? models : []), ...onnx].map(m => isOnnx(m) && describing === m.name ? (
+              <DescribeOnnx key={`onnx ${m.name}`} model={m} onDone={() => { setDescribing(''); onChanged() }} />
+            ) : (
+              <div className="model-row" key={`${m.program} ${m.name}`}>
+                <span className="model-row-text"><b>{m.name}</b><span className="model-about">{[m.size ? fmtBytes(m.size) : '', isOnnx(m) ? describeOnnx(m) : describeModel(m), isOnnx(m) && elsewhere && 'on this computer'].filter(Boolean).join(' · ')}</span></span>
+                {isOnnx(m) && removing !== m && <button className="skills-row-del" title="Edit" aria-label={`Edit ${m.name}`} onClick={() => setDescribing(m.name)}><Icon name="edit" size={16} /></button>}
+                {removing === m ? (
                   <span className="skills-row-confirm">
-                    <button className="btn btn-danger" onClick={() => remove(m.name)}>Remove</button>
+                    <button className="btn btn-danger" onClick={() => remove(m)}>Remove</button>
                     <button className="btn btn-ghost" autoFocus onClick={() => setRemoving(null)}>Keep</button>
                   </span>
                 ) : (
-                  <button className="skills-row-del" title="Remove" aria-label={`Remove ${m.name}`} onClick={() => setRemoving(m.name)}><Icon name="trash" size={16} /></button>
+                  <button className="skills-row-del" title="Remove" aria-label={`Remove ${m.name}`} onClick={() => setRemoving(m)}><Icon name="trash" size={16} /></button>
                 )}
               </div>
             ))}
@@ -84,7 +90,7 @@ export function ModelsSettings({ models, reachable, elsewhere, arriving, onChang
 
       <details className="models-part more" open={!reachable || undefined}>
         <summary>Model Server<span className="model-state">{reachable ? elsewhere || 'This computer' : 'Not reachable'}</span></summary>
-        <p className="hint">The Ollama that runs the models. All of the above is on its computer.</p>
+        <p className="hint">The Ollama that runs the models for chats and code, and keeps them on its computer. ONNX models are always on this one.</p>
         <ModelServerSettings onChanged={onChanged} />
       </details>
     </>

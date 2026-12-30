@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import type { Device, ModelVersion } from '../../api'
-import { bestVersion, describeDevice, fit, nameFor, parameterSize, progress, sameModel, usualSize } from './models'
+import type { Device, ModelVersion, OnnxModel } from '../../api'
+import { bestVersion, describeDevice, describeOnnx, fit, nameFor, namesIn, parameterSize, progress, sameModel, usualSize } from './models'
 
 const GB = 1024 ** 3
 
@@ -17,6 +17,22 @@ test('a file gives its model a name that Ollama takes', () => {
   expect(nameFor('My Model (v2).Q4_K_M.gguf')).toBe('my-model-v2.q4_k_m')
   expect(nameFor('--Ünïcode--.GGUF')).toBe('n-code')
   expect(nameFor(`${'a'.repeat(200)}.gguf`)).toHaveLength(80)
+})
+
+test('an ONNX model says what it does and how many kinds of objects it knows', () => {
+  expect(nameFor('My Shop v2.ONNX')).toBe('my-shop-v2')
+  const model = (does: string, kinds: number, ...names: string[]) =>
+    describeOnnx({ capabilities: does ? [does] : [], parameter_size: '', kinds, names } as unknown as OnnxModel)
+  expect(model('detect', 80)).toBe('Detects objects of 80 kinds · ONNX')
+  expect(model('detect', 0, 'cat')).toBe('Detects objects of 1 kind · ONNX')
+  expect(model('outline', 0)).toBe('Outlines objects · ONNX')
+  expect(model('depth', 5)).toBe('Estimates depth · ONNX')
+  expect(model('', 5)).toBe('Say what it does before you use it · ONNX')
+})
+
+test('an empty line keeps the place of a kind without a name', () => {
+  expect(namesIn(' cat \r\n\ndog\n\n')).toEqual(['cat', '', 'dog'])
+  expect(namesIn(' \n')).toEqual([])
 })
 
 test('a name without a version means the latest one', () => {

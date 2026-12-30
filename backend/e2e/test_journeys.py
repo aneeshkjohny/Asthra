@@ -4,6 +4,7 @@ import struct
 import zlib
 from itertools import pairwise
 
+import onnx_files
 import pytest
 from conftest import FRONTEND, free_port
 from playwright.sync_api import expect
@@ -409,7 +410,7 @@ def test_a_model_of_ones_own_is_added_and_removed_again(open_app, ollama):
     add = tab.get_by_role("button", name="Add Model", exact=True)
     tab.get_by_label("Model File").set_input_files(
         {"name": "weights.gguf", "mimeType": "", "buffer": b"PK something else"})
-    expect(tab.get_by_text("This is not a GGUF file.")).to_be_visible()
+    expect(tab.get_by_text("This is not a GGUF or ONNX file.")).to_be_visible()
     expect(add).to_be_disabled()
     tab.get_by_label("Model File").set_input_files(
         {"name": "My Model.gguf", "mimeType": "", "buffer": b"GGUF" + bytes(3_000_000)})
@@ -424,6 +425,61 @@ def test_a_model_of_ones_own_is_added_and_removed_again(open_app, ollama):
     installed.get_by_role("button", name="Remove", exact=True).click()
     expect(installed).not_to_contain_text("my-model")
     assert ollama.models == ["m1"]
+
+
+def add_onnx(tab, name, data):
+    tab.get_by_role("button", name="Add Your Own Model…").click()
+    tab.get_by_label("Model File").set_input_files({"name": name, "mimeType": "", "buffer": data})
+    tab.get_by_role("button", name="Add Model", exact=True).click()
+
+
+def test_an_onnx_model_is_added_described_and_removed(open_app, ollama):
+    pytest.importorskip("onnxruntime")
+    page = open_app()
+    tab = models_tab(page, ollama)
+    add_onnx(tab, "broken.onnx", b"nothing")
+    expect(tab.get_by_role("alert").filter(has_text="is no ONNX model")).to_be_visible()
+    tab.get_by_role("button", name="Cancel").click()
+
+    add_onnx(tab, "My Shop.onnx", onnx_files.double())
+    names, save = tab.get_by_label("Names of the Objects"), tab.get_by_role("button", name="Save")
+    expect(names).to_have_value("cat")  # from the file
+    expect(tab.get_by_text("Its file does not say what it does.")).to_be_visible()
+    expect(save).to_be_disabled()
+    tab.get_by_label("What my-shop Does").select_option("Detect Objects")
+    names.fill("cat\n\ndog\n")
+    assert serious_findings(page) == [], "describing a model"
+    save.click()
+    installed = tab.get_by_role("region", name="Installed Models")
+    expect(installed).to_contain_text("Detects objects of 3 kinds · ONNX")
+
+    page.reload()
+    model_button(page).click()
+    expect(page.get_by_role("menuitemradio")).to_have_count(1)  # it is nothing to chat with
+    page.get_by_role("menuitem", name="Add Models…").click()
+    installed.get_by_role("button", name="Edit my-shop").click()
+    expect(names).to_have_value("cat\n\ndog")
+    tab.get_by_label("What my-shop Does").select_option("Estimate Depth")
+    expect(names).to_have_count(0)
+    save.click()
+    expect(installed).to_contain_text("Estimates depth · ONNX")
+    installed.get_by_role("button", name="Remove my-shop").click()
+    installed.get_by_role("button", name="Remove", exact=True).click()
+    expect(installed).not_to_contain_text("my-shop")
+    expect(installed).to_contain_text("m1")
+
+
+def test_onnx_models_do_not_need_ollama(open_app):
+    pytest.importorskip("onnxruntime")
+    page = open_app(ollama_url="http://127.0.0.1:9")
+    page.get_by_role("button", name="Settings", exact=True).click()
+    page.get_by_role("button", name="Models", exact=True).click()
+    tab = page.get_by_role("dialog", name="Settings", exact=True)
+    expect(tab.get_by_text("only ONNX models can be added")).to_be_visible()
+    add_onnx(tab, "shop.onnx", onnx_files.double())
+    tab.get_by_role("button", name="Later").click()
+    installed = tab.get_by_role("region", name="Installed Models")
+    expect(installed).to_contain_text("Say what it does before you use it · ONNX")
 
 
 def test_a_chat_uses_the_width_of_the_window_but_the_input_box_does_not(open_app):

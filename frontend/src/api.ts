@@ -33,6 +33,15 @@ export interface Model {
   quantization: string
   capabilities: string[]
   changed?: boolean // not the build that models.json describes
+  program?: 'ollama' | 'onnx' // what runs it
+}
+
+/** A model that Asthra keeps and runs itself. It can `detect`, `outline` or `depth`, or that is not known. */
+export interface OnnxModel extends Model {
+  program: 'onnx'
+  names: string[] // of the objects, in the order of the model
+  kinds: number // how many it knows, or 0
+  assumed: boolean // the names are not from its file
 }
 
 /** A model on its way to the model server. */
@@ -365,6 +374,19 @@ export const api = {
     return fetch(`${BASE}/api/models?name=${encodeURIComponent(name)}`, { method: 'DELETE' }).then(ok)
   },
 
+  /** These are there without Ollama too. */
+  onnxModels(): Promise<OnnxModel[]> {
+    return fetch(`${BASE}/api/models/onnx`).then(r => json<OnnxModel[]>(r))
+  },
+
+  describeOnnxModel(name: string, does: string, names: string[]): Promise<void> {
+    return fetch(`${BASE}/api/models/onnx?name=${encodeURIComponent(name)}`, sending('PUT', { does, names })).then(ok)
+  },
+
+  removeOnnxModel(name: string): Promise<void> {
+    return fetch(`${BASE}/api/models/onnx?name=${encodeURIComponent(name)}`, { method: 'DELETE' }).then(ok)
+  },
+
   suggestedModels(): Promise<SuggestedModel[]> {
     return fetch(`${BASE}/api/models/suggested`).then(r => json<SuggestedModel[]>(r))
   },
@@ -390,12 +412,15 @@ export const api = {
   },
 
   /** Not with fetch, which cannot say how much of a file has been sent. */
-  addOwnModel(name: string, file: File, onProgress: (sent: number) => void, stop: AbortSignal): Promise<void> {
+  addOwnModel(kind: 'own' | 'onnx', name: string, file: File, onProgress: (sent: number) => void, stop: AbortSignal): Promise<Response> {
     return new Promise((resolve, reject) => {
       const request = new XMLHttpRequest()
-      request.open('POST', `${BASE}/api/models/own?name=${encodeURIComponent(name)}`)
+      request.open('POST', `${BASE}/api/models/${kind}?name=${encodeURIComponent(name)}`)
       request.upload.onprogress = e => onProgress(e.loaded)
-      request.onload = () => ok(new Response(request.responseText, { status: request.status })).then(resolve, reject)
+      request.onload = () => {
+        const answer = new Response(request.responseText, { status: request.status })
+        ok(answer.clone()).then(() => resolve(answer), reject)
+      }
       request.onerror = () => reject(new Error('The file could not be sent. Is Asthra still running?'))
       request.onabort = () => reject(new Error('Cancelled'))
       stop.addEventListener('abort', () => request.abort())
