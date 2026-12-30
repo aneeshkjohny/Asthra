@@ -7,8 +7,8 @@ import time
 
 import onnx_files as onnx
 import pytest
+from PIL import Image
 
-np = pytest.importorskip("numpy")
 pytest.importorskip("onnxruntime")
 X, Y = onnx.value("x", [1, 2]), onnx.value("y", [1, 2])
 MISSING = "needs something that ONNX Runtime 1.32.0 does not have"
@@ -35,6 +35,13 @@ def save(tmp_path):
     return save
 
 
+@pytest.fixture()
+def picture(tmp_path):
+    path = tmp_path / "photo.png"
+    Image.new("RGB", (40, 20)).save(path)
+    return str(path)
+
+
 def why_not(work):
     from app.onnx import Unusable
 
@@ -50,13 +57,6 @@ def test_what_a_file_says_about_itself(isolated, save):
     assert about.metadata == {"names": "{0: 'cat'}"}
 
 
-def test_a_model_is_run_with_an_input(isolated, save):
-    nodes = [onnx.node("Add", ["x", "x"], ["y"]), onnx.node("Neg", ["x"], ["z"])]
-    path = save(onnx.model(onnx.graph(nodes, [X], [Y, onnx.value("z", [1, 2])])))
-    twice, negative = asyncio.run(isolated.run(path, np.array([[1.5, 2]], np.float32)))
-    assert (twice.tolist(), negative.tolist(), twice.dtype) == ([[3, 4]], [[-1.5, -2]], np.float32)
-
-
 @pytest.mark.parametrize("data, says", [
     (b"", "is damaged, or is no ONNX model"), (b"This is a text.", "is damaged, or is no ONNX model"),
     (onnx.double()[:-9], "is damaged, or is no ONNX model"),
@@ -66,7 +66,7 @@ def test_a_model_is_run_with_an_input(isolated, save):
     (onnx.model(onnx.graph([onnx.node("Add", ["x", "x"], ["y"])], [X], [Y]), version=99), MISSING)])
 def test_a_file_that_cannot_be_used_says_why(isolated, save, data, says):
     assert says in why_not(isolated.about(save(data)))
-    assert says in why_not(isolated.run(save(data), np.ones((1, 2), np.float32)))
+    assert says in why_not(isolated.detect(save(data), [], 0))
 
 
 @pytest.mark.parametrize("place", ["other.bin", "../secret.bin", "absolute"])
@@ -82,17 +82,8 @@ def test_a_model_cannot_read_a_second_file(isolated, save, tmp_path, monkeypatch
         path = save(onnx.model(onnx.graph([constant, add], [X], [Y])))
     else:
         path = save(onnx.model(onnx.graph([add], [X], [Y], (data,))))
-    for work in (isolated.about(path), isolated.run(path, np.ones((1, 2), np.float32))):
+    for work in (isolated.about(path), isolated.detect(path, [], 0)):
         assert "one file" in why_not(work)
-
-
-def test_an_input_that_does_not_fit_says_so(isolated, save):
-    path = save(onnx.model(onnx.graph([onnx.node("Add", ["x", "x"], ["y"])], [X], [Y])))
-    assert "with this input" in why_not(isolated.run(path, np.ones((1, 3), np.float32)))
-    assert "with this input" in why_not(isolated.run(path, np.ones((1, 2), np.int64)))
-    two = [X, onnx.value("z", [1, 2])]
-    path = save(onnx.model(onnx.graph([onnx.node("Add", ["x", "z"], ["y"])], two, [Y])))
-    assert "needs 2 inputs" in why_not(isolated.run(path, np.ones((1, 2), np.float32)))
 
 
 def test_a_model_that_is_gone_is_not_called_damaged(isolated, tmp_path):
@@ -103,7 +94,7 @@ def test_a_model_that_is_gone_is_not_called_damaged(isolated, tmp_path):
 @pytest.mark.parametrize("code", ["import os; os.abort()", "raise SystemExit(3)", "print('not an answer')"])
 def test_a_crash_is_reported(isolated, save, monkeypatch, code):
     monkeypatch.setattr(isolated, "COMMAND", [sys.executable, "-c", code])
-    assert "stopped unexpectedly" in why_not(isolated.run(save(b""), np.ones(1)))
+    assert "stopped unexpectedly" in why_not(isolated.detect(save(b""), [], 0))
 
 
 def test_a_model_that_takes_too_long_is_ended(isolated, save, monkeypatch, tmp_path):
@@ -112,7 +103,7 @@ def test_a_model_that_takes_too_long_is_ended(isolated, save, monkeypatch, tmp_p
     monkeypatch.setattr(isolated, "COMMAND", [sys.executable, "-c", code])
     monkeypatch.setattr(isolated, "KILL_AFTER", 1)
     begin = time.monotonic()
-    assert "took too long" in why_not(isolated.run(save(b""), np.ones(1)))
+    assert "took too long" in why_not(isolated.detect(save(b""), [], 0))
     assert time.monotonic() - begin < 10
 
 
@@ -122,7 +113,7 @@ def test_stopping_ends_the_process_and_leaves_nothing(isolated, save, monkeypatc
     monkeypatch.setattr(isolated, "COMMAND", [sys.executable, "-c", code])
 
     async def stop():
-        work = asyncio.create_task(isolated.run(save(b""), np.ones(1)))
+        work = asyncio.create_task(isolated.detect(save(b""), [], 0))
         while not marker.exists():
             await asyncio.sleep(0.02)
         work.cancel()
@@ -141,10 +132,11 @@ def test_a_computer_without_the_packages_says_so(client, monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="other systems do not enforce this limit")
-def test_a_model_that_needs_too_much_memory_says_so(isolated, save):
-    nodes = [onnx.constant("size", [2 ** 33, 2]), onnx.node("Expand", ["x", "size"], ["y"])]  # 64 GB
-    path = save(onnx.model(onnx.graph(nodes, [X], [onnx.value("y", ["n", 2])])))
-    assert "too much memory" in why_not(isolated.run(path, np.ones((1, 2), np.float32)))
+def test_a_model_that_needs_too_much_memory_says_so(isolated, save, picture):
+    nodes = [onnx.constant("size", [2 ** 24, 3, 32, 32]), onnx.node("Expand", ["x", "size"], ["y"])]
+    path = save(onnx.model(onnx.graph(nodes, [onnx.value("x", [1, 3, 32, 32])],  # that is 192 GB
+                                      [onnx.value("y", ["n", 3, 32, 32])])))
+    assert "too much memory" in why_not(isolated.detect(path, [picture], 0))
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="other systems do not enforce this limit")

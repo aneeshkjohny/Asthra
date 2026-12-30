@@ -945,6 +945,102 @@ def test_it_says_so_if_no_model_can_look_at_pictures(open_app):
     expect(page.get_by_role("dialog")).to_be_visible()
 
 
+def onnx_model(page, name, *found):
+    """Add a model that finds these in any picture, each with its centre, size, kind and certainty."""
+    pytest.importorskip("onnxruntime")
+    rows = [[0.0] * 60 for _ in range(7)]
+    for i, (*box, kind, score) in enumerate(found):
+        for row, number in enumerate(box):
+            rows[row][i] = number
+        rows[4 + kind][i] = score
+    data = onnx_files.finds({"y": rows}, names="['cat', 'dog', 'bird']", size=[100, 100])
+    at = page.url.rstrip("/") + f"/api/models/onnx?name={name}"
+    assert page.request.post(at, data=data, headers={"Content-Type": "application/octet-stream"}).ok
+    page.reload()
+
+
+def detected(page, model="finder"):
+    result = page.get_by_role("article", name=f"Result of {model}")
+    objects = result.get_by_role("group", name=re.compile("^Objects")).get_by_role("button")
+    return result, result.locator(".ob-frame"), objects
+
+
+def test_objects_are_shown_on_the_picture(open_app, tmp_path):
+    page = open_app(ollama_url="http://127.0.0.1:9")  # it is not needed
+    onnx_model(page, "finder", (25, 50, 30, 20, 0, 0.9), (75, 50, 20, 20, 0, 0.42), (50, 40, 10, 10, 1, 0.7))
+    open_playground(page, "Detect Objects")
+    run = page.get_by_role("button", name="Run", exact=True)
+    expect(run).to_be_disabled()
+    page.get_by_label("Pictures", exact=True).set_input_files(png(tmp_path))  # wider than high
+    run.click()
+    result, frames, objects = detected(page)
+    expect(result).to_contain_text("ms for a picture")
+    expect(frames).to_have_text(["cat 90%", "dog 70%"])
+    expect(objects).to_have_text(["cat90%", "dog70%"])
+    picture, frame = result.get_by_role("img").bounding_box(), frames.first.bounding_box()
+    shares = [(frame["x"] - picture["x"]) / picture["width"], (frame["y"] - picture["y"]) / picture["height"],
+              frame["width"] / picture["width"], frame["height"] / picture["height"]]
+    assert shares == pytest.approx([0.1, 0.35, 0.3, 0.3], abs=0.01)
+
+    page.get_by_label("Minimum Certainty").fill("40")  # at once, without another run
+    kinds = result.get_by_role("group", name="Kinds of Objects").get_by_role("button")
+    expect(kinds).to_have_text(["cat2", "dog1"])
+    expect(result.get_by_role("status").filter(has_text="3 objects")).to_be_visible()
+    expect(frames).to_have_count(3)
+    kinds.first.click()
+    expect(kinds.first).to_have_attribute("aria-pressed", "false")
+    expect(frames).to_have_text(["dog 70%"])
+    expect(objects).to_have_text(["dog70%"])
+    kinds.first.click()
+    objects.last.click()
+    expect(objects.last).to_have_attribute("aria-pressed", "true")
+    expect(result.locator(".ob-frame.on")).to_have_text("cat 42%")
+    page.get_by_label("Minimum Certainty").fill("95")
+    expect(result).to_contain_text("Nothing that is at least 95% certain.")
+
+    page.reload()
+    open_playground(page, "Detect Objects")
+    earlier_runs(page).get_by_role("button", name="cat, dog").click()
+    expect(objects).to_have_text(["cat90%", "dog70%"])
+
+
+def test_two_models_find_objects_in_several_pictures(open_app, tmp_path):
+    page = open_app()
+    onnx_model(page, "finder", (50, 50, 30, 20, 0, 0.9))
+    onnx_model(page, "other", (50, 50, 30, 20, 1, 0.8), (20, 50, 10, 20, 0, 0.6))
+    open_playground(page, "Detect Objects")
+    choose = page.get_by_label("Pictures", exact=True)
+    photo = png(tmp_path)
+    choose.set_input_files([photo, photo])
+    expect(page.get_by_role("button", name="Remove Picture 2")).to_be_visible()
+    choose.set_input_files(photo)
+    page.get_by_role("button", name="Remove Picture 3").click()
+    expect(page.get_by_role("button", name="Remove Picture 3")).to_have_count(0)
+    page.get_by_role("button", name="Compare").click()
+    page.get_by_role("button", name="Run Both").click()
+    first, frames, _ = detected(page)
+    second, others, _ = detected(page, "other")
+    expect(others).to_have_count(4)
+    expect(frames).to_have_count(2)
+    of_one = second.get_by_role("group", name="Objects in Picture 2").get_by_role("button")
+    expect(of_one).to_have_text(["dog80%", "cat60%"])
+    colours = [f.get_attribute("data-colour") for f in (frames.first, others.filter(has_text="cat").first)]
+    assert colours[0] == colours[1]  # so that they can be compared
+    first.get_by_title("Hide").click()
+    expect(others).to_have_count(2)  # hidden in both
+    expect(first).to_contain_text("All kinds are hidden.")
+    assert others.first.locator("b").is_hidden()  # where it is narrow, there is only the certainty
+
+
+def test_without_a_model_that_detects_objects_there_is_a_way_to_add_one(open_app):
+    page = open_app()
+    open_playground(page, "Detect Objects")
+    result = page.get_by_role("article")
+    expect(result).to_contain_text("None of your models can detect objects.")
+    result.get_by_role("button", name="Add Models…").click()
+    expect(page.get_by_role("dialog").get_by_role("button", name="Add Your Own Model…")).to_be_visible()
+
+
 def test_each_kind_of_test_keeps_its_own_input_and_goes_on(open_app, ollama):
     page = open_app()
     open_playground(page)
@@ -1103,6 +1199,23 @@ def test_reviews_and_pictures_fit_into_the_window(open_app, ollama, tmp_path, ta
     assert too_wide(page) == []
 
 
+@pytest.mark.parametrize("width", [1440, 900, 390, 320])
+def test_objects_in_pictures_fit_into_the_window(open_app, tmp_path, width):
+    page = open_app(viewport={"width": width, "height": 800})
+    for name in ("finder", "a-model-with-quite-a-long-name"):
+        onnx_model(page, name, *((97, 50, 6, 6, i, 0.9) for i in range(3)), (50, 20, 100, 30, 0, 0.8))
+    open_playground(page, "Detect Objects")
+    page.get_by_label("Pictures", exact=True).set_input_files([png(tmp_path)] * 2)
+    page.get_by_role("button", name="Compare").click()
+    page.get_by_role("button", name="Run Both").click()
+    expect(page.locator(".ob-frame")).to_have_count(16)
+    for picture in page.locator(".ob-picture img").all():
+        size = picture.bounding_box()
+        assert abs(size["width"] / size["height"] - 1.5) < 0.02, "not squeezed"
+        assert size["height"] <= 650, "whole"
+    assert too_wide(page) == []
+
+
 def test_the_accent_colour_is_kept_and_stays_readable(open_app):
     page = open_app()
     new_chat = page.locator(".new-chat-btn")
@@ -1150,8 +1263,9 @@ def serious_findings(page):
     return found
 
 
-def test_no_serious_accessibility_findings(open_app):
+def test_no_serious_accessibility_findings(open_app, tmp_path):
     page = open_app()
+    onnx_model(page, "finder", *((25 * i + 25, 50, 20, 20, i, 0.9) for i in range(3)))
     assert serious_findings(page) == [], "empty start screen"
     send(page, "make me a page")
     assert serious_findings(page) == [], "a chat"
@@ -1174,7 +1288,15 @@ def test_no_serious_accessibility_findings(open_app):
     assert serious_findings(page) == [], "a review"
     open_playground(page, "Ask About a Picture")
     assert serious_findings(page) == [], "no model for pictures"
+    open_playground(page, "Detect Objects")
+    page.get_by_label("Pictures", exact=True).set_input_files(png(tmp_path))
+    page.get_by_role("button", name="Run", exact=True).click()
+    kinds = page.get_by_role("group", name="Kinds of Objects").get_by_role("button")
+    expect(kinds).to_have_count(3)
+    kinds.last.click()
+    assert serious_findings(page) == [], "objects"
     page.get_by_title("Toggle Theme").click()
+    assert serious_findings(page) == [], "objects, dark"
     page.get_by_role("group", name="Workspace").get_by_role("button", name="Chat").click()
     page.get_by_role("button", name="Settings for This Chat").click()
     expect(page.get_by_role("dialog")).to_be_visible()

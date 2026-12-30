@@ -21,13 +21,14 @@ data: {"type": "done", "reason": "stop", "stats": {"duration_s": 2.0, "eval_coun
 | `sources` | The model got only parts of these files, because they are long | `files`, each with `name`, `pages` (numbers, for a PDF), `parts` (how many it got) and `of` (how many there are) |
 | `delta` | The next piece of the reply | `text` |
 | `thinking` | The next piece of the model's reasoning | `text` |
+| `objects` | Only in the playground: what a model found in one of the pictures | `picture` (its ID) and `items`, the most certain first, each with `name`, `score` (from 0 to 1, and at least 0.05) and `box`: left, top, width and height as shares of the picture as it is shown |
 | `tool` | A tool was used | `name`, `args`, `result` |
-| `done` | The reply is complete, and saved | `reason`, and `stats` unless it was stopped, by you or for repeating itself. In the playground also `run`, the ID under which the result was saved |
+| `done` | The reply is complete, and saved | `reason`, and `stats` unless it was stopped, by you or for repeating itself. In the playground also `run`, the ID under which the result was saved. For finding objects, `stats` has only `duration_s` and `picture_s`, the time of the model for one picture |
 | `error` | The reply failed. What there was of it is saved | `text`, `code`, and `status` if the model server gave one |
 
 - The last event is always one `done` or one `error`. A stream that ends without either was interrupted.
 - `reason` is `stop` (the model was finished), `length` (it ran out of tokens), `tool_limit` (it kept asking for tools), `repetition` (it kept writing the same, which is saved only once), `stopped` (by you), or another word from the model server.
-- `code` is `runtime_unavailable` (no connection to the model server), `timeout` (it did not answer), `model_error` (it reported a problem), `too_long` (only in the playground: the input does not fit into what the model can read), `no_picture` (only in the playground: the picture was deleted), `interrupted`, `not_saved` or `internal`.
+- `code` is `runtime_unavailable` (no connection to the model server), `timeout` (it did not answer), `model_error` (it reported a problem), `too_long` (only in the playground: the input does not fit into what the model can read), `no_picture` (only in the playground: the picture was deleted), `no_vision` (only in the playground: the model cannot look at pictures), `bad_picture` (only for finding objects: a picture cannot be read), `interrupted`, `not_saved` or `internal`.
 - A line that starts with a colon is a comment. One is sent after every 15 seconds without an event, so that nothing in between takes the connection for dead.
 - In the playground, only a complete result is saved: not one that ended with `error` or `stopped`, or without a word.
 - Closing the connection ends the reply. To end it and know when it has been saved, use `POST /api/conversations/{id}/stop`.

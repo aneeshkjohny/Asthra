@@ -424,10 +424,11 @@ export default function App() {
         </div>
 
         {openTests.map(task => (
-          <Playground key={task} task={task} hidden={workspace !== 'playground' || task !== test} models={models} preferred={model}
+          <Playground key={task} task={task} hidden={workspace !== 'playground' || task !== test} preferred={model}
+            models={task === 'detect' ? onnxModels : models} reachable={task === 'detect' || !modelsError} elsewhere={(task !== 'detect' && elsewhere) || ''}
             opened={testRuns.opened?.task === task ? testRuns.opened : null} saved={testRuns.current[task] ?? null}
             onSaved={run => testRuns.show(task, run)} onError={setToast}
-            reachable={!modelsError} elsewhere={elsewhere || ''} onRetry={() => loadModels()} onAddModels={() => openSettings('models')} />
+            onRetry={() => loadModels()} onAddModels={() => openSettings('models')} />
         ))}
         {/* Hidden, not removed: a reply goes on, and what was typed stays. */}
         <div className="panes" hidden={workspace !== 'chat'}>

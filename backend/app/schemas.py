@@ -47,13 +47,18 @@ class ReviewIn(BaseModel):
         return self
 
 
+# The ID of an upload.
+_Picture = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.(?i:png|jpe?g|webp)$")]
+
+
 class RunIn(BaseModel):
     """A test in the playground: one input for one model."""
     model_config = ConfigDict(extra="forbid")
-    task: Literal["make", "review", "picture"]
+    task: Literal["make", "review", "picture", "detect"]
     model: str = Field(min_length=1)
-    text: str = Field(max_length=200_000, pattern=r"\S")  # what to make, the code, or the question
-    picture: str | None = Field(None, pattern=r"^[0-9a-f]{32}\.(?i:png|jpe?g|webp)$")  # the ID of an upload
+    text: str = Field("", max_length=200_000)  # what to make, the code, or the question
+    picture: _Picture | None = None
+    pictures: list[_Picture] | None = Field(None, min_length=1, max_length=20)  # to find objects in
     file: str | None = Field(None, pattern=r"^[^/\\\x00-\x1f]{1,255}$")  # the name of the one with the code
     temperature: float = Field(0.2, ge=0, le=2)
     review: ReviewIn | None = None
@@ -64,6 +69,10 @@ class RunIn(BaseModel):
             raise ValueError("Only a review has these settings, or a file")
         if (self.task == "picture") != (self.picture is not None):
             raise ValueError("A test about a picture needs one, and no other test has one")
+        if (self.task == "detect") != (self.pictures is not None):
+            raise ValueError("Finding objects needs pictures, and no other test has several")
+        if (self.task == "detect") == bool(self.text.strip()):
+            raise ValueError("Every test needs a text, except finding objects, which takes none")
         return self
 
 

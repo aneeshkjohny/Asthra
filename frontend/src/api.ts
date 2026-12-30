@@ -209,6 +209,14 @@ export interface Stats {
   eval_count: number
   eval_duration_s: number
   prompt_eval_count: number
+  picture_s?: number // for finding objects: how long the model took for one picture
+}
+
+/** Something that a model found in a picture. */
+export interface FoundObject {
+  name: string
+  score: number // how certain the model is, from 0 to 1
+  box: [left: number, top: number, width: number, height: number] // as shares of the picture
 }
 
 /** The events of a reply, as docs/reply-stream.md describes them. */
@@ -222,6 +230,8 @@ export type ReplyEvent =
   | { type: 'delta'; text: string }
   | { type: 'thinking'; text: string }
   | { type: 'tool'; name: string; args?: Record<string, unknown>; result?: string }
+  /** What a model found in one of the pictures, the most certain first. */
+  | { type: 'objects'; picture: string; items: FoundObject[] }
   | { type: 'done'; reason: string; stats?: Stats; run?: string }
   | { type: 'error'; text: string; code: string; status?: number }
 
@@ -238,11 +248,13 @@ export interface ReviewOptions {
 
 /** What is given to a model in the playground. */
 export interface RunInput {
-  task: 'make' | 'review' | 'picture'
-  /** What to make, the code to review, or the question about the picture. */
+  task: 'make' | 'review' | 'picture' | 'detect'
+  /** What to make, the code to review, or the question about the picture. Empty for finding objects. */
   text: string
   /** The ID of an uploaded one. */
   picture?: string
+  /** The IDs of those to find objects in. */
+  pictures?: string[]
   /** The name of the file with the code, if it is from one. */
   file?: string
   temperature: number
@@ -259,7 +271,7 @@ export interface TestRun {
 }
 
 export interface TestRunDetails extends Omit<TestRun, 'models'> {
-  input: Pick<RunInput, 'text' | 'picture' | 'file'>
+  input: Pick<RunInput, 'text' | 'picture' | 'pictures' | 'file'>
   settings: Pick<RunInput, 'temperature' | 'review'>
   results: { id: string; model: string; content: string; stats: Partial<Stats> & { reason: string }; created_at: string }[]
 }

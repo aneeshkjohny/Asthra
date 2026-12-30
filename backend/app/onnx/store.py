@@ -25,6 +25,10 @@ def _path(name: str, ending: str) -> str:
     return os.path.join(config.ONNX_DIR, name + ending)
 
 
+def file_of(model: OnnxModel) -> str:
+    return _path(model.name, _MODEL)
+
+
 def new_file() -> str:
     """Where a file can be written until it is known to be a model."""
     os.makedirs(config.ONNX_DIR, exist_ok=True)

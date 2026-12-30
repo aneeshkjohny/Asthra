@@ -14,6 +14,11 @@ test('only models that see are offered for pictures', () => {
   expect(suitedTo(taskOf('picture'), models).map(m => m.name)).toEqual(['gemma4:12b'])
 })
 
+test('an ONNX model is only offered for what it was said to do', () => {
+  const models = [{ ...model('yolo', 'detect'), program: 'onnx' as const }, { ...model('new'), program: 'onnx' as const }, { ...model('far', 'depth'), program: 'onnx' as const }]
+  expect(suitedTo(taskOf('detect'), models).map(m => m.name)).toEqual(['yolo'])
+})
+
 describe('pageIn', () => {
   const page = '<!doctype html>\n<title>Tips</title>'
 
