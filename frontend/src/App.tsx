@@ -9,6 +9,7 @@ import { ArtifactPane } from './features/chat/ArtifactPane'
 import { ChatSettings } from './features/chat/ChatSettings'
 import { ModelMenu } from './features/chat/ModelMenu'
 import { Playground } from './features/playground/Playground'
+import { RunsDrawer } from './features/playground/RunsDrawer'
 import { TestList } from './features/playground/TestList'
 import { taskOf, type TaskId } from './features/playground/tasks'
 import { useRuns } from './features/playground/useRuns'
@@ -77,6 +78,7 @@ export default function App() {
   const [test, setTest] = useState<TaskId>('make')
   const [openTests, setOpenTests] = useState<TaskId[]>([]) // each keeps its input and its results
   const testRuns = useRuns(setToast)
+  const [showRuns, setShowRuns] = useState(false)
   const {
     models, onnxModels, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
     ollamaWarning, dismissOllamaWarning, dataInfo, elsewhere,
@@ -248,6 +250,7 @@ export default function App() {
 
   function openWorkspace(id: WorkspaceId) {
     setWorkspace(id)
+    setShowRuns(false)
     if (id !== 'playground') return
     showTest(test)
     void testRuns.refresh()
@@ -378,8 +381,7 @@ export default function App() {
         onSearch={doSearch}
         onPickResult={pickResult}
         instead={workspace === 'playground' ? (
-          <TestList task={test} runs={testRuns.runs} current={testRuns.current[test] ?? null} onOpen={task => openTest(task)}
-            onOpenRun={run => openTest(run.task, run.id)} onDeleteRun={testRuns.remove} />
+          <TestList task={test} onOpen={task => openTest(task)} />
         ) : undefined}
       />
 
@@ -401,6 +403,11 @@ export default function App() {
             ? <div className="conv-title">{activeConv?.title || 'New Chat'}</div>
             : <h1 className="conv-title">{taskOf(test).name}</h1>}
           <WorkspaceSwitch current={workspace} onSwitch={openWorkspace} />
+          {workspace === 'playground' && (
+            <button className="icon-btn" title="Earlier Runs" aria-label="Earlier Runs" aria-haspopup="dialog" onClick={() => setShowRuns(true)}>
+              <Icon name="history" size={20} />
+            </button>
+          )}
           {workspace === 'chat' && <div className="topbar-right">
             {activeId && (
               <ExportMenu
@@ -542,6 +549,11 @@ export default function App() {
 
       {showChatSettings && (
         <ChatSettings initial={settings} project={chatProject?.name} onSave={saveSettings} onClose={() => setShowChatSettings(false)} />
+      )}
+
+      {showRuns && workspace === 'playground' && (
+        <RunsDrawer runs={testRuns.runs} current={testRuns.current[test] ?? null} onDelete={testRuns.remove} onClose={() => setShowRuns(false)}
+          onOpen={run => { setShowRuns(false); openTest(run.task, run.id) }} />
       )}
 
       {showSettings && (
