@@ -11,6 +11,8 @@ export interface Comment {
   kind: Kind
   comment: string
   fix: string // what to write in place of the line
+  said?: number // the line that the model gave, if it quoted another one
+  lost?: string // what it quoted, if that is nowhere in the code
 }
 
 const LONGEST = 200_000 // characters, as the server takes them
@@ -49,20 +51,54 @@ function objectsIn(reply: string): unknown[] | null {
   return found
 }
 
+/** Models copy the number of a line as well, and change its spaces. */
+const NUMBER = /^\s*\d+ \| ?/
+const plain = (line: string) => line.replace(NUMBER, '').trim().replace(/\s+/g, ' ')
+
+const wordsOf = (line: string) => line.match(/\w+/g) ?? []
+function alike(quoted: string, line: string): boolean {
+  const words = wordsOf(quoted), there = new Set(wordsOf(line))
+  return words.length > 0 && words.filter(w => there.has(w)).length >= words.length / 2
+}
+
+/** Where a comment belongs. Small models miscount, so the line that they quote says more than its number. */
+function placeOf(at: number, quote: unknown, lines: string[]): Pick<Comment, 'line' | 'said' | 'lost'> {
+  const there = lines[at - 1]
+  const given = { line: there === undefined ? 0 : at }
+  const quoted = typeof quote === 'string' ? plain(quote.trim().split('\n')[0]!) : ''
+  const same = (line: string) => plain(line) === quoted
+  const inside = (line: string) => quoted.length > 3 && plain(line).includes(quoted) // less than that is in many lines
+  if (!quoted || (there !== undefined && (same(there) || inside(there)))) return given
+
+  const from = Number.isFinite(at) ? at : 1
+  const nearest = (fits: (line: string) => boolean) => lines.reduce(
+    (best, line, i) => ((!best || Math.abs(i + 1 - from) < Math.abs(best - from)) && fits(line) ? i + 1 : best), 0)
+  const line = nearest(same) || nearest(inside)
+  if (line) return at > 0 ? { line, said: at } : { line }
+  return quoted.length <= 3 || (there !== undefined && alike(quoted, there)) ? given : { line: 0, lost: quoted }
+}
+
+/** A fix as it would stand in the code: models leave out how far the line is indented. */
+function asWritten(fix: string, line: string): string {
+  const code = fix.trimEnd().split('\n').map(l => l.replace(NUMBER, '')).join('\n')
+  const indent = /^\s*/.exec(line)![0]
+  return /^\s/.test(code) ? code : code.replace(/^(?=.)/gm, indent)
+}
+
 /** What a model said about the code, also while it is being written. Null if that is not in the form it was asked for. */
 export function commentsIn(reply: string, code: string): Comment[] | null {
   const lines = linesOf(code)
   return objectsIn(reply)?.flatMap((found): Comment[] => {
-    const { line, kind, comment, fix } = found as Record<string, unknown>
+    const { line, quote, kind, comment, fix } = found as Record<string, unknown>
     if (typeof comment !== 'string' || !comment.trim()) return []
-    const at = Number(line)
-    const there = lines[at - 1]
-    const changes = typeof fix === 'string' && !!fix.trim() && fix.trim() !== there?.trim()
+    const place = placeOf(Number(line), quote, lines)
+    const there = lines[place.line - 1] ?? ''
+    const written = typeof fix === 'string' ? asWritten(fix, there) : ''
     return [{
-      line: there === undefined ? 0 : at,
+      ...place,
       kind: KINDS.find(k => k === kind) ?? 'tip',
       comment: comment.trim(),
-      fix: changes ? fix : '',
+      fix: written.trim() === there.trim() ? '' : written,
     }]
   }).sort((a, b) => a.line - b.line) ?? null
 }

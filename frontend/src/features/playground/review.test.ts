@@ -37,6 +37,51 @@ describe('commentsIn', () => {
   })
 })
 
+describe('a quoted line', () => {
+  const LINES = ['def shop(name):', '    total = 0', '    for x in name:', '        total += x', '    total = 0', '', 'def last(name):', '    return  name[-1]  # of all']
+  const at = (line: unknown, quote?: unknown, fix = '') => {
+    const [found] = commentsIn(JSON.stringify({ comments: [{ line, quote, kind: 'bug', comment: 'Wrong.', fix }] }), LINES.join('\n'))!
+    return found!
+  }
+
+  test('says where a comment belongs if the number is wrong', () => {
+    expect(at(3, '        total += x')).toMatchObject({ line: 4, said: 3 })
+    expect(at(99, 'def last(name):')).toMatchObject({ line: 7, said: 99 })
+    expect(at(null, 'def last(name):').line).toBe(7)
+    expect(at(null, 'def last(name):').said).toBeUndefined()
+    expect(at(6, '8 |     return name[-1]  # of all')).toMatchObject({ line: 8, said: 6 }) // with its number, and other spaces
+    expect(at(1, '\n    for x in name:\n        total += x').line).toBe(3) // the first of several
+  })
+
+  test('is the nearest one if there are several like it', () => {
+    expect([1, 2, 3, 4, 5, 8].map(line => at(line, 'total = 0').line)).toEqual([2, 2, 2, 5, 5, 5])
+  })
+
+  test('can be quoted in part', () => {
+    expect(at(7, 'return  name[-1]')).toMatchObject({ line: 8, said: 7 })
+    expect(at(8, 'name[-1]').said).toBeUndefined()
+    expect(at(4, 'def last')).toMatchObject({ line: 7, said: 4 })
+  })
+
+  test('changes nothing if it fits, says nothing, or is nearly right', () => {
+    for (const quote of ['total += x', '', '  ', undefined, null, 5, 'x', 'total += xs', 'total = total + x']) {
+      expect(at(4, quote)).toEqual({ line: 4, kind: 'bug', comment: 'Wrong.', fix: '' })
+    }
+  })
+
+  test('that is nowhere in the code leaves the comment without a line', () => {
+    expect(at(4, 'os.remove(path)')).toEqual({ line: 0, lost: 'os.remove(path)', kind: 'bug', comment: 'Wrong.', fix: '' })
+  })
+
+  test('is what a fix is compared with, and indented like', () => {
+    expect(at(3, 'total += x', 'total += x').fix).toBe('') // no change at all
+    expect(at(3, 'total += x', 'if x:\n    total += x\n').fix).toBe('        if x:\n            total += x')
+    expect(at(4, 'total += x', '        total += 1').fix).toBe('        total += 1')
+    expect(at(4, 'total += x', '4 |         total += 1').fix).toBe('        total += 1')
+    expect(at(1, 'def shop(name):', 'def shop(names):').fix).toBe('def shop(names):')
+  })
+})
+
 test('only comments of the kinds that were chosen are shown', () => {
   const found = commentsIn(JSON.stringify({ comments: [{ ...bug, kind: 'speed' }, { ...tip, kind: 'security' }, { ...tip, kind: 'odd' }] }), CODE)!
   expect(found.map(c => c.kind)).toEqual(['security', 'tip', 'speed'])

@@ -14,17 +14,24 @@ export const NAMES: Record<Kind, { name: string; icon: IconName }> = {
   clarity: { name: 'Readability', icon: 'bulb' },
   tip: { name: 'Suggestion', icon: 'bulb' },
 }
-const place = (line: number) => (line ? `Line ${line}` : 'Whole Code')
+const place = ({ line, lost }: Comment) => (line ? `Line ${line}` : lost ? 'Line Not Found' : 'Whole Code')
 
-function Note({ of: { line, kind, comment, fix } }: { of: Comment }) {
+/** A comment, and the line it is about, which a suggested fix would replace. */
+function Note({ of, line }: { of: Comment; line?: string }) {
+  const { kind, comment, fix, said, lost } = of
   return (
-    <div className="rv-note" data-kind={kind} role="note" aria-label={`${NAMES[kind].name}, ${place(line)}`} tabIndex={-1}>
+    <div className="rv-note" data-kind={kind} role="note" aria-label={`${NAMES[kind].name}, ${place(of)}`} tabIndex={-1}>
       <strong><Icon name={NAMES[kind].icon} size={16} />{NAMES[kind].name}</strong>
+      {said && <p className="hint">The model said line {said}. This is the line that it quotes.</p>}
+      {lost && <p className="hint">It is about <code>{lost}</code></p>}
       <Markdown text={comment} />
       {fix && (
         <div className="code-block">
           <div className="code-head"><span className="code-lang">Suggested Fix</span><CopyButton text={fix} /></div>
-          <pre>{fix}</pre>
+          <pre>
+            {line !== undefined && <del>{line}</del>}
+            {fix.split('\n').map((added, i) => <ins key={i}>{added}</ins>)}
+          </pre>
         </div>
       )}
     </div>
@@ -35,7 +42,7 @@ function Note({ of: { line, kind, comment, fix } }: { of: Comment }) {
 const Commented = memo(function Commented({ code, comments }: { code: string; comments: Comment[] }) {
   const lines = useMemo(() => linesOf(code), [code])
   const box = useRef<HTMLDivElement>(null)
-  const notes = (line: number) => comments.map((c, i) => c.line === line && <Note key={i} of={c} />)
+  const notes = (line: number) => comments.map((c, i) => c.line === line && <Note key={i} of={c} line={lines[line - 1]} />)
   const marked = new Set(comments.map(c => c.line))
 
   function show(i: number) {
@@ -50,7 +57,7 @@ const Commented = memo(function Commented({ code, comments }: { code: string; co
         <nav aria-label="Comments">
           {comments.map((c, i) => (
             <button key={i} data-kind={c.kind} title={NAMES[c.kind].name} onClick={() => show(i)}>
-              <Icon name={NAMES[c.kind].icon} size={14} />{place(c.line)}
+              <Icon name={NAMES[c.kind].icon} size={14} />{place(c)}
             </button>
           ))}
         </nav>
@@ -74,6 +81,7 @@ export function ReviewView({ result, code, kinds }: { result: Result; code: stri
   const found = JSON.stringify(all && chosen(all, kinds))
   const comments = useMemo<Comment[] | null>(() => JSON.parse(found), [found])
   const done = result.state === 'done'
+  const lost = comments?.filter(c => c.lost).length ?? 0
   const others = (all?.length ?? 0) - (comments?.length ?? 0)
 
   if (done && !comments) {
@@ -88,6 +96,7 @@ export function ReviewView({ result, code, kinds }: { result: Result; code: stri
     <>
       {done && comments?.length === 0 && !others && <p className="pg-note">No comments: the model found nothing to change.</p>}
       {done && others > 0 && <p className="pg-note">{others === 1 ? 'One comment is' : `${others} comments are`} not shown, because you did not ask for {others === 1 ? 'its kind' : 'their kinds'}.</p>}
+      {done && lost > 0 && <p className="pg-note">{lost === 1 ? 'One comment is' : `${lost} comments are`} about code that is not there. {lost === 1 ? 'It is' : 'They are'} shown above your code.</p>}
       <Commented code={code} comments={comments ?? NONE} />
     </>
   )

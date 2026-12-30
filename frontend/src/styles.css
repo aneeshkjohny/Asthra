@@ -807,7 +807,14 @@ details.models-part { margin: 0; border-top: 1px solid var(--border); padding-to
 .rv-note > strong { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
 .rv-note .md { line-height: 1.55; }
 .rv-note .code-block { margin: 10px 0 0; }
-.rv-note pre { font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-note pre { padding: 8px 0; font: 12.5px/1.6 var(--mono); white-space: normal; overflow-wrap: anywhere; }
+.rv-note :is(del, ins) { display: block; padding: 0 14px 0 32px; white-space: pre-wrap; text-indent: -18px; text-decoration: none; }
+.rv-note del { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.rv-note ins { background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.rv-note :is(del, ins)::before { content: '-'; display: inline-block; width: 18px; text-indent: 0; }
+.rv-note ins::before { content: '+'; }
+.rv-note .hint { margin: 0 0 6px; font-size: 12.5px; color: var(--text-muted); }
+.rv-note .hint code { overflow-wrap: anywhere; font-family: var(--mono); }
 @container (max-width: 480px) { .rv-code .rv-note { margin-left: 14px; } }
 
 @container (max-width: 719px) {
