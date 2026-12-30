@@ -4,6 +4,7 @@ import { Icon } from '../../Icon'
 import { Markdown } from '../chat/Markdown'
 import { ModelMenu } from '../chat/ModelMenu'
 import { CodeBar, CodeInput, type Code } from './CodeInput'
+import { DepthView } from './DepthView'
 import { MakeView } from './MakeView'
 import { ObjectsView } from './ObjectsView'
 import { coloursFor, seenIn } from './objects'
@@ -83,6 +84,7 @@ export function Playground({
   const [pictures, setPictures] = useState<string[]>([]) // one, except for finding objects
   const [certainty, setCertainty] = useState(50) // percent
   const [strength, setStrength] = useState(50) // of the colours, in percent
+  const [line, setLine] = useState(50) // between a picture and its depth, in percent
   const [unwanted, setUnwanted] = useState<string[]>([]) // kinds of objects that are hidden
   const [temperature, setTemperature] = useState(0.2)
   const [review, setReview] = useState(USUAL)
@@ -91,6 +93,7 @@ export function Playground({
   const stage = useRef<HTMLElement>(null)
 
   const task = taskOf(id)
+  const inObjects = id === 'detect' || id === 'outline'
   const suited = suitedTo(task, models)
   const first = (suited.find(m => m.name === preferred) ?? suited[0])?.name ?? ''
   const names = picked.length ? picked : [first]
@@ -111,7 +114,7 @@ export function Playground({
   const editing = id === 'review' && possible && (writing || !shown.some(Boolean))
   const changed = shown.some(Boolean) && left.length === names.length && shown.every(r => r?.state !== 'stopped' && r?.state !== 'failed')
   const pictured = shown.some(Boolean) ? madeFrom?.picture : input.picture // the one that the answers are about
-  const seen = useMemo(() => (task.finds ? results.map(r => seenIn(r.content)) : []), [results])
+  const seen = useMemo(() => (inObjects ? results.map(r => seenIn(r.content)) : []), [results])
   const colour = useMemo(() => coloursFor(seen), [seen])
   const items = seen.flat().flatMap(s => s.items)
   const certain = !items.length || items.some(item => item.score != null) // or there are only kinds, with their share
@@ -152,9 +155,9 @@ export function Playground({
             </div>}
           </>
         )}
-        <h2>Settings</h2>
+        {id !== 'depth' && <h2>Settings</h2>}
         {id === 'review' && <ReviewSettings options={review} code={text} onChange={setReview} />}
-        {task.finds && (
+        {inObjects && (
           <div className="field">
             <label htmlFor={`pg-certainty-${id}`}>Minimum Certainty</label>
             <div className="slider-row">
@@ -243,8 +246,9 @@ export function Playground({
                     {result?.reason && NOTES[result.reason] && <p className="pg-note">{NOTES[result.reason]}</p>}
                     <div className="pg-body">
                       {result && madeFrom
-                        ? (result.state !== 'failed' || result.content) && (task.finds
-                          ? <ObjectsView key={name} pictures={madeFrom.pictures ?? []} content={result.content} atLeast={certainty} strength={strength / 100}
+                        ? (result.state !== 'failed' || result.content) && (id === 'depth'
+                          ? <DepthView key={name} pictures={madeFrom.pictures ?? []} content={result.content} line={line} onLine={setLine} />
+                          : inObjects ? <ObjectsView key={name} pictures={madeFrom.pictures ?? []} content={result.content} atLeast={certainty} strength={strength / 100}
                               colour={colour} hidden={unwanted} onHide={setUnwanted} />
                           : <Made key={name} from={madeFrom} result={result} />)
                         : shown.some(Boolean) || i > 0

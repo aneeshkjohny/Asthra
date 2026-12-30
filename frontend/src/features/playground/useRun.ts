@@ -51,6 +51,9 @@ export function useRun(saved: string | null, onSaved: (run: string | null) => vo
         else if (event.type === 'objects') {
           const { picture, items } = event
           change({ content: (content += `${JSON.stringify({ picture, items })}\n`) })
+        } else if (event.type === 'depth') {
+          const { picture, map } = event
+          change({ content: (content += `${JSON.stringify({ picture, map })}\n`) })
         } else if (event.type === 'error') change({ state: 'failed', about: event.text })
         else if (event.type === 'done') {
           change({ state: 'done', about: '', reason: event.reason, stats: event.stats })

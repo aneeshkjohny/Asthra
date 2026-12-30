@@ -82,27 +82,25 @@ def _run(session: Any, values: Any) -> dict[str, Any]:
     return {about.name: output for about, output in zip(session.get_outputs(), outputs, strict=True)}
 
 
-def _detect(session: Any, pictures: list[str], known: int, shapes: bool) -> dict[str, Any]:
-    """The objects in each of the pictures, and how many seconds the model took."""
-    from . import detect, outline  # they need NumPy, which is not everywhere
+def _see(session: Any, want: str, pictures: list[str], known: int) -> dict[str, Any]:
+    """What is wanted of each of the pictures, and how many seconds the model took."""
+    from . import depth, detect, outline  # they need NumPy, which is not everywhere
 
     inputs = session.get_inputs()
     if len(inputs) != 1:
         raise Unusable(f"needs {len(inputs)} inputs, and Asthra can give it only one.")
     metadata = session.get_modelmeta().custom_metadata_map
     forms = [output.shape for output in session.get_outputs()]
-    # Models that give each point its kind, and not from Ultralytics, whose files have notes.
-    normal = shapes and len(forms) == 1 and "imgsz" not in metadata
-    height, width = detect.input_size(inputs[0].shape, inputs[0].type, metadata,
-                                      outline.USUAL if normal else detect.USUAL)
+    noted = "imgsz" in metadata  # by Ultralytics, whose models get the colours as they are
+    each_point = want == "depth" or want == "outline" and len(forms) == 1
+    normal = each_point and not noted
     # These and the DETR family were trained with stretched pictures, and YOLO with grey beside them.
-    stretch = normal or len(forms) > 1 and any(form[2:] == [4] for form in forms)
-    found = []
-    for i, path in enumerate(pictures):
-        try:
-            values, placed = detect.prepare(path, height, width, stretch)
-        except BadPicture as e:
-            raise BadPicture(i) from e
+    stretch = want == "depth" or normal or len(forms) > 1 and any(form[2:] == [4] for form in forms)
+    usual = depth.USUAL if want == "depth" else (outline.USUAL if normal else detect.USUAL,)
+    sizes = [detect.input_size(inputs[0].shape, inputs[0].type, metadata, size) for size in usual]
+
+    def see(path: str, height: int, width: int) -> dict[str, Any]:
+        values, placed = detect.prepare(path, height, width, stretch)
         if normal:
             values = outline.normalised(values)
         if inputs[0].type == "tensor(float16)":
@@ -110,8 +108,21 @@ def _detect(session: Any, pictures: list[str], known: int, shapes: bool) -> dict
         begin = time.perf_counter()
         outputs = _run(session, values)
         seconds = time.perf_counter() - begin
-        read = outline.shapes if shapes else detect.objects
-        found.append({"seconds": seconds, "items": read(outputs, height, width, known, placed)})
+        if want == "depth":
+            return {"seconds": seconds, "map": depth.picture(outputs, noted, placed)}
+        read = outline.shapes if want == "outline" else detect.objects
+        return {"seconds": seconds, "items": read(outputs, height, width, known, placed)}
+
+    found: list[dict[str, Any]] = []
+    while len(found) < len(pictures):
+        try:
+            found.append(see(pictures[len(found)], *sizes[0]))
+        except BadPicture as e:
+            raise BadPicture(len(found)) from e
+        except Unusable:
+            if found or sizes[0] == sizes[-1]:
+                raise
+            sizes = sizes[1:]  # some models work with one size only, and do not say so
     return {"pictures": found}
 
 
@@ -127,7 +138,7 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
         session = _load(ort, request["model"])
         if request["want"] == "about":
             return _about(session)
-        return _detect(session, request["pictures"], request["known"], request["want"] == "outline")
+        return _see(session, request["want"], request["pictures"], request["known"])
     except Unusable as e:
         return {"unusable": str(e), "cause": type(e.__cause__ or e).__name__}
     except BadPicture as e:

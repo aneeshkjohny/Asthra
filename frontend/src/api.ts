@@ -234,6 +234,8 @@ export type ReplyEvent =
   | { type: 'tool'; name: string; args?: Record<string, unknown>; result?: string }
   /** What a model found in one of the pictures, the most certain first. */
   | { type: 'objects'; picture: string; items: FoundObject[] }
+  /** How far away everything in one of the pictures is: a grey PNG (as base64), in which the nearest point is white. */
+  | { type: 'depth'; picture: string; map: string }
   | { type: 'done'; reason: string; stats?: Stats; run?: string }
   | { type: 'error'; text: string; code: string; status?: number }
 
@@ -250,7 +252,7 @@ export interface ReviewOptions {
 
 /** What is given to a model in the playground. */
 export interface RunInput {
-  task: 'make' | 'review' | 'picture' | 'detect' | 'outline'
+  task: 'make' | 'review' | 'picture' | 'detect' | 'outline' | 'depth'
   /** What to make, the code to review, or the question about the picture. Empty for finding objects. */
   text: string
   /** The ID of an uploaded one. */
