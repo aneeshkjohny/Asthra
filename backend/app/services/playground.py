@@ -147,6 +147,10 @@ async def _answer(server: Provider, body: RunIn) -> AsyncIterator[turns.Event]:
                "text": "The picture is no longer there. Choose it again."}
         return
     details = await server.details(body.model)
+    if body.picture and details.capabilities and "vision" not in details.capabilities:
+        yield {"type": "error", "code": "no_vision",
+               "text": f"{body.model} cannot look at pictures. Choose another model."}
+        return
     options = (body.review or ReviewIn()) if body.task == "review" else None
     told = review.instructions(options) if options else _INSTRUCTIONS[body.task]
     request = Request(body.model, [{"role": "system", "content": told}, question],
