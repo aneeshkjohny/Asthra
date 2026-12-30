@@ -95,10 +95,11 @@ def test_a_file_that_cannot_be_opened_is_not_called_damaged(client, tmp_path):
 
 @pytest.mark.skipif(sys.platform != "linux", reason="other systems do not enforce this limit")
 def test_the_parser_cannot_use_all_the_memory(client):
-    from app.extractors import isolated
+    from app import isolation
 
-    code = "from app.extractors import worker; worker.limit_resources(60); bytearray(3 * 1024 ** 3)"
-    result = subprocess.run([sys.executable, "-c", code], cwd=isolated.BACKEND,  # noqa: S603 - our own code
+    code = ("from app.extractors import worker; from app.isolation import limit_resources; "
+            "limit_resources(60, worker.MEMORY); bytearray(3 * 1024 ** 3)")
+    result = subprocess.run([sys.executable, "-c", code], cwd=isolation.BACKEND,  # noqa: S603 - our own code
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 1 and "MemoryError" in result.stderr
 
