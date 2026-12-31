@@ -1,4 +1,4 @@
-import type { Device, Download, Model, ModelVersion, OnnxModel, PictureModel, PictureModels } from '../../api'
+import type { Device, Download, KeptModel, Model, ModelVersion, OnnxModel, PictureModel, PictureModels, SpeechModels } from '../../api'
 import { describeModel, fmtBytes } from '../../util'
 
 /** "1.2 GB of 2.0 GB, about 5 minutes left" */
@@ -30,6 +30,11 @@ export const makesPictures = (m: Pick<Model, 'capabilities'>) => m.capabilities.
 /** Those that can be used, as the playground offers them. */
 export const usable = (models: PictureModel[]): Model[] => models.filter(m => m.installed).map(m => ({
   name: m.name, size: m.size, family: '', parameter_size: m.kind, quantization: '', capabilities: [m.makes], program: 'sd', steps: m.steps,
+}))
+
+/** The same for speech. */
+export const usableForSpeech = ({ models, lacking }: SpeechModels): Model[] => models.filter(m => m.installed && !lacking).map(m => ({
+  name: m.name, size: m.size, family: '', parameter_size: '', quantization: '', capabilities: ['transcribe'], program: 'onnx',
 }))
 
 /** What stands in the way of using them, or nothing. */
@@ -65,7 +70,7 @@ export function sameModel(a: string, b: string): boolean {
 }
 
 /** "2.5 GB to download, 2.3 GB are there": from a download that was stopped, or of another model. */
-export function whatIsMissing(m: Pick<PictureModel, 'size' | 'missing' | 'installed'>): string {
+export function whatIsMissing(m: Pick<KeptModel, 'size' | 'missing' | 'installed'>): string {
   if (m.installed) return fmtBytes(m.size)
   const there = m.size - m.missing
   return `${fmtBytes(m.missing)} to download${there ? `, ${fmtBytes(there)} are already there` : ''}`
@@ -87,6 +92,12 @@ export function fit(size: number, device: Device | null): Fit | null {
 export function fitOfPictures(memory: number, device: Device | null): Fit | null {
   return fitsInto(memory, device, cards => Math.max(0, ...cards))
 }
+
+/** The same for a model for speech, which runs on the processor. Its versions need several times their size while they load. */
+export const memoryForSpeech = (size: number) => size * 3.5 + 0.4 * GB
+
+export const fitOfSpeech = (size: number, device: Device | null): Fit | null =>
+  device?.memory ? (memoryForSpeech(size) <= device.memory * 0.8 ? 'well' : 'no') : null
 
 function fitsInto(need: number, device: Device | null, usable: (cards: number[]) => number): Fit | null {
   if (!device?.memory) return null

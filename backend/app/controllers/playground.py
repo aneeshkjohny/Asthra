@@ -17,7 +17,8 @@ router = APIRouter()
 
 def _server_for(body: RunIn) -> Provider:
     server = providers.current()
-    own = body.pictures is not None or playground.goes_on(body)  # this server does not run such a model
+    # Some models are not run by this server.
+    own = body.pictures is not None or body.sound is not None or playground.goes_on(body)
     if not own and not config.ALLOW_CLOUD_MODELS and server.is_cloud_model(body.model):
         raise HTTPException(400, "Cloud models are disabled on this server")
     return server

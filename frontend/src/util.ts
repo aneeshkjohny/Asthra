@@ -23,6 +23,7 @@ const ABILITIES: [capability: string, shown: string][] = [
   ['embedding', 'Compares texts, not for chatting'],
   ['pictures', 'Makes pictures'], ['video', 'Makes video'],
   ['detect', 'Detects objects'], ['outline', 'Outlines objects'], ['depth', 'Estimates depth'],
+  ['transcribe', 'Transcribes speech'],
 ]
 
 /** Such a model answers with nonsense when it is asked anything else. */
@@ -38,6 +39,9 @@ export function describeModel(m: Pick<Model, 'parameter_size' | 'capabilities'>)
   const can = ABILITIES.filter(([capability]) => m.capabilities.includes(capability)).map(([, shown]) => shown).join(', ')
   return [m.parameter_size, readsPages(m) ? 'Reads scanned pages, not for chatting' : can].filter(Boolean).join(' · ')
 }
+
+/** Without where a model is from, if that is Hugging Face: there is not always room for it. */
+export const shortName = (name: string) => name.replace(/^hf\.co\/[^/]+\//, '')
 
 export function fmtBytes(n?: number): string {
   if (n == null) return ''

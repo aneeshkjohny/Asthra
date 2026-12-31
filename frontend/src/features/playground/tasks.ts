@@ -17,10 +17,8 @@ export interface Task {
   finds?: boolean
   /** It makes pictures or a video. Asthra runs its models itself too, and it goes on when the page is closed. */
   draws?: boolean
-  /** It takes a sound. */
+  /** It takes a sound and no text. For models that Asthra runs itself. */
   hears?: boolean
-  /** It cannot be run yet, whatever models there are. */
-  unfinished?: boolean
   /** The name of the text that the model gets, and an example of it. */
   input?: string
   placeholder?: string
@@ -163,9 +161,13 @@ def find_user(name):
     },
   },
   {
-    id: 'transcribe', name: 'Transcribe Speech', icon: 'mic', group: 'Understand', hears: true, unfinished: true,
-    needs: 'transcribe', lacking: 'Asthra cannot run models for speech yet. You can already open or record a sound, and listen to it.',
-    start: { title: 'See What a Model Hears', about: '', examples: [] },
+    id: 'transcribe', name: 'Transcribe Speech', icon: 'mic', group: 'Understand', hears: true,
+    needs: 'transcribe', lacking: 'None of your models can transcribe speech. Search for one on Hugging Face, such as "whisper base".',
+    start: {
+      title: 'See What a Model Hears',
+      about: 'Open a sound file, or record yourself. The model writes down what is said, and you can click a sentence to hear it.',
+      examples: [],
+    },
   },
 ]
 
@@ -174,7 +176,7 @@ export const taskOf = (id: TaskId): Task => TASKS.find(t => t.id === id)!
 /** The models that a test can be run with. An old Ollama does not say what its models can do. */
 export function suitedTo<T extends Pick<Model, 'capabilities' | 'program'>>(task: Task, models: T[]): T[] {
   const unknown = (m: T) => m.capabilities.length === 0 && m.program !== 'onnx'
-  return task.unfinished ? [] : models.filter(m => !readsPages(m) && (unknown(m) || m.capabilities.includes(task.needs)))
+  return models.filter(m => !readsPages(m) && (unknown(m) || m.capabilities.includes(task.needs)))
 }
 
 /** The page in a reply, also while it is being written. Null if there is none that can be shown. */

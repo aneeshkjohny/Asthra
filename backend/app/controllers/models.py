@@ -67,7 +67,7 @@ async def _on_hugging_face(name: str) -> dict[str, Any]:
             raise
         return {"named": named}
     kind = repo.pop("kind")
-    repo["pictures"] = None if kind is None else picture_models.needs(kind)
+    repo["pictures"] = None if kind is None or repo["speech"] else picture_models.needs(kind)
     return {"named": named} if repo["restricted"] and ":" in name and kind is None else {"repo": repo}
 
 

@@ -1,40 +1,47 @@
 import { useEffect, useState } from 'react'
-import { api, type Model, type OnnxModel, type PictureModels as Pictures } from '../../api'
+import { api, type Kept, type Model, type OnnxModel, type PictureModels, type SpeechModels } from '../../api'
 import { Icon } from '../../Icon'
 import { describeModel, fmtBytes } from '../../util'
 import { ModelServerSettings } from '../settings/ModelServerSettings'
 import { AddModel } from './AddModel'
 import { DescribeOnnx } from './DescribeOnnx'
+import { KeptModels } from './KeptModels'
 import { describeOnnx, isOnnx, progress } from './models'
-import { PictureModels } from './PictureModels'
 import { Programs } from './Programs'
 import type { Downloads } from './useDownloads'
 
 interface Props {
   models: Model[] // of Ollama
   onnx: OnnxModel[]
-  pictures: Pictures
+  pictures: PictureModels
+  speech: SpeechModels
   reachable: boolean
   elsewhere: string // the other computer that the models are on, if they are on one
   arriving: Downloads
   onChanged: () => void // other models, or another server
-  onPictures: () => void // those for pictures: another part of one is there, or one is gone
+  onKept: () => void // those for pictures and speech: another part of one is there, or one is gone
   onError: (message: string) => void
 }
 
 /** Everything about models: those on their way, adding one, those that are there, and the server they are on. */
-export function ModelsSettings({ models, onnx, pictures, reachable, elsewhere, arriving, onChanged, onPictures, onError }: Props) {
+export function ModelsSettings({ models, onnx, pictures, speech, reachable, elsewhere, arriving, onChanged, onKept, onError }: Props) {
   const [removing, setRemoving] = useState<Model | null>(null) // asks first
   const [describing, setDescribing] = useState('') // the name of an ONNX model
   const { downloads, upload } = arriving
 
-  useEffect(() => { onPictures() }, [arriving.steps])
+  useEffect(() => { onKept() }, [arriving.steps])
 
   /** Then shows what is there now, whether it worked or not. */
-  async function changePictures(work: Promise<void>) {
+  async function changeKept(work: Promise<void>) {
     await work.catch(e => onError(`Error: ${e instanceof Error ? e.message : e}`))
-    onPictures()
+    onKept()
   }
+
+  const kept = (which: Kept) => ({
+    isComing: arriving.isComing,
+    onContinue: (name: string) => changeKept(arriving.start(api.installKept(which, name))),
+    onRemove: (name: string) => changeKept(api.removeKept(which, name)),
+  })
 
   async function remove(model: Model) {
     setRemoving(null)
@@ -73,12 +80,12 @@ export function ModelsSettings({ models, onnx, pictures, reachable, elsewhere, a
         </section>
       )}
 
-      <AddModel models={models} pictures={pictures} reachable={reachable} arriving={arriving} onChanged={onChanged} />
+      <AddModel models={models} pictures={pictures} speech={speech} reachable={reachable} arriving={arriving} onChanged={onChanged} />
 
-      {(reachable || onnx.length + pictures.models.length > 0) && (
+      {(reachable || onnx.length + pictures.models.length + speech.models.length > 0) && (
         <section className="models-part" aria-label="Installed Models">
           <h3>Installed Models</h3>
-          {models.length + onnx.length + pictures.models.length === 0 && <p className="hint">None yet.</p>}
+          {models.length + onnx.length + pictures.models.length + speech.models.length === 0 && <p className="hint">None yet.</p>}
           <div className="model-list">
             {[...(reachable ? models : []), ...onnx].map(m => isOnnx(m) && describing === m.name ? (
               <DescribeOnnx key={`onnx ${m.name}`} model={m} onDone={() => { setDescribing(''); onChanged() }} />
@@ -96,18 +103,17 @@ export function ModelsSettings({ models, onnx, pictures, reachable, elsewhere, a
                 )}
               </div>
             ))}
-            <PictureModels models={pictures.models} isComing={arriving.isComing}
-              onContinue={name => changePictures(arriving.start(api.installPictureModel(name)))}
-              onRemove={name => changePictures(api.removePictureModel(name))} />
+            <KeptModels models={pictures.models} about={m => `Makes ${m.makes} · ${m.kind}`} {...kept('pictures')} />
+            <KeptModels models={speech.models} about={() => 'Transcribes speech · Whisper'} {...kept('speech')} />
           </div>
         </section>
       )}
 
-      <Programs arriving={arriving} onChanged={onPictures} onError={onError} />
+      <Programs arriving={arriving} onChanged={onKept} onError={onError} />
 
       <details className="models-part more" open={!reachable || undefined}>
         <summary>Model Server<span className="model-state">{reachable ? elsewhere || 'This computer' : 'Not reachable'}</span></summary>
-        <p className="hint">The Ollama that runs the models for chats and code, and keeps them on its computer. ONNX models are always on this one.</p>
+        <p className="hint">The Ollama that runs the models for chats and code, and keeps them on its computer. ONNX models, also those for speech, are always on this one.</p>
         <ModelServerSettings onChanged={onChanged} />
       </details>
     </>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Model } from '../../api'
 import { Icon, type IconName } from '../../Icon'
-import { describeModel, readsPages } from '../../util'
+import { describeModel, readsPages, shortName } from '../../util'
 
 interface Props {
   models: Model[]
@@ -48,10 +48,10 @@ export function ModelMenu({ models, model, reachable, icon = 'chat', disabled, o
 
   return (
     <div className="model-wrap">
-      <button ref={buttonRef} className="model-btn" aria-label={`Model: ${model || 'No Model'}`}
+      <button ref={buttonRef} className="model-btn" aria-label={`Model: ${model || 'No Model'}`} title={model || undefined}
         aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(o => !o)}>
         <span className={`dot ${reachable && model ? '' : 'off'}`} />
-        <span className="model-name">{model || 'No Model'}</span>
+        <span className="model-name">{shortName(model) || 'No Model'}</span>
         <Icon name="down" size={16} />
       </button>
       {open && (

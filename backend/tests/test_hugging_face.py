@@ -27,7 +27,7 @@ def test_words_are_searched_among_the_models_that_ollama_can_use(client, hub):
         {"id": "b/Other-GGUF", "downloads": 7, "likes": 0, "restricted": True, "parameters": 0,
          "context": 0, "capabilities": ["completion"]}]}
     assert sorted(re.findall("(?:apps|filter)=[a-z-]+", " ".join(hub.asked))) == [
-        "apps=ollama", "filter=text-to-image", "filter=text-to-video"]
+        "apps=ollama", "filter=onnx", "filter=text-to-image", "filter=text-to-video"]
     assert all("search=qwen+coder" in asked for asked in hub.asked)
 
 
@@ -74,6 +74,7 @@ def test_a_link_shows_the_versions_that_can_be_downloaded(client, hub):
         "id": "someone/Some-GGUF", "licence": "apache-2.0", "restricted": False, "split": 1,
         "downloads": 0, "likes": 5, "parameters": 8_000_000_000, "context": 4096,
         "capabilities": ["completion", "vision"], "scores": [], "scores_of": "", "pictures": None,
+        "speech": False,
         "versions": [
             # With the file for reading pictures, which Ollama downloads as well.
             {"name": f"{name}:Q2_K", "label": "Q2_K", "size": 4 * GB, "balanced": False},

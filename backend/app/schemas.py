@@ -50,6 +50,7 @@ class ReviewIn(BaseModel):
 
 # The ID of an upload.
 _Picture = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.(?i:png|jpe?g|webp)$")]
+_Sound = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.wav$")]
 
 
 class _Drawn(BaseModel):
@@ -70,19 +71,27 @@ class FilmIn(_Drawn):
     seconds: int = Field(2, ge=1, le=5)  # the models were made for no more
 
 
+class HearIn(BaseModel):
+    """How a sound is transcribed."""
+    model_config = ConfigDict(extra="forbid")
+    language: str | None = Field(None, pattern="^[a-z]{2,3}$")  # its code. Without it, the model finds out
+
+
 class RunIn(BaseModel):
     """A test in the playground: one input for one model."""
     model_config = ConfigDict(extra="forbid")
-    task: Literal["make", "review", "picture", "detect", "outline", "depth", "draw", "film"]
+    task: Literal["make", "review", "picture", "detect", "outline", "depth", "draw", "film", "transcribe"]
     model: str = Field(min_length=1)
     text: str = Field("", max_length=200_000)  # what to make or to show, the code, or the question
     picture: _Picture | None = None
     pictures: list[_Picture] | None = Field(None, min_length=1, max_length=20)  # to find objects in
+    sound: _Sound | None = None
     file: str | None = Field(None, pattern=r"^[^/\\\x00-\x1f]{1,255}$")  # the name of the one with the code
     temperature: float = Field(0.2, ge=0, le=2)
     review: ReviewIn | None = None
     draw: DrawIn | None = None
     film: FilmIn | None = None
+    hear: HearIn | None = None
 
     @model_validator(mode="after")
     def _has_what_belongs_to_its_task(self) -> "RunIn":
@@ -92,6 +101,10 @@ class RunIn(BaseModel):
             raise ValueError("Only a test that makes pictures has these settings")
         if self.film and self.task != "film":
             raise ValueError("Only a test that makes a video has these settings")
+        if self.hear and self.task != "transcribe":
+            raise ValueError("Only a test with a sound has these settings")
+        if self.task == "transcribe" and not self.hear:
+            self.hear = HearIn()
         if self.task == "draw" and not self.draw:
             self.draw = DrawIn()
         if self.task == "film" and not self.film:
@@ -101,7 +114,9 @@ class RunIn(BaseModel):
         for_onnx = self.task in ("detect", "outline", "depth")
         if for_onnx != (self.pictures is not None):
             raise ValueError("A test of an ONNX model needs pictures, and no other test has several")
-        if for_onnx == bool(self.text.strip()):
+        if (self.task == "transcribe") != (self.sound is not None):
+            raise ValueError("A test that transcribes needs a sound, and no other test has one")
+        if (for_onnx or self.sound is not None) == bool(self.text.strip()):
             raise ValueError("Every test needs a text, except that of an ONNX model, which takes none")
         return self
 

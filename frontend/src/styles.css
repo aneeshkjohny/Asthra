@@ -889,6 +889,19 @@ details.models-part { margin: 0; border-top: 1px solid var(--border); padding-to
 .so-recording .btn { flex: 1 0 100%; min-height: 38px; justify-content: center; }
 @keyframes so-on { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .so-recording i { animation: none; } }
+.he-player { position: sticky; top: 0; z-index: 1; margin-bottom: 16px; padding: 12px 14px 2px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.he-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; margin-bottom: 8px; }
+.pg-body .he-head .pg-note { margin: 0; }
+.he-head .copy-btn { margin-left: auto; }
+.he-text { font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }
+.he-lines { display: grid; gap: 2px; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.he-sentence { border-radius: 6px; cursor: pointer; }
+.he-lines .he-sentence { display: grid; grid-template-columns: 46px minmax(0, 1fr); padding: 5px 8px; }
+.he-sentence time { padding-top: 1px; font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.he-sentence:hover { background: var(--surface-2); }
+.he-sentence[aria-current] { background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.he-sentence:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.he mark { padding: 0 1px; border-radius: 3px; background: none; color: inherit; font-weight: 640; text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
 
 /* Objects in pictures. The colours are for any picture, so they are the same in light and dark, and each goes with white. */
 .ob { display: grid; gap: 14px; }

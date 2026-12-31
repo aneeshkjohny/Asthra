@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Device, ModelVersion, OnnxModel } from '../../api'
-import { bestVersion, describeDevice, describeOnnx, fit, fitOfPictures, nameFor, namesIn, parameterSize, progress, sameModel, usualSize, whatIsMissing } from './models'
+import { bestVersion, describeDevice, describeOnnx, fit, fitOfPictures, fitOfSpeech, nameFor, namesIn, parameterSize, progress, sameModel, usableForSpeech, usualSize, whatIsMissing } from './models'
 
 const GB = 1024 ** 3
 
@@ -69,6 +69,19 @@ test('a model that makes pictures needs one card for itself', () => {
   expect(fitOfPictures(30 * GB, device(4, 24))).toBe('no')
   expect(fitOfPictures(8 * GB, mac(16))).toBe('well')
   expect(fitOfPictures(8 * GB, null)).toBeNull()
+})
+
+test('a model for speech runs on the processor, and needs more memory than its size', () => {
+  expect(fitOfSpeech(1.09e9, device(8))).toBe('well')
+  expect(fitOfSpeech(1.09e9, device(4, 24))).toBe('no')
+  expect(fitOfSpeech(1.09e9, null)).toBeNull()
+})
+
+test('only complete models for speech are offered', () => {
+  const kept = (name: string, installed: boolean) => ({ name, installed, size: 5, licence: '', missing: 0, removable: 5 })
+  const models = [kept('whole', true), kept('part', false)]
+  expect(usableForSpeech({ models, lacking: '' }).map(m => m.name)).toEqual(['whole'])
+  expect(usableForSpeech({ models, lacking: 'no ONNX Runtime' })).toEqual([])
 })
 
 test('what is there of a model does not have to be downloaded', () => {

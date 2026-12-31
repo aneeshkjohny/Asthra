@@ -5,8 +5,14 @@ import { clock, heights, RATE } from './wav'
 
 const BARS = 56
 
+interface Props {
+  sound: string
+  jump?: { to: number } // a new one plays the sound from there, in seconds
+  onAt?: (seconds: number) => void
+}
+
 /** A sound that was uploaded: its shape as bars, which can also be dragged over to another moment. */
-export function SoundPlayer({ sound }: { sound: string }) {
+export function SoundPlayer({ sound, jump, onAt }: Props) {
   const src = `/api/uploads/${sound}`
   const audio = useRef<HTMLAudioElement>(null)
   const [shape, setShape] = useState<{ bars: number[]; seconds: number } | null>(null)
@@ -34,14 +40,31 @@ export function SoundPlayer({ sound }: { sound: string }) {
     return () => cancelAnimationFrame(next)
   }, [playing])
 
+  useEffect(() => { onAt?.(at) }, [at])
+
+  const play = () => void audio.current?.play().catch(() => setMissing(true))
+
+  useEffect(() => {
+    if (!jump || !audio.current) return
+    audio.current.currentTime = jump.to
+    setAt(jump.to)
+    play()
+  }, [jump])
+
+  /** Only one at a time can be understood. */
+  function begins() {
+    setPlaying(true)
+    for (const other of document.querySelectorAll('audio')) if (other !== audio.current) other.pause()
+  }
+
   if (missing) return <p className="pg-wrong hint" role="alert">This sound is no longer there. Choose it again.</p>
 
   const seconds = shape?.seconds ?? 0
   return (
     <div className="so-player">
-      <audio ref={audio} src={src} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+      <audio ref={audio} src={src} onPlay={begins} onPause={() => setPlaying(false)} />
       <button className="btn btn-primary" title={playing ? 'Pause' : 'Play'} aria-label={playing ? 'Pause' : 'Play'} disabled={!shape}
-        onClick={() => (playing ? audio.current?.pause() : void audio.current?.play().catch(() => setMissing(true)))}>
+        onClick={() => (playing ? audio.current?.pause() : play())}>
         <Icon name={playing ? 'pause' : 'play'} size={16} />
       </button>
       <div className="so-shape">

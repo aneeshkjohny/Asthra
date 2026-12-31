@@ -14,8 +14,8 @@ export interface Result {
   stats?: Partial<Stats>
 }
 
-const key = ({ task, text, picture, pictures, file, temperature, review, draw, film }: RunInput) =>
-  JSON.stringify([task, text, picture, pictures, file, temperature, task === 'review' && inOrder(review), task === 'draw' && draw && inOrderDrawn(draw),
+const key = ({ task, text, picture, pictures, sound, file, temperature, review, draw, film, hear }: RunInput) =>
+  JSON.stringify([task, text, picture, pictures, sound, hear?.language, file, temperature, task === 'review' && inOrder(review), task === 'draw' && draw && inOrderDrawn(draw),
     task === 'film' && film && inOrderFilmed(film)])
 
 /** Running a test with one or more models and following the results. `saved` is the run they belong to. */
@@ -63,6 +63,9 @@ export function useRun(saved: string | null, onSaved: (run: string | null) => vo
         } else if (event.type === 'depth') {
           const { picture, map } = event
           change({ content: (content += `${JSON.stringify({ picture, map })}\n`) })
+        } else if (event.type === 'heard') {
+          const { from, to, text } = event
+          change({ content: (content += `${JSON.stringify({ from, to, text })}\n`) })
         } else if (event.type === 'made') change({ content: (content += `${JSON.stringify({ file: event.file })}\n`) })
         else if (event.type === 'error') {
           change({ state: 'failed', about: lasting && event.code === 'interrupted'

@@ -47,7 +47,7 @@ def elsewhere(name: str, path: str, size: int = 2) -> bytes:
 
 def constant(name: str, numbers: list[int]) -> bytes:
     """A node that gives these numbers."""
-    data = message((1, len(numbers)), (2, INT64), (9, b"".join(n.to_bytes(8, "little") for n in numbers)))
+    data = message((1, len(numbers)), (2, INT64), (9, struct.pack(f"<{len(numbers)}q", *numbers)))
     return node("Constant", [], [name], (5, message((1, "value"), (5, data), (20, 4))))
 
 

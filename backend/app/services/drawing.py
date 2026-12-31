@@ -20,6 +20,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from .. import config, device, picture_models, programs
 from ..logging_setup import log
+from ..model_files import Note
 from ..picture_kinds import KINDS, usual
 from ..schemas import DrawIn, FilmIn, RunIn
 from .turns import Event
@@ -112,12 +113,12 @@ async def _lines(command: list[str], folder: str) -> AsyncGenerator[str | int]:
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-def _command(program: str, note: picture_models.Note, options: DrawIn | FilmIn, steps: int) -> list[str]:
+def _command(program: str, note: Note, options: DrawIn | FilmIn, steps: int) -> list[str]:
     """To be run in a folder with the description in words.txt: other users can see the arguments."""
     kind = KINDS[note["kind"]]
     width, height = size(note["kind"], options.shape)
     chosen: dict[str, Any] = {
-        **picture_models.paths(note), **usual(note["kind"], note["name"])[1], "-W": width, "-H": height,
+        **picture_models.shelf.paths(note), **usual(note["kind"], note["name"])[1], "-W": width, "-H": height,
         "--steps": steps, "-s": options.seed, "--prompt-file": "words.txt"}
     flags = ["--disable-image-metadata"]
     if isinstance(options, FilmIn):
@@ -196,7 +197,7 @@ async def make(body: RunIn) -> AsyncIterator[Event]:
     """A `made` event for each picture or the video, once all of it is complete."""
     options = body.film or body.draw or DrawIn()
     makes = "video" if body.film else "pictures"
-    note = await run_in_threadpool(picture_models.get, body.model)
+    note = await run_in_threadpool(picture_models.shelf.get, body.model)
     if not note or KINDS[note["kind"]]["makes"] != makes or not picture_models.about(note)["installed"]:
         yield _error("model_error", f"{body.model} is not one of your models that make {makes}.")
         return

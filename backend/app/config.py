@@ -29,6 +29,7 @@ DB_PATH = os.path.join(DATA_DIR, "asthra.db")
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 ONNX_DIR = os.path.join(DATA_DIR, "models")  # made when the first model is added
 PICTURE_MODELS_DIR = os.path.join(ONNX_DIR, "pictures")  # those that make pictures and video, the same
+SPEECH_MODELS_DIR = os.path.join(ONNX_DIR, "speech")
 PROGRAMS_DIR = os.path.join(DATA_DIR, "programs")  # made when the first one is downloaded
 # Project-scoped files (Phase 4) live under their own subfolder, per project.
 PROJECT_UPLOAD_DIR = os.path.join(UPLOAD_DIR, "projects")
