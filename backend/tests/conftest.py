@@ -192,6 +192,7 @@ def dirs(tmp_path, monkeypatch, ollama):
     monkeypatch.setenv("ASTHRA_DIST_DIR", str(dist))
     monkeypatch.setenv("ASTHRA_SKILLS_DIR", str(skills))
     monkeypatch.setenv("OLLAMA_URL", ollama.url)
+    monkeypatch.setenv("ASTHRA_MAX_GPU_TEMPERATURE", "0")  # however hot this computer is
     return {"root": tmp_path, "data": data, "dist": dist, "skills": skills}
 
 

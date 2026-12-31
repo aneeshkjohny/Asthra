@@ -39,7 +39,7 @@ def rejection_reason(headers: Headers, path: str) -> str:
 # navigating to another website (which would otherwise leak data in the URL).
 SECURITY_HEADERS = {
     "content-security-policy": (
-        "img-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; "
+        "img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; "
         "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
     ),
     "x-content-type-options": "nosniff",

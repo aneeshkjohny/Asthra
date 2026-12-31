@@ -61,10 +61,9 @@
     "vace_patch_embedding.weight"
    ],
    "option": "--diffusion-model",
-   "room": 3221225472,
+   "room": 6442450944,
    "width": 832,
    "height": 480,
-   "frames": 33,
    "fps": 16,
    "steps": 20,
    "options": {

@@ -11,6 +11,8 @@ test('a saved picture is named after its description', () => {
   expect(fileName('../../etc/passwd', 2)).toBe('etc-passwd-2.png')
   expect(fileName('Ein Fuchs in Köln 狐')).toBe('ein-fuchs-in-köln-狐.png')
   expect(fileName('…')).toBe('picture.png')
+  expect(fileName('A fox', 0, 'webm')).toBe('a-fox.webm')
+  expect(fileName('…', 0, 'webm')).toBe('video.webm')
   expect(fileName(`${'x'.repeat(49)} y`)).toBe(`${'x'.repeat(49)}.png`)
 })
 

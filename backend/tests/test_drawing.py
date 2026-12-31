@@ -8,6 +8,7 @@ from io import BytesIO
 import drawing_program
 import pytest
 from conftest import running_app, sse_events, texts, until, visit_until
+from drawing_program import options_of
 
 RUNS, TESTS = "/api/playground/runs", "/api/playground/tests"
 ONE = "hf.co/painter/One:one.gguf"
@@ -43,11 +44,6 @@ def is_there(pid):
     except ProcessLookupError:
         return False
     return True
-
-
-def options_of(asked):
-    given = [part for part in asked["given"] if part != "--disable-image-metadata"]
-    return dict(zip(given[::2], given[1::2], strict=True))
 
 
 def test_a_description_becomes_a_picture_that_is_kept(client, program):

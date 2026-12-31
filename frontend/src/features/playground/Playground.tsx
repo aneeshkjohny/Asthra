@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { DrawOptions, Model, RunInput, TestRunDetails } from '../../api'
+import type { DrawOptions, FilmOptions, Model, RunInput, TestRunDetails } from '../../api'
 import { Icon } from '../../Icon'
 import { Markdown } from '../chat/Markdown'
 import { ModelMenu } from '../chat/ModelMenu'
@@ -8,6 +8,8 @@ import { DepthView } from './DepthView'
 import { newSeed, usualSteps } from './draw'
 import { DrawSettings } from './DrawSettings'
 import { DrawView } from './DrawView'
+import { FilmSettings, HowLong } from './FilmSettings'
+import { FilmView } from './FilmView'
 import { MakeView } from './MakeView'
 import { ObjectsView } from './ObjectsView'
 import { coloursFor, seenIn } from './objects'
@@ -29,7 +31,7 @@ function Facts({ result }: { result?: Result }) {
   return (
     <span className="pg-facts" role="status">
       {state === 'failed' ? 'Failed' : state !== 'done' ? about : (
-        <>{stats?.picture_s != null ? `${Math.round(stats.picture_s * 1000)} ms for a picture` : stats?.duration_s != null && describeTime(stats.duration_s)}{speed > 0 && <><i />{speed} tokens/s</>}{stats?.steps && <><i />{stats.steps} steps</>}</>
+        <>{stats?.picture_s != null ? `${Math.round(stats.picture_s * 1000)} ms for a picture` : stats?.duration_s != null && describeTime(stats.duration_s)}{speed > 0 && <><i />{speed} tokens/s</>}{stats?.steps && <><i />{stats.steps} steps</>}{stats?.cooling_s != null && <><i />{describeTime(stats.cooling_s)} to cool down</>}</>
       )}
     </span>
   )
@@ -58,6 +60,7 @@ function Start({ task: { icon, start }, lacking, installed, onExample, onAddMode
 function Made({ from, result }: { from: RunInput; result: Result }) {
   if (from.task === 'make') return <MakeView result={result} />
   if (from.task === 'draw') return <DrawView result={result} description={from.text} shape={from.draw?.shape} />
+  if (from.task === 'film') return <FilmView result={result} description={from.text} shape={from.film?.shape} />
   if (from.task === 'review') return <ReviewView result={result} code={from.text} kinds={from.review?.kinds} />
   if (result.state === 'done' && !result.content.trim()) return <p className="pg-note">The model gave no answer.</p>
   return <Markdown text={result.content} streaming={result.state === 'running' && !!result.content} />
@@ -94,6 +97,7 @@ export function Playground({
   const [temperature, setTemperature] = useState(0.2)
   const [review, setReview] = useState(USUAL)
   const [draw, setDraw] = useState<DrawOptions>(() => ({ shape: 'square', count: 1, seed: newSeed() }))
+  const [film, setFilm] = useState<FilmOptions>(() => ({ shape: 'landscape', seconds: 2, seed: newSeed() }))
   const [picked, setPicked] = useState<string[]>([]) // one model, or two to compare
   const { results, madeFrom, running, missing, run, stop, show } = useRun(saved, onSaved)
   const stage = useRef<HTMLElement>(null)
@@ -110,9 +114,10 @@ export function Playground({
 
   const input: RunInput = {
     task: id, text, temperature,
-    ...(id === 'review' && { file, review }), ...(id === 'picture' && { picture: pictures[0] }), ...(task.finds && { pictures }), ...(task.draws && { draw }),
+    ...(id === 'review' && { file, review }), ...(id === 'picture' && { picture: pictures[0] }), ...(task.finds && { pictures }), ...(id === 'draw' && { draw }), ...(id === 'film' && { film }),
   }
   const left = missing(input, names)
+  const chosen = names.flatMap(name => models.find(m => m.name === name) ?? [])
   const installed = (name: string) => suited.some(m => m.name === name)
   const complete = task.finds ? pictures.length > 0
     : !!text.trim() && (id !== 'picture' || pictures.length > 0) && (id !== 'review' || !linesWrong(review, text))
@@ -135,6 +140,7 @@ export function Playground({
     setTemperature(opened.settings.temperature)
     setReview(inOrder(opened.settings.review))
     if (opened.settings.draw) setDraw(opened.settings.draw)
+    if (opened.settings.film) setFilm(opened.settings.film)
     setPicked([...new Set(opened.results.map(r => r.model))].slice(0, 2))
     show({ task: opened.task, ...opened.input, ...opened.settings }, opened)
     onSaved(opened.id)
@@ -144,12 +150,22 @@ export function Playground({
     if (!ready) return
     setWriting(false)
     setPicked(names) // from now on, another choice in the chat does not change it here
-    if (task.draws && !left.length) { // it would be the same picture
-      const another = { ...draw, seed: newSeed() }
-      setDraw(another)
-      void run({ ...input, draw: another }, names)
+    const seed = newSeed() // the same one would give the same picture or video
+    if (id === 'draw' && !left.length) {
+      setDraw({ ...draw, seed })
+      void run({ ...input, draw: { ...draw, seed } }, names)
+    } else if (id === 'film' && !left.length) {
+      setFilm({ ...film, seed })
+      void run({ ...input, film: { ...film, seed } }, names)
     } else void run(input, names)
     if (window.innerWidth <= 860) stage.current?.scrollIntoView() // there it is below the input
+  }
+
+  function playBoth() {
+    for (const video of stage.current?.querySelectorAll('video') ?? []) {
+      video.currentTime = 0
+      void video.play().catch(() => {}) // it cannot be played, which the view says
+    }
   }
 
   return (
@@ -169,7 +185,8 @@ export function Playground({
         )}
         {id !== 'depth' && <h2>Settings</h2>}
         {id === 'review' && <ReviewSettings options={review} code={text} onChange={setReview} />}
-        {task.draws && <DrawSettings options={draw} usual={usualSteps(names.flatMap(name => models.find(m => m.name === name) ?? []))} onChange={setDraw} />}
+        {id === 'draw' && <DrawSettings options={draw} usual={usualSteps(chosen)} onChange={setDraw} />}
+        {id === 'film' && <FilmSettings options={film} models={chosen} onChange={setFilm} />}
         {inObjects && (
           <div className="field">
             <label htmlFor={`pg-certainty-${id}`}>Minimum Certainty</label>
@@ -205,6 +222,7 @@ export function Playground({
         <div className="pg-run">
           {changed && !running && <p className="hint">Run again to use what you changed.</p>}
           {running && task.draws && <p className="hint">You can close this page. The result will be under Earlier Runs.</p>}
+          {id === 'film' && !running && <HowLong options={film} models={chosen.filter(m => !left.length || left.includes(m.name))} saved={saved} />}
           {elsewhere && <p className="hint">Models on {elsewhere}</p>}
           {running
             ? <button className="btn btn-ghost" onClick={stop}><Icon name="stop" size={16} />Stop</button>
@@ -235,6 +253,9 @@ export function Playground({
               ? <button className="btn btn-ghost" onClick={() => setWriting(false)}><Icon name="review" size={16} />Show Comments</button>
               : <button className="btn btn-ghost" disabled={running} onClick={() => setWriting(true)}><Icon name="edit" size={16} />Edit Code</button>)}
           </CodeBar>
+        )}
+        {id === 'film' && comparing && shown.every(r => r?.state === 'done') && (
+          <div className="fi-both"><button className="btn btn-ghost" onClick={playBoth}><Icon name="play" size={16} />Play Both</button></div>
         )}
         <div className={`pg-results ${comparing ? 'both' : ''} ${pictured ? 'pictured' : ''} ${editing ? 'writing' : ''}`}>
           {pictured && <img className="pg-picture" src={`/api/uploads/${pictured}`} alt="What the question is about" />}

@@ -15,7 +15,7 @@ export interface Task {
   lacking: string
   /** It takes one or more pictures and no text, and shows what is in them. For ONNX models. */
   finds?: boolean
-  /** It makes pictures. Asthra runs its models itself too, and it goes on when the page is closed. */
+  /** It makes pictures or a video. Asthra runs its models itself too, and it goes on when the page is closed. */
   draws?: boolean
   /** The name of the text that the model gets, and an example of it. */
   input?: string
@@ -97,6 +97,21 @@ def find_user(name):
         'A shop window with a sign that says "OPEN AT SEVEN".',
         'A watercolour of a small harbour in the rain, seen from above.',
         'Three glass bottles on a wooden table: a red one, a blue one and a green one.',
+      ),
+    },
+  },
+  {
+    id: 'film', name: 'Generate Video', icon: 'film', group: 'Create', draws: true,
+    needs: 'video', lacking: 'None of your models can make video. Search for one on Hugging Face, such as "wan 2.1 1.3b".',
+    input: 'Description', placeholder: 'Describe what happens…',
+    start: {
+      title: 'See What a Model Films',
+      about: 'Describe a short scene, and the model makes a video of it, without sound. This can take many minutes.',
+      examples: sentences(
+        'A red fox walks through a snowy forest, slowly, seen from the side.',
+        'Waves roll onto a beach at sunset, the camera does not move.',
+        'A paper boat floats down a small stream in the rain, close up.',
+        'A cat on a window sill turns its head and looks into the camera.',
       ),
     },
   },

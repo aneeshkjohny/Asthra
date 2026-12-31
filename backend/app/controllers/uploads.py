@@ -18,7 +18,7 @@ router = APIRouter()
 # (SVG is deliberately missing: it can carry script.)
 _INLINE_TYPES = {
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-    ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp",
+    ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp", ".webm": "video/webm",
 }
 _SAFE_HEADERS = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"}
 

@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
 import { api, type ReplyEvent, type RunInput, type Stats, type TestRunDetails } from '../../api'
 import { inOrderDrawn } from './draw'
+import { inOrderFilmed } from './film'
 import { inOrder } from './review'
+import { taskOf } from './tasks'
 
 export interface Result {
   model: string
@@ -12,8 +14,9 @@ export interface Result {
   stats?: Partial<Stats>
 }
 
-const key = ({ task, text, picture, pictures, file, temperature, review, draw }: RunInput) =>
-  JSON.stringify([task, text, picture, pictures, file, temperature, task === 'review' && inOrder(review), task === 'draw' && draw && inOrderDrawn(draw)])
+const key = ({ task, text, picture, pictures, file, temperature, review, draw, film }: RunInput) =>
+  JSON.stringify([task, text, picture, pictures, file, temperature, task === 'review' && inOrder(review), task === 'draw' && draw && inOrderDrawn(draw),
+    task === 'film' && film && inOrderFilmed(film)])
 
 /** Running a test with one or more models and following the results. `saved` is the run they belong to. */
 export function useRun(saved: string | null, onSaved: (run: string | null) => void) {
@@ -29,7 +32,7 @@ export function useRun(saved: string | null, onSaved: (run: string | null) => vo
   /** One after the other: together they would share the graphics card, and the times would say nothing. */
   async function run(input: RunInput, models: string[]) {
     const { signal } = (connection.current = new AbortController())
-    const lasting = input.task === 'draw' ? (going.current = {} as { test?: string; stopping?: boolean }) : (going.current = null)
+    const lasting = taskOf(input.task).draws ? (going.current = {} as { test?: string; stopping?: boolean }) : (going.current = null)
     const left = missing(input, models)
     const more = !!madeFrom && key(input) === key(madeFrom) && left.length > 0 // for the results that are there already
     const todo = left.length ? left : models

@@ -16,12 +16,12 @@ _CARDS = "/sys/class/drm/card*"  # where Linux tells about those from AMD
 _BUILT_IN = 2 * 1024 ** 3  # bytes. One with less is part of the processor, and Ollama does not use it
 
 
-def _nvidia_smi() -> str:
+def _nvidia_smi(what: str = "name,memory.total") -> str:
     tool = shutil.which("nvidia-smi")  # comes with the driver
     if not tool:
         return ""
     try:
-        return subprocess.run([tool, "--query-gpu=name,memory.total",  # noqa: S603 - always the same command
+        return subprocess.run([tool, f"--query-gpu={what}",  # noqa: S603 - always the same command
                                "--format=csv,noheader,nounits"],
                               capture_output=True, text=True, timeout=10, check=True).stdout
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
@@ -55,6 +55,12 @@ def _cards() -> list[dict[str, Any]]:
         if size >= _BUILT_IN:
             cards.append({"name": "AMD graphics card", "memory": size})
     return cards
+
+
+def temperature() -> int | None:
+    """Of the hottest graphics card, in °C. Only known of those from NVIDIA."""
+    degrees = [int(line) for line in _nvidia_smi("temperature.gpu").split() if line.isdecimal()]
+    return max(degrees, default=None)
 
 
 def about(of_ollama: bool = True) -> dict[str, Any]:

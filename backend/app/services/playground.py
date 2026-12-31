@@ -35,6 +35,11 @@ _TITLE_LENGTH = 60
 _running: set["Test"] = set()
 
 
+def goes_on(body: RunIn) -> bool:
+    """Another program than the model server does it. It is finished also when the window is closed."""
+    return body.task in ("draw", "film")
+
+
 class Test(turns.Written):
     """One model and its result, which is saved once it is complete."""
 
@@ -44,7 +49,7 @@ class Test(turns.Written):
         self.body = body
         self.run_id = run_id  # the run that this is another result of
         self.id = uuid.uuid4().hex
-        self.goes_on = body.task == "draw"  # and is saved, also when the window is closed
+        self.goes_on = goes_on(body)
         self.about = ""  # what it is doing
 
     def end(self, how: str) -> None:
@@ -119,7 +124,7 @@ class Test(turns.Written):
         if done["reason"] == "repetition":
             content = repetition.once(content)
         given = self.body.model_dump(include={"text", "picture", "pictures", "file"}, exclude_none=True)
-        settings = self.body.model_dump(include={"temperature", "review", "draw"}, exclude_none=True)
+        settings = self.body.model_dump(include={"temperature", "review", "draw", "film"}, exclude_none=True)
         run_id = self.run_id or runs.add(self.body.task, _title(self.body, content), given, settings)
         runs.add_result(run_id, self.body.model, content, {**done.get("stats", {}), "reason": done["reason"]})
         return run_id

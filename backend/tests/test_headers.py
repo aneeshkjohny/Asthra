@@ -3,6 +3,7 @@ def test_pages_and_api_send_security_headers(client):
         headers = client.get(path).headers
         csp = headers["content-security-policy"]
         assert "img-src 'self' data: blob:" in csp
+        assert "media-src 'self' data: blob:" in csp
         assert "frame-src 'self'" in csp
         assert headers["x-content-type-options"] == "nosniff"
         assert headers["referrer-policy"] == "no-referrer"

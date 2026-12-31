@@ -255,7 +255,8 @@ export interface Stats {
   eval_duration_s: number
   prompt_eval_count: number
   picture_s?: number // for finding objects: how long the model took for one picture
-  steps?: number // for making pictures
+  steps?: number // for making pictures and video
+  cooling_s?: number // the same: how much of the time the graphics card had to cool down
 }
 
 /** Something that a model found in a picture. */
@@ -284,7 +285,7 @@ export type ReplyEvent =
   | { type: 'depth'; picture: string; map: string }
   /** The test goes on when this page is closed. This is how to stop it. */
   | { type: 'started'; test: string }
-  /** The ID of a picture that was made. */
+  /** The ID of a picture or video that was made. */
   | { type: 'made'; file: string }
   | { type: 'done'; reason: string; stats?: Stats; run?: string }
   | { type: 'error'; text: string; code: string; status?: number }
@@ -309,9 +310,22 @@ export interface DrawOptions {
   seed: number
 }
 
+/** How a video is made. */
+export interface FilmOptions extends Omit<DrawOptions, 'count'> {
+  seconds: number
+}
+
+/** How long a video took earlier. */
+export interface FilmTime {
+  model: string
+  seconds: number // of video
+  steps: number
+  duration_s: number
+}
+
 /** What is given to a model in the playground. */
 export interface RunInput {
-  task: 'make' | 'review' | 'picture' | 'detect' | 'outline' | 'depth' | 'draw'
+  task: 'make' | 'review' | 'picture' | 'detect' | 'outline' | 'depth' | 'draw' | 'film'
   /** What to make or to show, the code to review, or the question about the picture. Empty for finding objects. */
   text: string
   /** The ID of an uploaded one. */
@@ -323,6 +337,7 @@ export interface RunInput {
   temperature: number
   review?: ReviewOptions
   draw?: DrawOptions
+  film?: FilmOptions
 }
 
 /** A test in the playground that was run before. */
@@ -345,7 +360,7 @@ export interface GoingTest {
 
 export interface TestRunDetails extends Omit<TestRun, 'models'> {
   input: Pick<RunInput, 'text' | 'picture' | 'pictures' | 'file'>
-  settings: Pick<RunInput, 'temperature' | 'review' | 'draw'>
+  settings: Pick<RunInput, 'temperature' | 'review' | 'draw' | 'film'>
   results: { id: string; model: string; content: string; stats: Partial<Stats> & { reason: string }; created_at: string }[]
 }
 
@@ -606,6 +621,11 @@ export const api = {
   /** The tests that are running and go on when this page is closed. */
   goingTests(): Promise<GoingTest[]> {
     return fetch(`${BASE}/api/playground/tests`).then(r => json<GoingTest[]>(r))
+  },
+
+  /** How long earlier videos took, the newest first. */
+  filmTimes(): Promise<FilmTime[]> {
+    return fetch(`${BASE}/api/playground/times`).then(r => json<FilmTime[]>(r))
   },
 
   /** Resolves once it has ended. */
