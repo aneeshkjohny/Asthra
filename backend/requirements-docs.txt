@@ -1,0 +1,2 @@
+# For the pages in docs/: zensical serve
+zensical==0.1.8
