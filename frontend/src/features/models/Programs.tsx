@@ -6,6 +6,7 @@ import type { Downloads } from './useDownloads'
 
 interface Props {
   arriving: Downloads
+  onChanged: () => void
   onError: (message: string) => void
 }
 
@@ -17,7 +18,7 @@ function state(p: Program): string {
 }
 
 /** Programs that do not come with Asthra: what each is, and getting or removing it. */
-export function Programs({ arriving, onError }: Props) {
+export function Programs({ arriving, onChanged, onError }: Props) {
   const [programs, setPrograms] = useState<Program[]>([])
 
   const load = () => api.programs().then(setPrograms, () => {}) // without them, the rest can still be used
@@ -26,6 +27,7 @@ export function Programs({ arriving, onError }: Props) {
   async function change(work: Promise<void>) {
     await work.catch(e => onError(`Error: ${e instanceof Error ? e.message : e}`))
     void load()
+    onChanged()
   }
 
   if (programs.length === 0) return null
@@ -37,7 +39,7 @@ export function Programs({ arriving, onError }: Props) {
         <div className="model-row" key={p.name}>
           <span className="model-row-text">
             <b>{p.name}</b>
-            <span className="model-about">{p.does}. The Playground does not use it yet.</span>
+            <span className="model-about">{p.does}. The Playground makes no video yet.</span>
             <span className="model-about">By <a href={p.page} target="_blank" rel="noreferrer">{p.maker}</a> · {p.licence} licence{state(p)}</span>
             {p.lacking && <span className="model-about bad">{p.lacking}</span>}
           </span>

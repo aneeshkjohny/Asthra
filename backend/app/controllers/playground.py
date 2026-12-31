@@ -17,7 +17,7 @@ router = APIRouter()
 
 def _server_for(body: RunIn) -> Provider:
     server = providers.current()
-    own = body.pictures is not None  # an ONNX model, which this server does not run
+    own = body.pictures is not None or body.task == "draw"  # this server does not run such a model
     if not own and not config.ALLOW_CLOUD_MODELS and server.is_cloud_model(body.model):
         raise HTTPException(400, "Cloud models are disabled on this server")
     return server
@@ -34,6 +34,20 @@ async def add_result(run_id: str, body: ResultIn) -> StreamingResponse:
     """Give the input and settings of a run to another model."""
     same = playground.again(await run_in_threadpool(get_run, run_id), body.model)
     return stream.answer(playground.start(_server_for(same), same, run_id).listen())
+
+
+@router.get("/api/playground/tests")
+def list_tests() -> list[dict[str, Any]]:
+    """Those that are running and go on without a window."""
+    return playground.going_on()
+
+
+@router.post("/api/playground/tests/{test_id}/stop")
+async def stop_test(test_id: str) -> dict:
+    """Answers once it has ended."""
+    if not await playground.stop(test_id):
+        raise HTTPException(404, "This test is not running")
+    return {"ok": True}
 
 
 @router.post("/api/playground/instructions")

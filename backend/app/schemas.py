@@ -1,4 +1,5 @@
 """Pydantic request schemas shared across controllers."""
+import random
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
@@ -51,22 +52,36 @@ class ReviewIn(BaseModel):
 _Picture = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.(?i:png|jpe?g|webp)$")]
 
 
+class DrawIn(BaseModel):
+    """How pictures are made. The same seed and settings give the same ones again."""
+    model_config = ConfigDict(extra="forbid")
+    shape: Literal["square", "landscape", "portrait"] = "square"
+    count: int = Field(1, ge=1, le=4)
+    steps: int | None = Field(None, ge=1, le=100)  # without it, what is usual for the model
+    seed: int = Field(default_factory=lambda: random.randrange(2 ** 31), ge=0, lt=2 ** 31)  # noqa: S311
+
+
 class RunIn(BaseModel):
     """A test in the playground: one input for one model."""
     model_config = ConfigDict(extra="forbid")
-    task: Literal["make", "review", "picture", "detect", "outline", "depth"]
+    task: Literal["make", "review", "picture", "detect", "outline", "depth", "draw"]
     model: str = Field(min_length=1)
-    text: str = Field("", max_length=200_000)  # what to make, the code, or the question
+    text: str = Field("", max_length=200_000)  # what to make or to show, the code, or the question
     picture: _Picture | None = None
     pictures: list[_Picture] | None = Field(None, min_length=1, max_length=20)  # to find objects in
     file: str | None = Field(None, pattern=r"^[^/\\\x00-\x1f]{1,255}$")  # the name of the one with the code
     temperature: float = Field(0.2, ge=0, le=2)
     review: ReviewIn | None = None
+    draw: DrawIn | None = None
 
     @model_validator(mode="after")
     def _has_what_belongs_to_its_task(self) -> "RunIn":
         if (self.review or self.file) and self.task != "review":
             raise ValueError("Only a review has these settings, or a file")
+        if self.draw and self.task != "draw":
+            raise ValueError("Only a test that makes pictures has these settings")
+        if self.task == "draw" and not self.draw:
+            self.draw = DrawIn()
         if (self.task == "picture") != (self.picture is not None):
             raise ValueError("A test about a picture needs one, and no other test has one")
         for_onnx = self.task in ("detect", "outline", "depth")

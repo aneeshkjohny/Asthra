@@ -15,6 +15,8 @@ export interface Task {
   lacking: string
   /** It takes one or more pictures and no text, and shows what is in them. For ONNX models. */
   finds?: boolean
+  /** It makes pictures. Asthra runs its models itself too, and it goes on when the page is closed. */
+  draws?: boolean
   /** The name of the text that the model gets, and an example of it. */
   input?: string
   placeholder?: string
@@ -81,6 +83,21 @@ def find_user(name):
     return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
 ` },
       ],
+    },
+  },
+  {
+    id: 'draw', name: 'Generate Pictures', icon: 'draw', group: 'Create', draws: true,
+    needs: 'pictures', lacking: 'None of your models can make pictures. Search for one on Hugging Face, such as "z-image turbo".',
+    input: 'Description', placeholder: 'Describe a picture…',
+    start: {
+      title: 'See What a Model Paints',
+      about: 'Describe a picture, and the model makes it. Give the same description to two models to compare them.',
+      examples: sentences(
+        'A red fox reading a newspaper in front of a bakery, early morning light, photo.',
+        'A shop window with a sign that says "OPEN AT SEVEN".',
+        'A watercolour of a small harbour in the rain, seen from above.',
+        'Three glass bottles on a wooden table: a red one, a blue one and a green one.',
+      ),
     },
   },
   {

@@ -69,7 +69,7 @@ def store(hub, monkeypatch):
         monkeypatch.delitem(picture_kinds.KINDS, name)
     monkeypatch.setitem(picture_kinds.KINDS, "Painter", {
         "makes": "pictures", "has": SHAPES, "lacks": [], "option": "--diffusion-model", "room": 5,
-        "files": {"--vae": "both"}})
+        "steps": 4, "options": {}, "files": {"--vae": "both"}})
     monkeypatch.setitem(picture_kinds.FILES, "both", {
         "url": f"{hugging_face.ADDRESS}/parts/files/resolve/{COMMIT}/both", "size": 400_000,
         "sha256": hashlib.sha256(CONTENT["both"]).hexdigest()})
@@ -124,7 +124,7 @@ def test_looking_at_a_model_downloads_nothing(client, store):
     assert found["versions"] == [{"name": ONE, "label": "one", "size": 300_000, "balanced": False}]
     assert found["pictures"] == {"kind": "Painter", "besides": 400_000, "room": 5, "known": ["Painter"]}
     assert store.looks == 1 and store.ranges == [] and files() == {}
-    assert client.get("/api/models/pictures").json() == {"models": [], "lacking": ""}
+    assert client.get("/api/models/pictures").json() == {"models": [], "lacking": "", "ready": False}
 
 
 def test_a_file_that_two_models_need_is_there_once(client, store):
@@ -132,7 +132,7 @@ def test_a_file_that_two_models_need_is_there_once(client, store):
     assert (how["state"], how["name"], how["done"], how["total"]) == ("done", ONE, 700_000, 700_000)
     assert files() == content("one", "both")
     assert about(client) == {
-        "name": ONE, "kind": "Painter", "makes": "pictures", "licence": "mit", "memory": 300_005,
+        "name": ONE, "kind": "Painter", "makes": "pictures", "steps": 4, "licence": "mit", "memory": 300_005,
         "size": 700_000, "missing": 0, "removable": 700_000, "installed": True}
     assert [install(client, name).status_code for name in (ONE, ONE.replace("One", "one"))] == [409, 409]
     other = client.get("/api/models/find", params={"q": "hf.co/painter/Two"}).json()["repo"]

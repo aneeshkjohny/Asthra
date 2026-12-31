@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Model, OnnxModel, Skill } from '../../api'
+import type { Model, OnnxModel, PictureModels, Skill } from '../../api'
 import type { Look } from '../../useTheme'
 import { Icon } from '../../Icon'
 import { AppearanceSettings } from './AppearanceSettings'
@@ -21,6 +21,8 @@ interface Props {
   onSkillsChanged: () => void
   models: Model[]
   onnxModels: OnnxModel[]
+  pictureModels: PictureModels
+  onPictureModels: () => void
   modelsReachable: boolean
   elsewhere: string
   arriving: Downloads
@@ -58,7 +60,7 @@ export function SettingsModal(p: Props) {
           {tab === 'look' && <AppearanceSettings look={p.look} />}
           {tab === 'skills' && <SkillsManager skills={p.skills} onChanged={p.onSkillsChanged} onError={p.onError} />}
           {tab === 'models' && (
-            <ModelsSettings models={p.models} onnx={p.onnxModels} reachable={p.modelsReachable} elsewhere={p.elsewhere} arriving={p.arriving}
+            <ModelsSettings models={p.models} onnx={p.onnxModels} pictures={p.pictureModels} onPictures={p.onPictureModels} reachable={p.modelsReachable} elsewhere={p.elsewhere} arriving={p.arriving}
               onChanged={p.onModelsChanged} onError={p.onError} />
           )}
           {tab === 'data' && <DataSettings onError={p.onError} />}

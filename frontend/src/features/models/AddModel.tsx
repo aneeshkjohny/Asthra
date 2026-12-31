@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type Device, type FoundModels, type Model, type PictureModel, type SuggestedModel } from '../../api'
+import { api, type Device, type FoundModels, type Model, type PictureModels, type SuggestedModel } from '../../api'
 import { Icon } from '../../Icon'
 import { describeModel, fmtBytes } from '../../util'
 import { FitBadge } from './FitBadge'
@@ -14,7 +14,7 @@ const ownTests = (passed: string) => passed && `passed ${passed} of Asthra’s o
 
 interface Props {
   models: Model[]
-  pictures: { models: PictureModel[]; lacking: string }
+  pictures: PictureModels
   reachable: boolean // without Ollama, only ONNX models can be added
   arriving: Downloads
   onChanged: () => void

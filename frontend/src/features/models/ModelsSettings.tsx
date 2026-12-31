@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type Model, type OnnxModel, type PictureModel } from '../../api'
+import { api, type Model, type OnnxModel, type PictureModels as Pictures } from '../../api'
 import { Icon } from '../../Icon'
 import { describeModel, fmtBytes } from '../../util'
 import { ModelServerSettings } from '../settings/ModelServerSettings'
@@ -13,27 +13,27 @@ import type { Downloads } from './useDownloads'
 interface Props {
   models: Model[] // of Ollama
   onnx: OnnxModel[]
+  pictures: Pictures
   reachable: boolean
   elsewhere: string // the other computer that the models are on, if they are on one
   arriving: Downloads
   onChanged: () => void // other models, or another server
+  onPictures: () => void // those for pictures: another part of one is there, or one is gone
   onError: (message: string) => void
 }
 
 /** Everything about models: those on their way, adding one, those that are there, and the server they are on. */
-export function ModelsSettings({ models, onnx, reachable, elsewhere, arriving, onChanged, onError }: Props) {
+export function ModelsSettings({ models, onnx, pictures, reachable, elsewhere, arriving, onChanged, onPictures, onError }: Props) {
   const [removing, setRemoving] = useState<Model | null>(null) // asks first
   const [describing, setDescribing] = useState('') // the name of an ONNX model
-  const [pictures, setPictures] = useState<{ models: PictureModel[]; lacking: string }>({ models: [], lacking: '' })
   const { downloads, upload } = arriving
 
-  const loadPictures = () => api.pictureModels().then(setPictures, () => {})
-  useEffect(() => { void loadPictures() }, [arriving.steps])
+  useEffect(() => { onPictures() }, [arriving.steps])
 
   /** Then shows what is there now, whether it worked or not. */
   async function changePictures(work: Promise<void>) {
     await work.catch(e => onError(`Error: ${e instanceof Error ? e.message : e}`))
-    void loadPictures()
+    onPictures()
   }
 
   async function remove(model: Model) {
@@ -103,7 +103,7 @@ export function ModelsSettings({ models, onnx, reachable, elsewhere, arriving, o
         </section>
       )}
 
-      <Programs arriving={arriving} onError={onError} />
+      <Programs arriving={arriving} onChanged={onPictures} onError={onError} />
 
       <details className="models-part more" open={!reachable || undefined}>
         <summary>Model Server<span className="model-state">{reachable ? elsewhere || 'This computer' : 'Not reachable'}</span></summary>

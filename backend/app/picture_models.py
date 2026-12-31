@@ -15,7 +15,7 @@ from urllib.parse import unquote, urlsplit
 
 from . import config, hugging_face, programs
 from .fetching import Source, fetch
-from .picture_kinds import FILES, KINDS
+from .picture_kinds import FILES, KINDS, usual
 from .providers.base import Report, Unavailable
 
 PROGRAM = "stable-diffusion.cpp"
@@ -34,6 +34,11 @@ def _path(source: Source) -> str:
     name = unquote(urlsplit(source["url"]).path.rsplit("/", 1)[-1])
     return os.path.join(config.PICTURE_MODELS_DIR,
                         f"{source['sha256'][:12]}-{re.sub(r'[^A-Za-z0-9._-]', '_', name)}")
+
+
+def paths(note: Note) -> dict[str, str]:
+    """Where its files are, by the option of the program."""
+    return {option: _path(source) for option, source in note["files"].items()}
 
 
 def _note_path(name: str) -> str:
@@ -83,15 +88,17 @@ def _missing(sources: list[Source]) -> int:
 def about(note: Note) -> dict[str, Any]:
     """`missing`: what would still be downloaded. `removable`: what would be free without it. In bytes."""
     kind, files = KINDS[note["kind"]], list(note["files"].values())
-    return {"name": note["name"], "kind": note["kind"], "makes": kind["makes"], "licence": note["licence"],
+    return {"name": note["name"], "kind": note["kind"], "makes": kind["makes"],
+            "steps": usual(note["kind"], note["name"])[0], "licence": note["licence"],
             "memory": files[0]["size"] + kind["room"], "size": sum(source["size"] for source in files),
             "missing": _missing(files), "removable": sum(map(_there, _only_of(note))),
             "installed": _is_installed(note)}
 
 
 def listed() -> dict[str, Any]:
-    """`lacking`: why this computer cannot run any of them, or nothing."""
-    return {"models": [about(note) for note in _all()], "lacking": programs.about(PROGRAM)["lacking"]}
+    """`lacking`: why this computer cannot run any of them, or nothing. `ready`: the program is there."""
+    return {"models": [about(note) for note in _all()], "lacking": programs.about(PROGRAM)["lacking"],
+            "ready": bool(programs.path(PROGRAM))}
 
 
 def needs(kind: str) -> dict[str, Any]:

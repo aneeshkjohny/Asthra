@@ -18,10 +18,13 @@ def of_messages(where: str = "", params: tuple = ()) -> set[str]:
 
 
 def of_runs(which: str = "1", params: tuple = ()) -> set[str]:
-    """The pictures of the matching test runs."""
+    """The pictures of the matching test runs: those that were given, and those that were made."""
     query = f"SELECT input FROM runs WHERE task IN ('picture', 'detect', 'outline', 'depth') AND ({which})"  # noqa: S608 - fixed text
     given = [json.loads(row["input"]) for row in db.get_all(query, params)]
-    return {picture for g in given for picture in g.get("pictures", [g.get("picture")])}
+    made = db.get_all("SELECT content FROM run_results WHERE run_id IN"  # noqa: S608 - fixed text
+                      f" (SELECT id FROM runs WHERE task = 'draw' AND ({which}))", params)
+    return ({picture for g in given for picture in g.get("pictures", [g.get("picture")])}
+            | {json.loads(line)["file"] for row in made for line in row["content"].splitlines()})
 
 
 def in_use() -> set[str]:

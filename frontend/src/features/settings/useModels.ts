@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type DataInfo, type Model, type OnnxModel } from '../../api'
+import { api, type DataInfo, type Model, type OnnxModel, type PictureModels } from '../../api'
 import { chatFirst } from '../../util'
 import { isOnnx } from '../models/models'
 
@@ -7,6 +7,7 @@ import { isOnnx } from '../models/models'
 export function useModels() {
   const [models, setModels] = useState<Model[]>([]) // of Ollama
   const [onnxModels, setOnnxModels] = useState<OnnxModel[]>([]) // never for a chat
+  const [pictureModels, setPictureModels] = useState<PictureModels>({ models: [], lacking: '', ready: true })
   const [model, setModel] = useState<string>('')
   const [modelsError, setModelsError] = useState<string | null>(null)
   const [ollamaWarning, setOllamaWarning] = useState<string | null>(null)
@@ -18,8 +19,11 @@ export function useModels() {
   const canThink = caps.length === 0 || caps.includes('thinking')
   const elsewhere = dataInfo && !dataInfo.models_on_this_computer ? dataInfo.model_host : '' // another computer
 
+  const loadPictureModels = () => api.pictureModels().then(setPictureModels).catch(() => {})
+
   /** `moved`: the models come from another server, so the selected one may not be there. */
   async function loadModels(moved = false) {
+    void loadPictureModels()
     void api.dataInfo().then(setDataInfo).catch(() => {})
     // An Ollama with known flaws is pointed out; it does not stop the chat.
     void api.health().then(({ ollama }) => setOllamaWarning(ollama?.outdated
@@ -40,7 +44,7 @@ export function useModels() {
   }
 
   return {
-    models, onnxModels, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
+    models, onnxModels, pictureModels, loadPictureModels, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
     ollamaWarning, dismissOllamaWarning: () => setOllamaWarning(null), dataInfo, elsewhere,
   }
 }

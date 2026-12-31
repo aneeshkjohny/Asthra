@@ -33,7 +33,8 @@ export interface Model {
   quantization: string
   capabilities: string[]
   changed?: boolean // not the build that models.json describes
-  program?: 'ollama' | 'onnx' // what runs it
+  program?: 'ollama' | 'onnx' | 'sd' // what runs it
+  steps?: number // that are usual, for making pictures
 }
 
 /** A model that Asthra keeps and runs itself. It can `detect`, `outline` or `depth`, or that is not known. */
@@ -64,12 +65,19 @@ export interface PictureModel {
   name: string // hf.co/publisher/model:file
   kind: string // such as "Z-Image"
   makes: 'pictures' | 'video'
+  steps: number // that are usual
   licence: string
   memory: number // of the graphics card
   size: number
   missing: number // what would be downloaded: other models can share a file
   removable: number // what would be free without it
   installed: boolean
+}
+
+export interface PictureModels {
+  models: PictureModel[]
+  lacking: string // why this computer cannot run any of them, or nothing
+  ready: boolean // the program that runs them is there
 }
 
 /** A model on its way to the model server. */
@@ -247,6 +255,7 @@ export interface Stats {
   eval_duration_s: number
   prompt_eval_count: number
   picture_s?: number // for finding objects: how long the model took for one picture
+  steps?: number // for making pictures
 }
 
 /** Something that a model found in a picture. */
@@ -273,6 +282,10 @@ export type ReplyEvent =
   | { type: 'objects'; picture: string; items: FoundObject[] }
   /** How far away everything in one of the pictures is: a grey PNG (as base64), in which the nearest point is white. */
   | { type: 'depth'; picture: string; map: string }
+  /** The test goes on when this page is closed. This is how to stop it. */
+  | { type: 'started'; test: string }
+  /** The ID of a picture that was made. */
+  | { type: 'made'; file: string }
   | { type: 'done'; reason: string; stats?: Stats; run?: string }
   | { type: 'error'; text: string; code: string; status?: number }
 
@@ -287,10 +300,19 @@ export interface ReviewOptions {
   last_line?: number
 }
 
+/** How pictures are made. */
+export interface DrawOptions {
+  shape: 'square' | 'landscape' | 'portrait'
+  count: number
+  /** Without it, what is usual for the model. */
+  steps?: number
+  seed: number
+}
+
 /** What is given to a model in the playground. */
 export interface RunInput {
-  task: 'make' | 'review' | 'picture' | 'detect' | 'outline' | 'depth'
-  /** What to make, the code to review, or the question about the picture. Empty for finding objects. */
+  task: 'make' | 'review' | 'picture' | 'detect' | 'outline' | 'depth' | 'draw'
+  /** What to make or to show, the code to review, or the question about the picture. Empty for finding objects. */
   text: string
   /** The ID of an uploaded one. */
   picture?: string
@@ -300,6 +322,7 @@ export interface RunInput {
   file?: string
   temperature: number
   review?: ReviewOptions
+  draw?: DrawOptions
 }
 
 /** A test in the playground that was run before. */
@@ -311,9 +334,18 @@ export interface TestRun {
   created_at: string
 }
 
+/** A test that is running, and goes on without a page. */
+export interface GoingTest {
+  id: string
+  task: RunInput['task']
+  title: string
+  model: string
+  about: string // what it is doing
+}
+
 export interface TestRunDetails extends Omit<TestRun, 'models'> {
   input: Pick<RunInput, 'text' | 'picture' | 'pictures' | 'file'>
-  settings: Pick<RunInput, 'temperature' | 'review'>
+  settings: Pick<RunInput, 'temperature' | 'review' | 'draw'>
   results: { id: string; model: string; content: string; stats: Partial<Stats> & { reason: string }; created_at: string }[]
 }
 
@@ -454,8 +486,8 @@ export const api = {
   },
 
   /** `lacking`: why this computer cannot run them, or nothing. */
-  pictureModels(): Promise<{ models: PictureModel[]; lacking: string }> {
-    return fetch(`${BASE}/api/models/pictures`).then(r => json<{ models: PictureModel[]; lacking: string }>(r))
+  pictureModels(): Promise<PictureModels> {
+    return fetch(`${BASE}/api/models/pictures`).then(r => json<PictureModels>(r))
   },
 
   installPictureModel(name: string): Promise<void> {
@@ -569,6 +601,16 @@ export const api = {
   /** Give the same input to another model. */
   async addResult(run: string, model: string, onEvent: (event: ReplyEvent) => void, signal?: AbortSignal): Promise<void> {
     return follow(await fetch(`${BASE}/api/playground/runs/${run}/results`, { ...sending('POST', { model }), signal }), onEvent)
+  },
+
+  /** The tests that are running and go on when this page is closed. */
+  goingTests(): Promise<GoingTest[]> {
+    return fetch(`${BASE}/api/playground/tests`).then(r => json<GoingTest[]>(r))
+  },
+
+  /** Resolves once it has ended. */
+  stopTest(id: string): Promise<void> {
+    return fetch(`${BASE}/api/playground/tests/${id}/stop`, { method: 'POST' }).then(ok)
   },
 
   /** The latest ones, without their input and results. */
