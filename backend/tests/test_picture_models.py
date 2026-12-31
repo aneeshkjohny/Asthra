@@ -310,6 +310,6 @@ def test_each_kind_is_complete_and_each_file_is_needed():
     for name, kind in data["kinds"].items():
         assert kind["makes"] in ("pictures", "video") and kind["room"] >= 1024 ** 3 and kind["has"], name
         assert kind["width"] % 16 == kind["height"] % 16 == 0 and kind["steps"], name
-        assert ("frames" in kind, "fps" in kind) == ((kind["makes"] == "video",) * 2), name
+        assert ("fps" in kind) == (kind["makes"] == "video"), name
         options = [kind["option"], *kind["files"], *kind["options"]]
         assert all(option.startswith("--") for option in options), name

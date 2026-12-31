@@ -52,19 +52,28 @@ class ReviewIn(BaseModel):
 _Picture = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.(?i:png|jpe?g|webp)$")]
 
 
-class DrawIn(BaseModel):
-    """How pictures are made. The same seed and settings give the same ones again."""
+class _Drawn(BaseModel):
+    """How pictures or a video are made. The same seed and settings give the same ones again."""
     model_config = ConfigDict(extra="forbid")
-    shape: Literal["square", "landscape", "portrait"] = "square"
-    count: int = Field(1, ge=1, le=4)
+    shape: Literal["square", "landscape", "portrait"]
     steps: int | None = Field(None, ge=1, le=100)  # without it, what is usual for the model
     seed: int = Field(default_factory=lambda: random.randrange(2 ** 31), ge=0, lt=2 ** 31)  # noqa: S311
+
+
+class DrawIn(_Drawn):
+    shape: Literal["square", "landscape", "portrait"] = "square"
+    count: int = Field(1, ge=1, le=4)
+
+
+class FilmIn(_Drawn):
+    shape: Literal["square", "landscape", "portrait"] = "landscape"
+    seconds: int = Field(2, ge=1, le=5)  # the models were made for no more
 
 
 class RunIn(BaseModel):
     """A test in the playground: one input for one model."""
     model_config = ConfigDict(extra="forbid")
-    task: Literal["make", "review", "picture", "detect", "outline", "depth", "draw"]
+    task: Literal["make", "review", "picture", "detect", "outline", "depth", "draw", "film"]
     model: str = Field(min_length=1)
     text: str = Field("", max_length=200_000)  # what to make or to show, the code, or the question
     picture: _Picture | None = None
@@ -73,6 +82,7 @@ class RunIn(BaseModel):
     temperature: float = Field(0.2, ge=0, le=2)
     review: ReviewIn | None = None
     draw: DrawIn | None = None
+    film: FilmIn | None = None
 
     @model_validator(mode="after")
     def _has_what_belongs_to_its_task(self) -> "RunIn":
@@ -80,8 +90,12 @@ class RunIn(BaseModel):
             raise ValueError("Only a review has these settings, or a file")
         if self.draw and self.task != "draw":
             raise ValueError("Only a test that makes pictures has these settings")
+        if self.film and self.task != "film":
+            raise ValueError("Only a test that makes a video has these settings")
         if self.task == "draw" and not self.draw:
             self.draw = DrawIn()
+        if self.task == "film" and not self.film:
+            self.film = FilmIn()
         if (self.task == "picture") != (self.picture is not None):
             raise ValueError("A test about a picture needs one, and no other test has one")
         for_onnx = self.task in ("detect", "outline", "depth")

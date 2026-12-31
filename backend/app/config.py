@@ -70,6 +70,10 @@ ENABLE_PYTHON_TOOL = os.environ.get("ASTHRA_ENABLE_PYTHON_TOOL") == "1"
 # Cloud models send your chats and files to ollama.com. Hidden unless you opt in.
 ALLOW_CLOUD_MODELS = os.environ.get("ASTHRA_ALLOW_CLOUD_MODELS") == "1"
 
+# In °C: when the graphics card is this hot, a program that makes pictures or video is halted until it is
+# cooler. 0: never.
+MAX_GPU_TEMPERATURE = _number("ASTHRA_MAX_GPU_TEMPERATURE", 84, 0, 120)
+
 # Programs that you have built yourself, for computers that the published builds do not run on.
 OWN_PROGRAMS = {"stable-diffusion.cpp": os.environ.get("ASTHRA_SD_CLI", "")}
 

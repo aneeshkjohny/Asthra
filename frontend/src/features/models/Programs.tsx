@@ -39,7 +39,7 @@ export function Programs({ arriving, onChanged, onError }: Props) {
         <div className="model-row" key={p.name}>
           <span className="model-row-text">
             <b>{p.name}</b>
-            <span className="model-about">{p.does}. The Playground makes no video yet.</span>
+            <span className="model-about">{p.does}.</span>
             <span className="model-about">By <a href={p.page} target="_blank" rel="noreferrer">{p.maker}</a> · {p.licence} licence{state(p)}</span>
             {p.lacking && <span className="model-about bad">{p.lacking}</span>}
           </span>

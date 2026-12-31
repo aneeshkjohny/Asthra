@@ -34,7 +34,7 @@ export const usable = (models: PictureModel[]): Model[] => models.filter(m => m.
 
 /** What stands in the way of using them, or nothing. */
 export const whyNotReady = ({ ready, lacking }: PictureModels): string => ready ? ''
-  : `Making pictures needs the program stable-diffusion.cpp. ${lacking || 'Download it in the settings, under Models.'}`
+  : `Making pictures and video needs the program stable-diffusion.cpp. ${lacking || 'Download it in the settings, under Models.'}`
 
 /** What an ONNX model can be for. */
 export const ONNX_USES = [

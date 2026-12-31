@@ -42,6 +42,16 @@ def latest() -> list[dict[str, Any]]:
              "created_at": with_zone(r["created_at"])} for r in rows]
 
 
+def times() -> list[dict[str, Any]]:
+    """How long the latest videos took, the newest first."""
+    rows = db.get_all("SELECT model, settings, stats FROM run_results JOIN runs ON runs.id = run_id"
+                      " WHERE task = 'film' ORDER BY run_results.created_at DESC, run_results.rowid DESC"
+                      " LIMIT ?", (LATEST,))
+    return [{"model": r["model"], "seconds": json.loads(r["settings"])["film"]["seconds"],
+             "steps": stats["steps"], "duration_s": stats["duration_s"]}
+            for r in rows if (stats := json.loads(r["stats"]))]
+
+
 def get(run_id: str) -> dict[str, Any] | None:
     run = db.get_one("SELECT * FROM runs WHERE id=?", (run_id,))
     if not run:

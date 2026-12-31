@@ -195,7 +195,7 @@ def open_app(tmp_path, browser, ollama, outside):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("ASTHRA_", "OLLAMA_"))}
         env.update(ASTHRA_DATA_DIR=str(tmp_path / "data"), ASTHRA_DIST_DIR=str(FRONTEND / "dist"),
                    ASTHRA_SKILLS_DIR=str(tmp_path / "skills"), ASTHRA_PORT=str(port),
-                   OLLAMA_URL=ollama_url or ollama.url, **settings)
+                   OLLAMA_URL=ollama_url or ollama.url, ASTHRA_MAX_GPU_TEMPERATURE="0", **settings)
         with open(tmp_path / "server.log", "w") as log:
             servers.append(subprocess.Popen([sys.executable, str(BACKEND / "main.py")],  # noqa: S603
                                             env=env, stdout=log, stderr=subprocess.STDOUT))

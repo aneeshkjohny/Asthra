@@ -1445,6 +1445,107 @@ def test_a_picture_is_finished_when_the_page_is_closed(open_app, tmp_path):
     expect(drawer.get_by_text("wait for a dog")).to_have_count(0)
 
 
+def filmer(open_app, tmp_path, *models, **options):
+    """A page with these models that make video, and a small script that runs them."""
+    for name in models or ("One",):
+        drawing_program.add_model(tmp_path / "data" / "models" / "pictures", painted_by(name), "Wan 2.1 1.3B")
+    page = open_app(ASTHRA_SD_CLI=drawing_program.write(tmp_path), **options)
+    open_playground(page, "Generate Video")
+    return page
+
+
+def playing(video):
+    return video.evaluate("v => !v.paused && !v.ended")
+
+
+def test_a_video_is_made_from_a_description(open_app, tmp_path):
+    page = filmer(open_app, tmp_path)
+    expect(page.get_by_text("It is not known how long this takes")).to_be_visible()
+    expect(page.get_by_label("Steps")).to_have_attribute("placeholder", "Usual: 20")
+    page.get_by_role("group", name="Length").get_by_text("3 s").click()
+    paint(page, "A red fox!")
+    result = page.get_by_role("article")
+    video = result.get_by_label("A red fox!")
+    expect(video).to_be_visible()
+    expect(result.get_by_role("status")).to_contain_text("20 steps")
+    expect(page.get_by_text(re.compile("^This takes about 10 seconds, going by"))).to_be_visible()
+
+    frames = result.get_by_role("group", name="Frames").get_by_role("button")
+    expect(frames).to_have_count(6)
+    pictures = frames.locator("img").evaluate_all("all => all.map(i => i.src)")
+    assert len(set(pictures)) > 1 and all(p.startswith("data:image/jpeg") for p in pictures)
+    video.evaluate("v => v.play()")
+    page.wait_for_function("v => v.currentTime > 0.1", arg=video.element_handle())
+    frames.nth(3).click()
+    expect(frames.nth(3)).to_have_attribute("aria-pressed", "true")
+    page.wait_for_function("v => !v.seeking", arg=video.element_handle())
+    assert not playing(video) and abs(video.evaluate("v => v.currentTime / v.duration") - 0.5) < 0.05
+    assert serious_findings(page) == []
+
+    with page.expect_download() as saved:
+        result.get_by_role("link", name="Save Video").click()
+    assert saved.value.suggested_filename == "a-red-fox.webm"
+    [asked] = drawing_program.asked(tmp_path)
+    assert asked["words"] == "A red fox!" and "49" in asked["given"]
+
+
+def test_two_videos_are_played_at_the_same_time(open_app, tmp_path):
+    page = filmer(open_app, tmp_path, "One", "Two")
+    page.get_by_role("button", name="Compare").click()
+    both = page.get_by_role("button", name="Play Both")
+    expect(both).to_have_count(0)
+    paint(page, "a fox", "Run Both")
+    videos = page.locator("article video")
+    expect(videos).to_have_count(2)
+    both.click()
+    for video in videos.all():
+        page.wait_for_function("v => v.currentTime > 0.1", arg=video.element_handle())
+    assert all(map(playing, videos.all()))
+
+
+def test_a_video_is_there_again_with_its_settings(open_app, tmp_path):
+    page = filmer(open_app, tmp_path)
+    seed = page.get_by_label("Seed", exact=True)
+    first = seed.input_value()
+    page.get_by_text("Portrait").click()
+    page.get_by_role("group", name="Length").get_by_text("5 s").click()
+    paint(page, "wait for a fox")
+    expect(page.get_by_role("article").get_by_role("status")).to_have_text("Step 2 of 20")
+    page.reload()
+    (tmp_path / "go").touch()
+    open_playground(page, "Generate Video")
+    earlier_runs(page).get_by_role("button", name=re.compile("^wait for a fox")).click()
+    expect(page.get_by_label("wait for a fox")).to_be_visible()
+    expect(seed).to_have_value(first)
+    expect(page.get_by_label("Portrait")).to_be_checked()
+    expect(page.get_by_label("5 s")).to_be_checked()
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(seed).not_to_have_value(first)
+
+
+def test_a_video_that_cannot_be_played_says_so(open_app, tmp_path):
+    page = filmer(open_app, tmp_path)
+    page.route("**/api/uploads/*.webm",
+               lambda route: route.fulfill(body="not a video", content_type="video/webm"))
+    paint(page, "a fox")
+    expect(page.get_by_text("This browser cannot play the video.")).to_be_visible()
+    expect(page.get_by_role("link", name="Save Video")).to_be_visible()
+
+
+@pytest.mark.parametrize("width", [1440, 900, 390, 320])
+def test_a_video_fits_into_the_window(open_app, tmp_path, width):
+    names = ("One", "A-Model-With-Quite-A-Long-Name-Turbo-GGUF")
+    page = filmer(open_app, tmp_path, *names, viewport={"width": width, "height": 800})
+    page.get_by_role("button", name="Compare").click()
+    paint(page, "wait for a fox", "Run Both")
+    expect(page.locator(".dr-coming").first).to_contain_text("Step 2 of 20")
+    assert too_wide(page) == []
+    (tmp_path / "go").touch()
+    expect(page.get_by_role("group", name="Frames")).to_have_count(2)
+    expect(page.get_by_role("group", name="Frames").last.get_by_role("button")).to_have_count(6)
+    assert too_wide(page) == []
+
+
 def test_making_pictures_says_what_is_missing(open_app, tmp_path):
     page = open_app()
     open_playground(page, "Generate Pictures")

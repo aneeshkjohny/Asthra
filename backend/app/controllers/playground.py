@@ -17,7 +17,7 @@ router = APIRouter()
 
 def _server_for(body: RunIn) -> Provider:
     server = providers.current()
-    own = body.pictures is not None or body.task == "draw"  # this server does not run such a model
+    own = body.pictures is not None or playground.goes_on(body)  # this server does not run such a model
     if not own and not config.ALLOW_CLOUD_MODELS and server.is_cloud_model(body.model):
         raise HTTPException(400, "Cloud models are disabled on this server")
     return server
@@ -59,6 +59,12 @@ def instructions(body: ReviewIn) -> dict[str, str]:
 @router.get("/api/playground/runs")
 def list_runs() -> list[dict[str, Any]]:
     return runs.latest()
+
+
+@router.get("/api/playground/times")
+def list_times() -> list[dict[str, Any]]:
+    """How long earlier videos took on this computer, to say what the next one will take."""
+    return runs.times()
 
 
 @router.get("/api/playground/runs/{run_id}")

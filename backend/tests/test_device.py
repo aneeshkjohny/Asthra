@@ -70,3 +70,10 @@ def test_a_tool_that_is_missing_or_fails_means_no_card(client, monkeypatch, tmp_
         (tmp_path / "nvidia-smi").chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path))
     assert device._nvidia_smi() == says
+
+
+@pytest.mark.parametrize("says, degrees", [("61\n", 61), ("40\n83\n", 83), ("[N/A]\n", None), ("", None)])
+def test_the_temperature_is_that_of_the_hottest_card(client, monkeypatch, says, degrees):
+    from app import device
+    monkeypatch.setattr(device, "_nvidia_smi", lambda what: says if what == "temperature.gpu" else "")
+    assert device.temperature() == degrees
