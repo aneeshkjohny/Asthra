@@ -4,9 +4,10 @@ import os
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
-from .. import config, extractors
+from .. import config, extractors, sound
 from ..limits import save_upload
 from ..models.attachment import detect_kind
 from ..services import extraction
@@ -19,6 +20,7 @@ router = APIRouter()
 _INLINE_TYPES = {
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
     ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp", ".webm": "video/webm",
+    ".wav": "audio/wav",
 }
 _SAFE_HEADERS = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"}
 
@@ -51,6 +53,24 @@ async def upload(background: BackgroundTasks, file: UploadFile = File(...)) -> d
         "data_url": data_url,
         "text": "",
     })
+
+
+@router.post("/api/upload/sound")
+async def upload_sound(file: UploadFile = File(...)) -> dict:
+    """For the playground. The browser has converted it."""
+    stored = uuid.uuid4().hex + ".wav"
+    path = os.path.join(config.UPLOAD_DIR, stored)
+    await save_upload(file, path)
+    try:
+        seconds = await run_in_threadpool(sound.seconds, path)
+    except sound.NotThis:
+        os.remove(path)
+        raise HTTPException(415, "This is not a WAV file with one channel, 16,000 values a second and"
+                                 " 16 bits.") from None
+    if seconds > sound.LONGEST:
+        os.remove(path)
+        raise HTTPException(413, f"This is longer than {sound.LONGEST // 60} minutes.")
+    return {"id": stored, "seconds": seconds}
 
 
 @router.get("/api/uploads/{filename}")

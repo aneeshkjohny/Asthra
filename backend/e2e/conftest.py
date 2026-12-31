@@ -172,7 +172,9 @@ def another_computer():
 @pytest.fixture(scope="session")
 def browser():
     with sync_playwright() as playwright:
-        launched = playwright.chromium.launch(channel=os.environ.get("E2E_CHANNEL") or None)
+        launched = playwright.chromium.launch(
+            channel=os.environ.get("E2E_CHANNEL") or None,
+            args=["--use-fake-device-for-media-stream"])  # a microphone that beeps, and never the real one
         yield launched
         launched.close()
 

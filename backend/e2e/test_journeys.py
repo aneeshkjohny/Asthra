@@ -1,7 +1,10 @@
 """The main things a person does, in a real browser."""
+import array
 import io
+import math
 import re
 import struct
+import wave
 import zlib
 from itertools import pairwise
 from urllib.parse import unquote
@@ -1543,6 +1546,115 @@ def test_a_video_fits_into_the_window(open_app, tmp_path, width):
     (tmp_path / "go").touch()
     expect(page.get_by_role("group", name="Frames")).to_have_count(2)
     expect(page.get_by_role("group", name="Frames").last.get_by_role("button")).to_have_count(6)
+    assert too_wide(page) == []
+
+
+def sound(folder, seconds=2, rate=44_100, channels=2, name="speech.wav"):
+    """A file with a tone in its second half, as from a camera or a phone."""
+    values = array.array("h", (
+        round(20_000 * math.sin(i / 20)) if i >= seconds * rate / 2 else 0
+        for i in range(round(seconds * rate)) for _ in range(channels)))
+    with wave.open(str(folder / name), "wb") as file:
+        file.setnchannels(channels)
+        file.setsampwidth(2)
+        file.setframerate(rate)
+        file.writeframes(values.tobytes())
+    return folder / name
+
+
+def open_sound_field(page):
+    open_playground(page, "Transcribe Speech")
+    return page.locator(".pg:not([hidden]) .pg-setup")
+
+
+def kept_sounds(tmp_path):
+    return [wave.open(str(path), "rb").getparams() for path in (tmp_path / "data" / "uploads").glob("*.wav")]
+
+
+def test_a_sound_is_opened_shown_and_played(open_app, tmp_path):
+    page = open_app()
+    field = open_sound_field(page)
+    field.get_by_label("Sound", exact=True).set_input_files(sound(tmp_path))
+    position = field.get_by_role("slider", name="Position")
+    expect(position).to_be_enabled()
+    expect(field.get_by_text("0:00 / 0:02")).to_be_visible()
+    [kept] = kept_sounds(tmp_path)
+    assert (kept.nchannels, kept.framerate, kept.sampwidth) == (1, 16_000, 2)
+    assert abs(kept.nframes - 32_000) < 50
+    bars = field.locator(".so-bars i").evaluate_all("all => all.map(b => parseFloat(b.style.height))")
+    half = len(bars) // 2
+    assert max(bars[:half - 1]) < 10 and min(bars[half + 1:]) > 80, "silence, and then the tone"
+    assert serious_findings(page) == []
+
+    field.get_by_role("button", name="Play").click()
+    expect(field.get_by_role("button", name="Pause")).to_be_visible()
+    page.wait_for_function("e => e.value > 0.2", arg=position.element_handle())
+    field.get_by_role("button", name="Pause").click()
+    position.fill("1.5")
+    expect(position).to_have_attribute("aria-valuetext", "0:01 of 0:02")
+    assert abs(field.locator("audio").evaluate("a => a.currentTime") - 1.5) < 0.05
+    field.get_by_role("button", name="Play").click()
+    expect(field.get_by_role("button", name="Play")).to_be_visible()  # it has ended
+
+
+def test_a_sound_is_recorded(open_app, tmp_path):
+    page = open_app()
+    page.context.grant_permissions(["microphone"])
+    page.evaluate("""() => {
+      const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+      navigator.mediaDevices.getUserMedia = async what => (window.microphone = await ask(what))
+    }""")
+    field = open_sound_field(page)
+    on = "() => window.microphone.getTracks().some(t => t.readyState === 'live')"
+    field.get_by_role("button", name="Record").click()
+    expect(field.get_by_text("Recording…")).to_be_visible()
+    expect(field.get_by_text("0:01")).to_be_visible()
+    assert page.evaluate(on)
+    assert serious_findings(page) == []
+    field.get_by_role("button", name="Stop Recording").click()
+    expect(field.get_by_role("slider", name="Position")).to_be_enabled()
+    assert not page.evaluate(on), "the browser would show that the microphone is on"
+    [kept] = kept_sounds(tmp_path)
+    assert kept.nframes > 12_000 and kept.framerate == 16_000
+
+    field.get_by_role("button", name="Record").click()
+    expect(field.get_by_text("Recording…")).to_be_visible()
+    page.get_by_role("button", name="Estimate Depth").click()  # nobody would see that it still records
+    page.wait_for_function("() => window.microphone.getTracks().every(t => t.readyState === 'ended')")
+
+
+def test_without_the_microphone_a_file_can_still_be_opened(open_app, tmp_path):
+    page = open_app()
+    field = open_sound_field(page)
+    field.get_by_role("button", name="Record").click()
+    expect(page.locator(".toast")).to_contain_text("Asthra may not use the microphone.")
+    field.get_by_label("Sound", exact=True).set_input_files(sound(tmp_path, rate=16_000, channels=1))
+    expect(field.get_by_role("slider", name="Position")).to_be_enabled()
+
+
+def test_what_is_no_sound_is_refused_before_it_is_sent(open_app, tmp_path):
+    page = open_app()
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if "/api/upload" in r.url else None)
+    field = open_sound_field(page)
+    choose = field.get_by_label("Sound", exact=True)
+    choose.set_input_files({"name": "notes.mp3", "mimeType": "audio/mpeg", "buffer": b"just text"})
+    expect(page.locator(".toast")).to_contain_text("This browser cannot read this file.")
+    choose.set_input_files(sound(tmp_path, seconds=30 * 60 + 5, rate=3_000, channels=1))
+    expect(page.locator(".toast")).to_contain_text("longer than 30 minutes")
+    assert sent == [] and kept_sounds(tmp_path) == []
+
+
+@pytest.mark.parametrize("width", [1440, 390, 320])
+def test_the_sound_field_fits_into_the_window(open_app, tmp_path, width):
+    page = open_app(viewport={"width": width, "height": 800})
+    page.context.grant_permissions(["microphone"])
+    field = open_sound_field(page)
+    field.get_by_label("Sound", exact=True).set_input_files(sound(tmp_path))
+    expect(field.get_by_role("slider", name="Position")).to_be_enabled()
+    assert too_wide(page) == []
+    field.get_by_role("button", name="Record").click()
+    expect(field.get_by_text("Recording…")).to_be_visible()
     assert too_wide(page) == []
 
 
