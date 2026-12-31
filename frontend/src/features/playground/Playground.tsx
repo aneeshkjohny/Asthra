@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Model, RunInput, TestRunDetails } from '../../api'
+import type { DrawOptions, Model, RunInput, TestRunDetails } from '../../api'
 import { Icon } from '../../Icon'
 import { Markdown } from '../chat/Markdown'
 import { ModelMenu } from '../chat/ModelMenu'
 import { CodeBar, CodeInput, type Code } from './CodeInput'
 import { DepthView } from './DepthView'
+import { newSeed, usualSteps } from './draw'
+import { DrawSettings } from './DrawSettings'
+import { DrawView } from './DrawView'
 import { MakeView } from './MakeView'
 import { ObjectsView } from './ObjectsView'
 import { coloursFor, seenIn } from './objects'
@@ -26,27 +29,27 @@ function Facts({ result }: { result?: Result }) {
   return (
     <span className="pg-facts" role="status">
       {state === 'failed' ? 'Failed' : state !== 'done' ? about : (
-        <>{stats?.picture_s != null ? `${Math.round(stats.picture_s * 1000)} ms for a picture` : stats?.duration_s != null && describeTime(stats.duration_s)}{speed > 0 && <><i />{speed} tokens/s</>}</>
+        <>{stats?.picture_s != null ? `${Math.round(stats.picture_s * 1000)} ms for a picture` : stats?.duration_s != null && describeTime(stats.duration_s)}{speed > 0 && <><i />{speed} tokens/s</>}{stats?.steps && <><i />{stats.steps} steps</>}</>
       )}
     </span>
   )
 }
 
-function Start({ task: { icon, lacking, start }, possible, onExample, onAddModels }: {
-  task: Task; possible: boolean; onExample: (text: string) => void; onAddModels: () => void
+function Start({ task: { icon, start }, lacking, installed, onExample, onAddModels }: {
+  task: Task; lacking: string; installed: boolean; onExample: (text: string) => void; onAddModels: () => void
 }) {
   return (
     <div className="empty">
       <span className="empty-icon"><Icon name={icon} size={28} /></span>
       <h2>{start.title}</h2>
-      <p>{possible ? start.about : lacking}</p>
-      {possible ? start.examples.length > 0 && (
+      <p>{lacking || start.about}</p>
+      {!lacking ? start.examples.length > 0 && (
         <div className="suggestions">
           {start.examples.map(({ name, text }) => (
             <button key={name} className="suggestion" onClick={() => onExample(text)}>{name}</button>
           ))}
         </div>
-      ) : <button className="btn btn-primary" onClick={onAddModels}><Icon name="plus" size={16} />Add Models…</button>}
+      ) : <button className="btn btn-primary" onClick={onAddModels}><Icon name={installed ? 'settings' : 'plus'} size={16} />{installed ? 'Open Settings…' : 'Add Models…'}</button>}
     </div>
   )
 }
@@ -54,6 +57,7 @@ function Start({ task: { icon, lacking, start }, possible, onExample, onAddModel
 /** What a model wrote about the input, in the form that suits the kind of test. */
 function Made({ from, result }: { from: RunInput; result: Result }) {
   if (from.task === 'make') return <MakeView result={result} />
+  if (from.task === 'draw') return <DrawView result={result} description={from.text} shape={from.draw?.shape} />
   if (from.task === 'review') return <ReviewView result={result} code={from.text} kinds={from.review?.kinds} />
   if (result.state === 'done' && !result.content.trim()) return <p className="pg-note">The model gave no answer.</p>
   return <Markdown text={result.content} streaming={result.state === 'running' && !!result.content} />
@@ -66,6 +70,7 @@ interface Props {
   preferred: string // the model of the chat, which is offered first
   reachable: boolean
   elsewhere: string // the other computer that the models are on
+  obstacle?: string // why its models cannot be used, though there are some
   opened: TestRunDetails | null // an earlier run, to be shown
   saved: string | null // the run on screen
   onSaved: (run: string | null) => void
@@ -76,7 +81,7 @@ interface Props {
 
 /** Where models are tested: the input on the left, and what they made of it on the right. Code is on the right from the start. */
 export function Playground({
-  task: id, hidden, models, preferred, reachable, elsewhere, opened, saved, onSaved, onError, onRetry, onAddModels,
+  task: id, hidden, models, preferred, reachable, elsewhere, obstacle = '', opened, saved, onSaved, onError, onRetry, onAddModels,
 }: Props) {
   const [{ text, file }, setCode] = useState<Code>({ text: '' })
   const setText = (text: string) => setCode({ text })
@@ -88,6 +93,7 @@ export function Playground({
   const [unwanted, setUnwanted] = useState<string[]>([]) // kinds of objects that are hidden
   const [temperature, setTemperature] = useState(0.2)
   const [review, setReview] = useState(USUAL)
+  const [draw, setDraw] = useState<DrawOptions>(() => ({ shape: 'square', count: 1, seed: newSeed() }))
   const [picked, setPicked] = useState<string[]>([]) // one model, or two to compare
   const { results, madeFrom, running, missing, run, stop, show } = useRun(saved, onSaved)
   const stage = useRef<HTMLElement>(null)
@@ -99,17 +105,18 @@ export function Playground({
   const names = picked.length ? picked : [first]
   const other = suited.find(m => !names.includes(m.name))?.name
   const comparing = names.length > 1
-  const possible = suited.length > 0 || (!models.length && !task.finds)
+  const possible = suited.length > 0 || (!models.length && !task.finds && !task.draws)
+  const lacking = possible ? obstacle : task.lacking
 
   const input: RunInput = {
     task: id, text, temperature,
-    ...(id === 'review' && { file, review }), ...(id === 'picture' && { picture: pictures[0] }), ...(task.finds && { pictures }),
+    ...(id === 'review' && { file, review }), ...(id === 'picture' && { picture: pictures[0] }), ...(task.finds && { pictures }), ...(task.draws && { draw }),
   }
   const left = missing(input, names)
   const installed = (name: string) => suited.some(m => m.name === name)
   const complete = task.finds ? pictures.length > 0
     : !!text.trim() && (id !== 'picture' || pictures.length > 0) && (id !== 'review' || !linesWrong(review, text))
-  const ready = complete && names.every(installed) && reachable && !running
+  const ready = complete && names.every(installed) && reachable && !obstacle && !running
   const shown = names.map(name => results.find(r => r.model === name))
   const editing = id === 'review' && possible && (writing || !shown.some(Boolean))
   const changed = shown.some(Boolean) && left.length === names.length && shown.every(r => r?.state !== 'stopped' && r?.state !== 'failed')
@@ -127,6 +134,7 @@ export function Playground({
     setPictures(opened.input.pictures ?? [opened.input.picture ?? []].flat())
     setTemperature(opened.settings.temperature)
     setReview(inOrder(opened.settings.review))
+    if (opened.settings.draw) setDraw(opened.settings.draw)
     setPicked([...new Set(opened.results.map(r => r.model))].slice(0, 2))
     show({ task: opened.task, ...opened.input, ...opened.settings }, opened)
     onSaved(opened.id)
@@ -136,7 +144,11 @@ export function Playground({
     if (!ready) return
     setWriting(false)
     setPicked(names) // from now on, another choice in the chat does not change it here
-    void run(input, names)
+    if (task.draws && !left.length) { // it would be the same picture
+      const another = { ...draw, seed: newSeed() }
+      setDraw(another)
+      void run({ ...input, draw: another }, names)
+    } else void run(input, names)
     if (window.innerWidth <= 860) stage.current?.scrollIntoView() // there it is below the input
   }
 
@@ -157,6 +169,7 @@ export function Playground({
         )}
         {id !== 'depth' && <h2>Settings</h2>}
         {id === 'review' && <ReviewSettings options={review} code={text} onChange={setReview} />}
+        {task.draws && <DrawSettings options={draw} usual={usualSteps(names.flatMap(name => models.find(m => m.name === name) ?? []))} onChange={setDraw} />}
         {inObjects && (
           <div className="field">
             <label htmlFor={`pg-certainty-${id}`}>Minimum Certainty</label>
@@ -191,6 +204,7 @@ export function Playground({
         </div>}
         <div className="pg-run">
           {changed && !running && <p className="hint">Run again to use what you changed.</p>}
+          {running && task.draws && <p className="hint">You can close this page. The result will be under Earlier Runs.</p>}
           {elsewhere && <p className="hint">Models on {elsewhere}</p>}
           {running
             ? <button className="btn btn-ghost" onClick={stop}><Icon name="stop" size={16} />Stop</button>
@@ -253,7 +267,7 @@ export function Playground({
                           : <Made key={name} from={madeFrom} result={result} />)
                         : shown.some(Boolean) || i > 0
                           ? <p className="pg-wait">Run the test to see what {name} makes of it.</p>
-                          : <Start task={task} possible={possible} onExample={setText} onAddModels={onAddModels} />}
+                          : <Start task={task} lacking={lacking} installed={possible} onExample={setText} onAddModels={onAddModels} />}
                     </div>
                   </>
                 )}

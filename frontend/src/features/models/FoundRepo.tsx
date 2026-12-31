@@ -96,7 +96,7 @@ export function FoundRepo({ repo, device, lacking, offer, onSearch }: Props) {
             {version(best)}
             {others.length > 0 && <details className="more"><summary>Other Versions ({others.length})</summary><div className="model-list">{others.map(v => version(v))}</div></details>}
             {runs(best.size) === 'no' && <p className="hint">None of its good versions fits your computer. {pictures ? 'Choose a smaller model.' : 'A smaller model answers better than a version that was made very small.'}</p>}
-            {pictures ? <p className="hint">Asthra downloads these files itself. The Playground does not use such models yet.</p> : device?.here && <p className="hint">A version is slow if it does not fit into the memory of the graphics, because the processor has to help then. These are estimates for chats of usual length.</p>}
+            {pictures ? <p className="hint">Asthra downloads these files itself{repo.capabilities.includes('video') && ', but the Playground makes no video yet'}.</p> : device?.here && <p className="hint">A version is slow if it does not fit into the memory of the graphics, because the processor has to help then. These are estimates for chats of usual length.</p>}
           </>
         )}
     </>

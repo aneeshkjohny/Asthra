@@ -78,6 +78,16 @@ def _installed(name: str) -> str:
     return next((v for v in versions if not v.startswith(".")), "")  # a Mac may leave .DS_Store there
 
 
+def path(name: str) -> str:
+    """Where the program is, or nothing if it cannot be used."""
+    if about(name)["lacking"]:
+        return ""
+    if own := _own(name):
+        return own
+    build, version = _build(name), _installed(name)
+    return os.path.join(config.PROGRAMS_DIR, name, version, build["starts"]) if build and version else ""
+
+
 def known(name: str) -> bool:
     return name in _PROGRAMS
 

@@ -26,5 +26,8 @@ export function useRuns(onError: (message: string) => void) {
     }
   }
 
-  return { runs, current, opened, refresh, show, remove, open: (id: string) => api.testRun(id).then(setOpened).catch(failed) }
+  /** One that goes on without its page. */
+  const stop = (test: string) => api.stopTest(test).catch(failed)
+
+  return { runs, current, opened, refresh, show, remove, stop, open: (id: string) => api.testRun(id).then(setOpened).catch(failed) }
 }

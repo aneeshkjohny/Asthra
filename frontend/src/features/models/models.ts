@@ -1,4 +1,4 @@
-import type { Device, Download, Model, ModelVersion, OnnxModel, PictureModel } from '../../api'
+import type { Device, Download, Model, ModelVersion, OnnxModel, PictureModel, PictureModels } from '../../api'
 import { describeModel, fmtBytes } from '../../util'
 
 /** "1.2 GB of 2.0 GB, about 5 minutes left" */
@@ -26,6 +26,15 @@ export const isOnnxFile = (file: string) => /\.onnx$/i.test(file)
 export const isOnnx = (m: Model): m is OnnxModel => m.program === 'onnx'
 
 export const makesPictures = (m: Pick<Model, 'capabilities'>) => m.capabilities.some(can => can === 'pictures' || can === 'video')
+
+/** Those that can be used, as the playground offers them. */
+export const usable = (models: PictureModel[]): Model[] => models.filter(m => m.installed).map(m => ({
+  name: m.name, size: m.size, family: '', parameter_size: m.kind, quantization: '', capabilities: [m.makes], program: 'sd', steps: m.steps,
+}))
+
+/** What stands in the way of using them, or nothing. */
+export const whyNotReady = ({ ready, lacking }: PictureModels): string => ready ? ''
+  : `Making pictures needs the program stable-diffusion.cpp. ${lacking || 'Download it in the settings, under Models.'}`
 
 /** What an ONNX model can be for. */
 export const ONNX_USES = [

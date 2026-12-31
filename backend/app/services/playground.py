@@ -1,10 +1,13 @@
 """A test in the playground: one input for one model, without a chat, a project or skills."""
 import asyncio
 import html
+import json
 import os
 import re
 import time
+import uuid
 from collections.abc import AsyncIterator
+from contextlib import AbstractAsyncContextManager
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
@@ -12,9 +15,10 @@ from fastapi.concurrency import run_in_threadpool
 from .. import config
 from ..logging_setup import log, where
 from ..models import run as runs
+from ..models import upload
 from ..providers.base import Provider, Request, TooLong
 from ..schemas import ReviewIn, RunIn
-from . import card, context, detection, prompt, repetition, review, turns
+from . import card, context, detection, drawing, prompt, repetition, review, turns
 from .chat import generate
 
 # What the model is told for each kind of test. For reviews see review.py.
@@ -39,16 +43,34 @@ class Test(turns.Written):
         self.server = server
         self.body = body
         self.run_id = run_id  # the run that this is another result of
+        self.id = uuid.uuid4().hex
+        self.goes_on = body.task == "draw"  # and is saved, also when the window is closed
+        self.about = ""  # what it is doing
+
+    def end(self, how: str) -> None:
+        if not (self.goes_on and how == "interrupted"):
+            super().end(how)
+
+    def _tell(self, event: turns.Event) -> None:
+        if event["type"] == "status":
+            self.about = event["text"]
+        self.events.put_nowait(event)
+
+    def _turn(self) -> AbstractAsyncContextManager[None]:
+        return card.alone(self.server, self._tell) if self.goes_on else card.shared(self._tell)
 
     async def write(self) -> None:
         started = time.perf_counter()
         last: turns.Event = {}  # the `done` or `error` event
         content = ""
+        made: set[str] = set()
+        if self.goes_on:
+            self._tell({"type": "started", "test": self.id})
         try:
             if not self.ended:
                 self.writing = True
-                async with card.shared(self.events.put_nowait):
-                    self.events.put_nowait({"type": "status", "text": "Waiting for the model…"})
+                async with self._turn():
+                    self._tell({"type": "status", "text": "Waiting for the model…"})
                     async for event in self._work():
                         if event["type"] in ("done", "error"):
                             last = event
@@ -57,7 +79,10 @@ class Test(turns.Written):
                             content += event["text"]
                         elif event["type"] in ("objects", "depth"):
                             content += detection.as_line(event)
-                        self.events.put_nowait(event)
+                        elif event["type"] == "made":
+                            made.add(event["file"])
+                            content += json.dumps({"file": event["file"]}) + "\n"
+                        self._tell(event)
         except asyncio.CancelledError:
             pass  # see end()
         except Exception as e:
@@ -66,6 +91,8 @@ class Test(turns.Written):
         self.writing = False
         if last.get("type") == "done" and content.strip():
             last = await self._saved(content, last)
+        if made and "run" not in last:
+            await run_in_threadpool(upload.remove_unused, made)
         last = last or {"type": "done", "reason": "stopped"}
         log.info("test task=%s model=%r finish=%s in %.2fs", self.body.task, self.body.model,
                  last.get("reason") or last.get("code"), time.perf_counter() - started)
@@ -73,6 +100,8 @@ class Test(turns.Written):
         self.close()
 
     def _work(self) -> AsyncIterator[turns.Event]:
+        if self.goes_on:
+            return drawing.make(self.body)
         return detection.find(self.body) if self.body.pictures else _answer(self.server, self.body)
 
     async def _saved(self, content: str, done: turns.Event) -> turns.Event:
@@ -90,7 +119,7 @@ class Test(turns.Written):
         if done["reason"] == "repetition":
             content = repetition.once(content)
         given = self.body.model_dump(include={"text", "picture", "pictures", "file"}, exclude_none=True)
-        settings = self.body.model_dump(include={"temperature", "review"}, exclude_none=True)
+        settings = self.body.model_dump(include={"temperature", "review", "draw"}, exclude_none=True)
         run_id = self.run_id or runs.add(self.body.task, _title(self.body, content), given, settings)
         runs.add_result(run_id, self.body.model, content, {**done.get("stats", {}), "reason": done["reason"]})
         return run_id
@@ -101,7 +130,7 @@ class Test(turns.Written):
 
 
 def start(server: Provider, body: RunIn, run_id: str | None = None) -> Test:
-    """Begin a test, or another result of the run with this ID. It ends when nobody listens any more."""
+    """Begin a test, or another result of the run with this ID. Most end when nobody listens any more."""
     test = Test(server, body, run_id)
     _running.add(test)
     test.task = asyncio.create_task(test.write())
@@ -111,6 +140,21 @@ def start(server: Provider, body: RunIn, run_id: str | None = None) -> Test:
 def again(run: dict[str, Any], model: str) -> RunIn:
     """The same input and settings for another model."""
     return RunIn(task=run["task"], model=model, **run["input"], **run["settings"])
+
+
+def going_on() -> list[dict[str, Any]]:
+    """The tests that do not end with their window."""
+    return [{"id": test.id, "task": test.body.task, "title": _title(test.body, ""), "model": test.body.model,
+             "about": test.about} for test in _running if test.goes_on]
+
+
+async def stop(test_id: str) -> bool:
+    """End one of those, and wait until it has. False if there is none with this ID."""
+    test = next((test for test in _running if test.goes_on and test.id == test_id), None)
+    if test:
+        test.end("stopped")
+        await test.closed.wait()
+    return test is not None
 
 
 async def stop_all() -> None:

@@ -37,6 +37,7 @@ from .models import extraction
 from .onnx import store
 from .security import LOOPBACK_HOSTS, LocalOnlyGuard
 from .services import downloads, turns
+from .services import playground as playground_service
 
 
 @asynccontextmanager
@@ -52,6 +53,7 @@ async def lifespan(_: FastAPI):
         await ollama_version.status()  # logs a warning if Ollama is out of date
         yield
         await downloads.stop_all()
+        await playground_service.stop_all()
         await turns.stop_all("interrupted")
 
 

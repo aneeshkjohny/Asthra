@@ -189,13 +189,13 @@ def open_app(tmp_path, browser, ollama, outside):
     assert (FRONTEND / "dist" / "index.html").is_file(), "Build the UI first: cd frontend && npm run build"
     servers, contexts, script_errors = [], [], []
 
-    def start(ollama_url=None, viewport=None):
+    def start(ollama_url=None, viewport=None, **settings):
         port = free_port()
         address = f"http://127.0.0.1:{port}"
         env = {k: v for k, v in os.environ.items() if not k.startswith(("ASTHRA_", "OLLAMA_"))}
         env.update(ASTHRA_DATA_DIR=str(tmp_path / "data"), ASTHRA_DIST_DIR=str(FRONTEND / "dist"),
                    ASTHRA_SKILLS_DIR=str(tmp_path / "skills"), ASTHRA_PORT=str(port),
-                   OLLAMA_URL=ollama_url or ollama.url)
+                   OLLAMA_URL=ollama_url or ollama.url, **settings)
         with open(tmp_path / "server.log", "w") as log:
             servers.append(subprocess.Popen([sys.executable, str(BACKEND / "main.py")],  # noqa: S603
                                             env=env, stdout=log, stderr=subprocess.STDOUT))

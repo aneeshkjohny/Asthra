@@ -6,6 +6,7 @@ import zlib
 from itertools import pairwise
 from urllib.parse import unquote
 
+import drawing_program
 import onnx_files
 import pytest
 from conftest import FRONTEND, free_port
@@ -1325,6 +1326,156 @@ def test_the_depth_is_shown_over_the_picture(open_app, tmp_path):
     open_playground(page, "Estimate Depth")
     earlier_runs(page).get_by_role("button", name="Depth of a picture").click()
     expect(line).to_be_visible()
+
+
+def painter(open_app, tmp_path, *models, **options):
+    """A page with these models that make pictures, and a small script that runs them."""
+    for name in models or ("One",):
+        drawing_program.add_model(tmp_path / "data" / "models" / "pictures", painted_by(name))
+    return open_app(ASTHRA_SD_CLI=drawing_program.write(tmp_path), **options)
+
+
+def painted_by(name):
+    return f"hf.co/painter/{name}:{name.lower()}.gguf"
+
+
+def paint(page, words, button="Run"):
+    page.get_by_label("Description").fill(words)
+    page.get_by_role("button", name=button, exact=True).click()
+
+
+def test_pictures_are_made_from_a_description(open_app, tmp_path):
+    page = painter(open_app, tmp_path)
+    open_playground(page, "Generate Pictures")
+    expect(page.get_by_label("Steps")).to_have_attribute("placeholder", "Usual: 8")
+    page.get_by_text("Landscape").click()
+    page.get_by_role("group", name="Pictures").get_by_text("3").click()
+    page.get_by_label("Seed", exact=True).fill("40")
+    paint(page, "A red fox!")
+    result = page.get_by_role("article")
+    large = result.get_by_role("img", name="A red fox!")
+    expect(large).to_be_visible()
+    size = large.evaluate("i => i.decode().then(() => [i.naturalWidth, i.naturalHeight])")
+    assert size == [80, 52]
+    expect(result.get_by_role("status")).to_contain_text("8 steps")
+    small = result.get_by_role("group", name="Pictures").get_by_role("button")
+    expect(small).to_have_count(3)
+    before = large.get_attribute("src")
+    small.nth(1).click()
+    assert large.get_attribute("src") != before
+    with page.expect_download() as saved:
+        result.get_by_role("link", name="Save Picture").click()
+    assert saved.value.suggested_filename == "a-red-fox-2.png"
+    [asked] = drawing_program.asked(tmp_path)
+    assert asked["words"] == "A red fox!" and "40" in asked["given"]
+
+
+def test_running_it_again_gives_another_picture(open_app, tmp_path):
+    page = painter(open_app, tmp_path)
+    open_playground(page, "Generate Pictures")
+    seed = page.get_by_label("Seed", exact=True)
+    first = seed.input_value()
+    paint(page, "a fox")
+    large = page.get_by_role("article").get_by_role("img", name="a fox")
+    expect(large).to_be_visible()
+    expect(seed).to_have_value(first)
+    before = large.get_attribute("src")
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(seed).not_to_have_value(first)
+    expect(large).not_to_have_attribute("src", before)
+    page.get_by_role("button", name="Random Seed").click()
+    expect(page.get_by_text("Run again to use what you changed.")).to_be_visible()
+
+    earlier_runs(page).get_by_role("button", name=re.compile("^a fox")).last.click()  # the first one
+    expect(seed).to_have_value(first)
+    expect(large).to_have_attribute("src", before)
+
+
+def test_two_models_make_the_same_picture_to_compare_them(open_app, tmp_path):
+    page = painter(open_app, tmp_path, "One", "Two")
+    open_playground(page, "Generate Pictures")
+    paint(page, "a fox")
+    expect(page.get_by_role("img", name="a fox")).to_have_count(1)
+    page.get_by_role("button", name="Compare").click()
+    page.get_by_role("button", name="Run", exact=True).click()
+    expect(page.get_by_role("img", name="a fox")).to_have_count(2)
+    first, second = drawing_program.asked(tmp_path)
+    without_files = [[part for part in asked["given"] if "gguf" not in part] for asked in (first, second)]
+    assert without_files[0] == without_files[1], "the same seed and settings"
+    expect(earlier_runs(page).get_by_role("button", name=re.compile("^a fox"))).to_contain_text("2 Models")
+
+
+def test_a_picture_can_be_stopped(open_app, tmp_path):
+    page = painter(open_app, tmp_path)
+    open_playground(page, "Generate Pictures")
+    paint(page, "wait for a fox")
+    result = page.get_by_role("article")
+    expect(result.get_by_role("status")).to_have_text("Step 2 of 8")
+    page.get_by_role("button", name="Stop", exact=True).click()
+    expect(result.get_by_text("Stopped, so there is no picture.")).to_be_visible()
+    expect(page.get_by_role("button", name="Run", exact=True)).to_be_enabled()
+    expect(earlier_runs(page).get_by_text("No Runs Yet")).to_be_visible()
+
+
+def test_a_picture_is_finished_when_the_page_is_closed(open_app, tmp_path):
+    page = painter(open_app, tmp_path)
+    open_playground(page, "Generate Pictures")
+    paint(page, "wait for a fox")
+    expect(page.get_by_role("article").get_by_role("status")).to_have_text("Step 2 of 8")
+    page.reload()
+    open_playground(page, "Generate Pictures")
+    drawer = earlier_runs(page)
+    going = drawer.get_by_role("group", name="Still Running")
+    expect(going).to_contain_text("wait for a fox")
+    expect(going).to_contain_text("Step 2 of 8")
+    assert serious_findings(page) == []
+    (tmp_path / "go").touch()
+    expect(going).to_have_count(0)
+    drawer.get_by_role("button", name=re.compile("^wait for a fox")).click()
+    expect(page.get_by_role("img", name="wait for a fox")).to_be_visible()
+
+    (tmp_path / "go").unlink()
+    paint(page, "wait for a dog")
+    expect(page.get_by_role("article").get_by_role("status")).to_have_text("Step 2 of 8")
+    page.reload()
+    open_playground(page, "Generate Pictures")
+    drawer = earlier_runs(page)
+    drawer.get_by_role("button", name="Stop wait for a dog").click()
+    expect(drawer.get_by_role("group", name="Still Running")).to_have_count(0)
+    expect(drawer.get_by_text("wait for a dog")).to_have_count(0)
+
+
+def test_making_pictures_says_what_is_missing(open_app, tmp_path):
+    page = open_app()
+    open_playground(page, "Generate Pictures")
+    expect(page.get_by_text("None of your models can make pictures.")).to_be_visible()
+    drawing_program.add_model(tmp_path / "data" / "models" / "pictures")
+    page.reload()
+    open_playground(page, "Generate Pictures")
+    expect(page.get_by_text("needs the program stable-diffusion.cpp")).to_be_visible()
+    page.get_by_label("Description").fill("a fox")
+    expect(page.get_by_role("button", name="Run", exact=True)).to_be_disabled()
+    page.get_by_role("button", name="Open Settings…").click()
+    expect(page.get_by_role("dialog").get_by_role("region", name="Programs")).to_be_visible()
+
+
+@pytest.mark.parametrize("width", [1440, 900, 390, 320])
+def test_pictures_that_are_made_fit_into_the_window(open_app, tmp_path, width):
+    names = ("One", "A-Model-With-Quite-A-Long-Name-Turbo-GGUF")
+    page = painter(open_app, tmp_path, *names, viewport={"width": width, "height": 800})
+    open_playground(page, "Generate Pictures")
+    page.get_by_text("Portrait").click()
+    page.get_by_role("group", name="Pictures").get_by_text("4").click()
+    page.get_by_role("button", name="Compare").click()
+    paint(page, "wait for a fox", "Run Both")
+    expect(page.locator(".dr-coming").first).to_contain_text("Picture 1 of 4, step 2 of 8")
+    assert too_wide(page) == []
+    (tmp_path / "go").touch()
+    expect(page.locator(".dr-large")).to_have_count(2)
+    assert too_wide(page) == []
+    assert serious_findings(page) == []
+    page.get_by_title("Toggle theme").click() if width > 720 else None
+    assert serious_findings(page) == [], "the other theme"
 
 
 def test_without_a_model_that_detects_objects_there_is_a_way_to_add_one(open_app):

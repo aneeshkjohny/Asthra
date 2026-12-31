@@ -107,6 +107,13 @@
    "options": {
     "--cfg-scale": "7"
    },
+   "fast": {
+    "steps": 4,
+    "options": {
+     "--cfg-scale": "1",
+     "--scheduler": "sgm_uniform"
+    }
+   },
    "files": {}
   },
   "Stable Diffusion XL": {
@@ -137,6 +144,13 @@
    "steps": 25,
    "options": {
     "--cfg-scale": "7"
+   },
+   "fast": {
+    "steps": 4,
+    "options": {
+     "--cfg-scale": "1",
+     "--scheduler": "sgm_uniform"
+    }
    },
    "files": {}
   }

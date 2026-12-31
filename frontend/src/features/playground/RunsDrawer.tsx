@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import type { TestRun } from '../../api'
+import { useEffect, useRef, useState } from 'react'
+import { api, type GoingTest, type TestRun } from '../../api'
 import { Icon } from '../../Icon'
 import { useDialog } from '../../useDialog'
 import { DeleteItem, ItemMenu } from '../chat/ItemMenu'
@@ -13,12 +13,39 @@ interface Props {
   current: string | null // the run on screen
   onOpen: (run: TestRun) => void
   onDelete: (id: string) => void
+  onStop: (test: string) => void // one that still runs
+  onEnded: () => void // one of those: there can be a new run
   onClose: () => void
 }
 
+/** The tests that go on without a page, asked for again and again. */
+function useGoing(onEnded: () => void): GoingTest[] {
+  const [going, setGoing] = useState<GoingTest[]>([])
+  const ended = useRef(onEnded)
+  ended.current = onEnded
+
+  useEffect(() => {
+    let before: string[] = []
+    let gone = false
+    const ask = () => api.goingTests().then(now => {
+      if (gone) return
+      const ids = now.map(t => t.id)
+      if (before.some(id => !ids.includes(id))) ended.current()
+      before = ids
+      setGoing(now)
+    }, () => {}) // the next time, perhaps
+    void ask()
+    const again = setInterval(ask, 1500)
+    return () => { gone = true; clearInterval(again) }
+  }, [])
+
+  return going
+}
+
 /** The tests that were run earlier, in a drawer over the right side of the playground. */
-export function RunsDrawer({ runs, current, onOpen, onDelete, onClose }: Props) {
+export function RunsDrawer({ runs, current, onOpen, onDelete, onStop, onEnded, onClose }: Props) {
   const ref = useDialog<HTMLElement>()
+  const going = useGoing(onEnded)
 
   useEffect(() => {
     // Before the menu of a run sees the key: while one is open, Escape is for that.
@@ -34,7 +61,7 @@ export function RunsDrawer({ runs, current, onOpen, onDelete, onClose }: Props) 
           <h2>{TITLE}</h2>
           <button className="icon-btn" title="Close" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
         </header>
-        {runs.length === 0 ? (
+        {runs.length + going.length === 0 ? (
           <div className="drawer-empty">
             <Icon name="history" size={26} />
             <b>No Runs Yet</b>
@@ -42,6 +69,18 @@ export function RunsDrawer({ runs, current, onOpen, onDelete, onClose }: Props) 
           </div>
         ) : (
           <div className="drawer-body">
+            {going.length > 0 && (
+              <div role="group" aria-label="Still Running">
+                <h3>Still Running</h3>
+                {going.map(t => (
+                  <div key={t.id} className="conv-item run going">
+                    <span className="run-icon"><span className="spinner" /></span>
+                    <span className="title" title={t.title}><span>{t.title}</span><small>{taskOf(t.task).name} · {t.about}</small></span>
+                    <button className="btn btn-ghost" aria-label={`Stop ${t.title}`} onClick={() => onStop(t.id)}>Stop</button>
+                  </div>
+                ))}
+              </div>
+            )}
             {byDay(runs).map(([day, ofDay]) => (
               <div key={day} role="group" aria-label={day}>
                 <h3>{day}</h3>
