@@ -2,6 +2,7 @@
 import { expect, test } from 'vitest'
 import page from '../index.html?raw'
 import file from '../../assets/logo.svg?raw'
+import guides from '../../docs/images/logo.svg?raw'
 import { LOGO } from './Icon'
 import { ACCENTS } from './accent'
 import css from './styles.css?raw'
@@ -19,9 +20,9 @@ test('no emoji or symbol stands in for an icon', () => {
   expect(found).toEqual([])
 })
 
-test('the logo is the same in the app, in the README and in the tab of the browser', () => {
+test('the logo is the same in the app, in the README, in the guides and in the tab of the browser', () => {
   const tab = decodeURIComponent(page)
-  for (const place of [file, tab]) {
+  for (const place of [file, guides, tab]) {
     expect(place).toContain(LOGO)
     expect(place).toContain(ACCENTS[0].colour)
     expect(place).toContain('#faf6f4')

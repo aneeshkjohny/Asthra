@@ -1,0 +1,66 @@
+# The guides in docs/ as a website: see "Documentation" in docs/developer-guide.md.
+[project]
+site_name = "Asthra"
+site_description = "A private workbench for AI models that run on your own computer"
+extra_css = ["stylesheets/extra.css"]
+nav = [
+  { "Home" = "index.md" },
+  { "User Guide" = [
+    "user-guide/getting-started.md",
+    "user-guide/chat.md",
+    "user-guide/files.md",
+    "user-guide/projects-and-skills.md",
+    "user-guide/playground.md",
+    "user-guide/models.md",
+    "user-guide/your-data.md",
+    "user-guide/troubleshooting.md",
+  ] },
+  { "Architecture" = "architecture.md" },
+  { "Developer Guide" = "developer-guide.md" },
+  { "Reference" = [
+    "reference/configuration.md",
+    "reference/api.md",
+    "reply-stream.md",
+  ] },
+  { "GitHub" = "https://github.com/aneeshkjohny/Asthra" },  # repo_url would ask GitHub for the stars on every page
+]
+
+[project.theme]
+logo = "images/logo.svg"
+favicon = "images/logo.svg"
+font = false  # the fonts of the computer: nothing is loaded from Google
+features = [
+  "content.code.copy",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.top",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to Dark"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to Light"
+
+# The pages are also read on GitHub, so they use only what works there too.
+[project.markdown_extensions]
+attr_list = {}
+tables = {}
+toc.permalink = true
+pymdownx.highlight.anchor_linenums = true
+pymdownx.inlinehilite = {}
+pymdownx.quotes.callouts = true
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]

@@ -32,11 +32,11 @@ def test_the_results_shown_are_those_of_the_evaluation():
     assert shown == {model: f"{sum(cases)} of {len(cases)}" for model, cases in passed.items()}
 
 
-def test_the_readme_gives_the_same_licences():
-    readme = (BACKEND.parent / "README.md").read_text()
+def test_the_user_guide_gives_the_same_licences():
+    guide = (BACKEND.parent / "docs" / "user-guide" / "models.md").read_text()
     for m in MANIFEST["models"]:
         shown = re.sub(r"^hf\.co/[^/]+/|:latest$|:Q4_K_M$", "", m["name"])
-        row = next(line for line in readme.splitlines() if line.startswith("| [`" + shown))
+        row = next(line for line in guide.splitlines() if line.startswith("| [`" + shown))
         assert row.endswith(f"| {m['licence']} |"), row
 
 

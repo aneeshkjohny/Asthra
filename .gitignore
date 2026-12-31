@@ -1,6 +1,8 @@
 node_modules/
 frontend/dist/
 /release/
+/site/
+/.cache/
 backend/asthra.db*
 backend/uploads/
 backend/models/

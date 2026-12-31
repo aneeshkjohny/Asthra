@@ -468,7 +468,7 @@ PY
               info "Ollama is not answering at $MODEL_SERVER. Start it there, or $CHANGE_IT"
             fi ;;
           model) info "There is no model to chat with. Get one with: ollama pull $(suggested 1 1)" ;;
-          database) info "The database cannot be read. See 'Backup and Recovery' in README.md" ;;
+          database) info "The database cannot be read. See docs/user-guide/troubleshooting.md" ;;
           data_folder) info "The data folder cannot be written to" ;;
           *) info "$check" ;;
         esac

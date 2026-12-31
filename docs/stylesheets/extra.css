@@ -1,0 +1,24 @@
+/* The burgundy of the app, and a lighter one where it is dark. */
+:root > * {
+  --md-primary-fg-color: #7a1f35;
+  --md-primary-fg-color--light: #9c3a51;
+  --md-primary-fg-color--dark: #5c1526;
+  --md-accent-fg-color: #9c3a51;
+  --md-accent-fg-color--transparent: #7a1f3514;
+  --md-mermaid-node-bg-color: #7a1f3514;
+  --md-mermaid-node-fg-color: #7a1f35;
+  --md-typeset-a-color: #7a1f35;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-accent-fg-color: #f2a7b8;
+  --md-accent-fg-color--transparent: #ec93a824;
+  --md-mermaid-node-bg-color: #ec93a824;
+  --md-mermaid-node-fg-color: #ec93a8;
+  --md-typeset-a-color: #ec93a8;
+}
+
+.md-typeset img[src$=".webp"] {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.4rem;
+}
