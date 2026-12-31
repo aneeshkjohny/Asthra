@@ -7,7 +7,7 @@ import time
 import zipfile
 
 import pytest
-from conftest import add_history, new_chat, running_app, send, sse_events, texts, visit_until
+from conftest import add_history, in_line, new_chat, running_app, send, sse_events, texts, visit_until
 
 RUNS = "/api/playground/runs"
 FIELDS = {"line", "quote", "kind", "comment", "fix"}  # of a comment in a review
@@ -252,8 +252,7 @@ def test_a_test_and_a_chat_wait_for_each_other(client, ollama, slow, background)
     chat = background(send, client, content="a chat")
     assert slow.waiting.wait(10)
     test = background(run, client)
-    with pytest.raises(TimeoutError):
-        test.result(0.3)
+    in_line()
     assert len(ollama.requests) == 1
     slow.go_on()
     assert chat.result(10)[-1]["type"] == "done"

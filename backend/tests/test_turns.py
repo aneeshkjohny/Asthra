@@ -3,7 +3,18 @@ import base64
 import threading
 
 import pytest
-from conftest import add_history, new_chat, post_turn, running_app, saved, send, texts, until, visit_until
+from conftest import (
+    add_history,
+    in_line,
+    new_chat,
+    post_turn,
+    running_app,
+    saved,
+    send,
+    texts,
+    until,
+    visit_until,
+)
 
 INTERRUPTED = "*(Reply interrupted.)*"
 
@@ -149,8 +160,7 @@ def test_replies_are_written_one_after_the_other(client, ollama, slow, backgroun
     first = background(send, client, content="one")
     assert slow.waiting.wait(10)
     second = background(send, client, content="two")
-    with pytest.raises(TimeoutError):
-        second.result(0.3)
+    in_line()
     assert len(ollama.requests) == 1  # the model has not been asked yet
     slow.go_on()
     assert WAITING not in texts(first.result(10), "status")

@@ -239,6 +239,12 @@ def until(condition):
         time.sleep(0.02)
 
 
+def in_line(count=1):
+    """Wait until this many replies, tests or programs wait for their turn on the graphics card."""
+    from app.services import card
+    until(lambda: sum(len(turn._waiters or ()) for turn in (card._places, card._program)) == count)
+
+
 def new_chat(client, **fields):
     body = {"title": "New Chat", "model": "m1", **fields}
     return client.post("/api/conversations", json=body).json()["id"]
