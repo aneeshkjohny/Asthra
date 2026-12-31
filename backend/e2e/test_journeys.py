@@ -1599,7 +1599,6 @@ def test_a_sound_is_opened_shown_and_played(open_app, tmp_path):
 
 def test_a_sound_is_recorded(open_app, tmp_path):
     page = open_app()
-    page.context.grant_permissions(["microphone"])
     page.evaluate("""() => {
       const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
       navigator.mediaDevices.getUserMedia = async what => (window.microphone = await ask(what))
@@ -1625,6 +1624,9 @@ def test_a_sound_is_recorded(open_app, tmp_path):
 
 def test_without_the_microphone_a_file_can_still_be_opened(open_app, tmp_path):
     page = open_app()
+    page.evaluate("""() => {
+      navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotAllowedError'))
+    }""")
     field = open_sound_field(page)
     field.get_by_role("button", name="Record").click()
     expect(page.locator(".toast")).to_contain_text("Asthra may not use the microphone.")
@@ -1648,7 +1650,6 @@ def test_what_is_no_sound_is_refused_before_it_is_sent(open_app, tmp_path):
 @pytest.mark.parametrize("width", [1440, 390, 320])
 def test_the_sound_field_fits_into_the_window(open_app, tmp_path, width):
     page = open_app(viewport={"width": width, "height": 800})
-    page.context.grant_permissions(["microphone"])
     field = open_sound_field(page)
     field.get_by_label("Sound", exact=True).set_input_files(sound(tmp_path))
     expect(field.get_by_role("slider", name="Position")).to_be_enabled()

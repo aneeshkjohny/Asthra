@@ -174,7 +174,9 @@ def browser():
     with sync_playwright() as playwright:
         launched = playwright.chromium.launch(
             channel=os.environ.get("E2E_CHANNEL") or None,
-            args=["--use-fake-device-for-media-stream"])  # a microphone that beeps, and never the real one
+            # A microphone that beeps, and never the real one. The Chromium of Playwright cannot ask
+            # whether it may be used, so nobody is asked.
+            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
         yield launched
         launched.close()
 
