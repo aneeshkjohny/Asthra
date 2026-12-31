@@ -3,7 +3,7 @@ import asyncio
 import threading
 
 import pytest
-from conftest import send, texts, until
+from conftest import in_line, send, texts, until
 
 WAITING = "Waiting for another reply or test to finish…"
 
@@ -55,7 +55,8 @@ def test_a_program_waits_for_the_reply_and_finds_the_card_free(client, ollama, s
     reply = background(send, client)
     assert slow.waiting.wait(10)
     other = program()
-    assert not other.began.wait(0.3) and ollama.unloads == [], "the model is still writing"
+    in_line()
+    assert not other.began.is_set() and ollama.unloads == [], "the model is still writing"
     slow.go_on()
     assert reply.result(10)[-1]["type"] == "done" and other.began.wait(10)
     assert ollama.unloads == ["m1:latest"] and other.found == [], "it began before the model was gone"
@@ -66,8 +67,7 @@ def test_a_reply_waits_for_the_program(client, ollama, background, program):
     other = program()
     assert other.began.wait(10) and other.said == []
     reply = background(send, client)
-    with pytest.raises(TimeoutError):
-        reply.result(0.3)
+    in_line()
     assert ollama.requests == []
     other.go_on()
     assert texts(reply.result(10), "status") == [WAITING, "Waiting for the model…"]
@@ -100,7 +100,8 @@ def test_two_programs_take_turns(program, monkeypatch, ollama_is_here):
     first = program()
     assert first.began.wait(10)
     second = program()
-    assert not second.began.wait(0.3)
+    in_line()
+    assert not second.began.is_set()
     first.go_on()
     assert second.began.wait(10) and texts(second.said, "status") == [WAITING]
 
@@ -111,12 +112,12 @@ def test_a_program_waits_for_all_replies(monkeypatch, request, ollama, slow, bac
     replies = [background(send, client, content=text) for text in ("one", "two")]
     until(lambda: len(ollama.requests) == 2)
     other = program()
-    assert not other.began.wait(0.3)
+    in_line()
+    assert not other.began.is_set()
     slow.go_on()
     assert all(reply.result(10)[-1]["type"] == "done" for reply in replies) and other.began.wait(10)
     late = [background(send, client) for _ in range(2)]
-    with pytest.raises(TimeoutError):
-        late[0].result(0.3)
+    in_line(2)
     assert len(ollama.requests) == 2, "it has the card alone"
     other.go_on()
     assert all(reply.result(10)[-1]["type"] == "done" for reply in late)
