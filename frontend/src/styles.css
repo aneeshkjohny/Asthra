@@ -870,6 +870,26 @@ details.models-part { margin: 0; border-top: 1px solid var(--border); padding-to
 .pg-thumbs .icon { position: absolute; top: 2px; right: 2px; padding: 1px; border-radius: 50%; background: var(--surface); color: var(--text); }
 .pg-thumbs button:hover { border-color: var(--danger); }
 
+/* A sound: its shape as bars, below a slider that covers them. */
+.so-player { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center; margin-bottom: 10px; }
+.so-player .btn { width: 40px; min-height: 40px; padding: 0; justify-content: center; border-radius: 50%; }
+.so-shape { position: relative; height: 48px; }
+.so-bars { display: flex; align-items: center; gap: 2px; height: 100%; }
+.so-bars i { flex: 1; min-width: 1px; border-radius: 2px; background: var(--border-strong); }
+.so-bars i.heard { background: var(--accent); }
+.so-shape input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.so-shape:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.so-time { font-size: 12.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.so-player .so-time { grid-column: 2; }
+.so-choose { display: flex; gap: 8px; }
+.so-choose .btn { flex: 1; min-height: 38px; justify-content: center; white-space: nowrap; }
+.so-recording { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border: 1px solid var(--danger); border-radius: 10px; }
+.so-recording > :first-child { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 580; }
+.so-recording i { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); animation: so-on 1.4s ease-in-out infinite; }
+.so-recording .btn { flex: 1 0 100%; min-height: 38px; justify-content: center; }
+@keyframes so-on { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .so-recording i { animation: none; } }
+
 /* Objects in pictures. The colours are for any picture, so they are the same in light and dark, and each goes with white. */
 .ob { display: grid; gap: 14px; }
 .ob-pictures { display: grid; gap: 14px; justify-items: center; align-content: start; min-width: 0; }

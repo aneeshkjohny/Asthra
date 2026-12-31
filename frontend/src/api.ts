@@ -325,7 +325,7 @@ export interface FilmTime {
 
 /** What is given to a model in the playground. */
 export interface RunInput {
-  task: 'make' | 'review' | 'picture' | 'detect' | 'outline' | 'depth' | 'draw' | 'film'
+  task: 'make' | 'review' | 'picture' | 'detect' | 'outline' | 'depth' | 'draw' | 'film' | 'transcribe'
   /** What to make or to show, the code to review, or the question about the picture. Empty for finding objects. */
   text: string
   /** The ID of an uploaded one. */
@@ -663,6 +663,13 @@ export const api = {
     const form = new FormData()
     form.append('file', file)
     return fetch(`${BASE}/api/upload`, { method: 'POST', body: form }).then(r => json(r))
+  },
+
+  /** A WAV file with one channel, 16,000 values a second and 16 bits, for the playground. */
+  uploadSound(sound: Blob): Promise<{ id: string; seconds: number }> {
+    const form = new FormData()
+    form.append('file', sound, 'sound.wav')
+    return fetch(`${BASE}/api/upload/sound`, { method: 'POST', body: form }).then(r => json(r))
   },
 
   // --- Projects (Phase 4) ---

@@ -17,6 +17,10 @@ export interface Task {
   finds?: boolean
   /** It makes pictures or a video. Asthra runs its models itself too, and it goes on when the page is closed. */
   draws?: boolean
+  /** It takes a sound. */
+  hears?: boolean
+  /** It cannot be run yet, whatever models there are. */
+  unfinished?: boolean
   /** The name of the text that the model gets, and an example of it. */
   input?: string
   placeholder?: string
@@ -158,6 +162,11 @@ def find_user(name):
       examples: [],
     },
   },
+  {
+    id: 'transcribe', name: 'Transcribe Speech', icon: 'mic', group: 'Understand', hears: true, unfinished: true,
+    needs: 'transcribe', lacking: 'Asthra cannot run models for speech yet. You can already open or record a sound, and listen to it.',
+    start: { title: 'See What a Model Hears', about: '', examples: [] },
+  },
 ]
 
 export const taskOf = (id: TaskId): Task => TASKS.find(t => t.id === id)!
@@ -165,7 +174,7 @@ export const taskOf = (id: TaskId): Task => TASKS.find(t => t.id === id)!
 /** The models that a test can be run with. An old Ollama does not say what its models can do. */
 export function suitedTo<T extends Pick<Model, 'capabilities' | 'program'>>(task: Task, models: T[]): T[] {
   const unknown = (m: T) => m.capabilities.length === 0 && m.program !== 'onnx'
-  return models.filter(m => !readsPages(m) && (unknown(m) || m.capabilities.includes(task.needs)))
+  return task.unfinished ? [] : models.filter(m => !readsPages(m) && (unknown(m) || m.capabilities.includes(task.needs)))
 }
 
 /** The page in a reply, also while it is being written. Null if there is none that can be shown. */

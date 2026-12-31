@@ -17,6 +17,7 @@ import { PictureField } from './PictureField'
 import { inOrder, linesWrong, USUAL } from './review'
 import { ReviewSettings } from './ReviewSettings'
 import { ReviewView } from './ReviewView'
+import { SoundField } from './SoundField'
 import { describeTime, suitedTo, taskOf, type Task, type TaskId } from './tasks'
 import { useRun, type Result } from './useRun'
 
@@ -37,7 +38,7 @@ function Facts({ result }: { result?: Result }) {
   )
 }
 
-function Start({ task: { icon, start }, lacking, installed, onExample, onAddModels }: {
+function Start({ task: { icon, start, unfinished }, lacking, installed, onExample, onAddModels }: {
   task: Task; lacking: string; installed: boolean; onExample: (text: string) => void; onAddModels: () => void
 }) {
   return (
@@ -51,7 +52,7 @@ function Start({ task: { icon, start }, lacking, installed, onExample, onAddMode
             <button key={name} className="suggestion" onClick={() => onExample(text)}>{name}</button>
           ))}
         </div>
-      ) : <button className="btn btn-primary" onClick={onAddModels}><Icon name={installed ? 'settings' : 'plus'} size={16} />{installed ? 'Open Settings…' : 'Add Models…'}</button>}
+      ) : !unfinished && <button className="btn btn-primary" onClick={onAddModels}><Icon name={installed ? 'settings' : 'plus'} size={16} />{installed ? 'Open Settings…' : 'Add Models…'}</button>}
     </div>
   )
 }
@@ -90,6 +91,7 @@ export function Playground({
   const setText = (text: string) => setCode({ text })
   const [writing, setWriting] = useState(id === 'review') // code is written where its comments appear
   const [pictures, setPictures] = useState<string[]>([]) // one, except for finding objects
+  const [sound, setSound] = useState<string>()
   const [certainty, setCertainty] = useState(50) // percent
   const [strength, setStrength] = useState(50) // of the colours, in percent
   const [line, setLine] = useState(50) // between a picture and its depth, in percent
@@ -109,7 +111,7 @@ export function Playground({
   const names = picked.length ? picked : [first]
   const other = suited.find(m => !names.includes(m.name))?.name
   const comparing = names.length > 1
-  const possible = suited.length > 0 || (!models.length && !task.finds && !task.draws)
+  const possible = suited.length > 0 || (!models.length && !task.finds && !task.draws && !task.hears)
   const lacking = possible ? obstacle : task.lacking
 
   const input: RunInput = {
@@ -175,6 +177,7 @@ export function Playground({
           <>
             <h2>Input</h2>
             {!!(id === 'picture' || task.finds) && <PictureField pictures={pictures} several={task.finds} onPick={setPictures} onError={onError} />}
+            {task.hears && <SoundField sound={sound} hidden={hidden} onPick={setSound} onError={onError} />}
             {task.input && <div className="field">
               <label htmlFor={`pg-text-${id}`}>{task.input}</label>
               <textarea id={`pg-text-${id}`} rows={7} maxLength={200_000} value={text} placeholder={task.placeholder}
@@ -183,7 +186,7 @@ export function Playground({
             </div>}
           </>
         )}
-        {id !== 'depth' && <h2>Settings</h2>}
+        {id !== 'depth' && !task.hears && <h2>Settings</h2>}
         {id === 'review' && <ReviewSettings options={review} code={text} onChange={setReview} />}
         {id === 'draw' && <DrawSettings options={draw} usual={usualSteps(chosen)} onChange={setDraw} />}
         {id === 'film' && <FilmSettings options={film} models={chosen} onChange={setFilm} />}

@@ -195,7 +195,7 @@ python3 backend/backup.py backup  ~/asthra-backup    # safe while Asthra is runn
 python3 backend/backup.py restore ~/asthra-backup    # stop Asthra first
 ```
 
-Pictures and videos that a model made are in `uploads/` too, and go with their test. Files that were attached but never sent, and pictures that were chosen for tests that were not saved, stay in `uploads/`. `python3 backend/cleanup.py` lists the files that no chat or test run refers to, and `--delete` removes them.
+Pictures and videos that a model made are in `uploads/` too, and go with their test. Files that were attached but never sent, and pictures and sounds that were chosen for tests that were not saved, stay in `uploads/`. `python3 backend/cleanup.py` lists the files that no chat or test run refers to, and `--delete` removes them.
 
 A backup holds the database, uploaded files and skills, with a checksum of each. **It contains your chats, test runs and files**: keep it as carefully as the originals, outside the project folder. Restoring checks every file first and deletes nothing: what it replaces is moved to `backend/replaced-<date>`.
 
@@ -230,7 +230,7 @@ With `ASTHRA_RETENTION_DAYS` set, chats not updated and test runs not used for t
 - `POST /api/playground/runs/{id}/results` with `{"model"}` — give the same input to another model · `GET /api/playground/runs` — the latest 50 · `GET|DELETE /api/playground/runs/{id}`
 - `GET /api/playground/times` — how long the latest videos took · `GET /api/playground/tests` — the tests that go on without a connection, and what each is doing · `POST /api/playground/tests/{id}/stop` — end one
 - `GET /api/search?q=` — full-text search across all conversations
-- `POST /api/upload` — multipart file upload (images / documents / PDFs) · `GET /api/uploads/{name}`
+- `POST /api/upload` — multipart file upload (images / documents / PDFs) · `POST /api/upload/sound` — a WAV file with one channel, 16,000 values a second and 16 bits, of at most 30 minutes, for the playground · `GET /api/uploads/{name}`
 - `GET /api/conversations/{id}/export?format=md|html` — download a conversation
 - `GET|POST|PATCH|DELETE /api/conversations[/{id}]` — conversation CRUD
 - `POST /api/conversations/{id}/messages` · `DELETE …/messages/{message_id}` — add a message of yours without asking for a reply, or remove one and all after it
