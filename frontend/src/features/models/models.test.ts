@@ -88,7 +88,7 @@ test('a version that runs well is offered first', () => {
   expect(first(device(8))).toBe('Q3_K_S') // the only one that runs at all
   expect(first(device(64, 4))).toBe('Q4') // not one that answers badly
   expect(first(device(2))).toBe('Q4') // none fits
-  expect(bestVersion([], null)).toBeUndefined()
+  expect(bestVersion([], () => null)).toBeUndefined()
 })
 
 test('sizes and computers are described', () => {
