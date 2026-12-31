@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { DrawOptions, FilmOptions, Model, RunInput, TestRunDetails } from '../../api'
+import type { DrawOptions, FilmOptions, HearOptions, Model, RunInput, TestRunDetails } from '../../api'
 import { Icon } from '../../Icon'
 import { Markdown } from '../chat/Markdown'
 import { ModelMenu } from '../chat/ModelMenu'
@@ -10,6 +10,9 @@ import { DrawSettings } from './DrawSettings'
 import { DrawView } from './DrawView'
 import { FilmSettings, HowLong } from './FilmSettings'
 import { FilmView } from './FilmView'
+import { heardIn, languageName, unlikeIn } from './heard'
+import { HearSettings } from './HearSettings'
+import { HeardView } from './HeardView'
 import { MakeView } from './MakeView'
 import { ObjectsView } from './ObjectsView'
 import { coloursFor, seenIn } from './objects'
@@ -18,6 +21,7 @@ import { inOrder, linesWrong, USUAL } from './review'
 import { ReviewSettings } from './ReviewSettings'
 import { ReviewView } from './ReviewView'
 import { SoundField } from './SoundField'
+import { SoundPlayer } from './SoundPlayer'
 import { describeTime, suitedTo, taskOf, type Task, type TaskId } from './tasks'
 import { useRun, type Result } from './useRun'
 
@@ -26,19 +30,22 @@ const NOTES: Record<string, string> = {
   repetition: 'Stopped: the model kept repeating itself.',
 }
 
+/** "14× as fast as speech" */
+const speedOf = (sound: number, took: number) => `${(sound / took).toFixed(sound < 10 * took ? 1 : 0)}× as fast as speech`
+
 function Facts({ result }: { result?: Result }) {
   const { state, about, stats } = result ?? {}
   const speed = stats?.eval_count && stats.eval_duration_s ? Math.round(stats.eval_count / stats.eval_duration_s) : 0
   return (
     <span className="pg-facts" role="status">
       {state === 'failed' ? 'Failed' : state !== 'done' ? about : (
-        <>{stats?.picture_s != null ? `${Math.round(stats.picture_s * 1000)} ms for a picture` : stats?.duration_s != null && describeTime(stats.duration_s)}{speed > 0 && <><i />{speed} tokens/s</>}{stats?.steps && <><i />{stats.steps} steps</>}{stats?.cooling_s != null && <><i />{describeTime(stats.cooling_s)} to cool down</>}</>
+        <>{stats?.picture_s != null ? `${Math.round(stats.picture_s * 1000)} ms for a picture` : stats?.duration_s != null && describeTime(stats.duration_s)}{speed > 0 && <><i />{speed} tokens/s</>}{stats?.steps && <><i />{stats.steps} steps</>}{stats?.cooling_s != null && <><i />{describeTime(stats.cooling_s)} to cool down</>}{stats?.sound_s && stats.duration_s ? <><i />{speedOf(stats.sound_s, stats.duration_s)}</> : null}{stats?.language && <><i />{languageName(stats.language)}</>}</>
       )}
     </span>
   )
 }
 
-function Start({ task: { icon, start, unfinished }, lacking, installed, onExample, onAddModels }: {
+function Start({ task: { icon, start }, lacking, installed, onExample, onAddModels }: {
   task: Task; lacking: string; installed: boolean; onExample: (text: string) => void; onAddModels: () => void
 }) {
   return (
@@ -52,7 +59,7 @@ function Start({ task: { icon, start, unfinished }, lacking, installed, onExampl
             <button key={name} className="suggestion" onClick={() => onExample(text)}>{name}</button>
           ))}
         </div>
-      ) : !unfinished && <button className="btn btn-primary" onClick={onAddModels}><Icon name={installed ? 'settings' : 'plus'} size={16} />{installed ? 'Open Settings…' : 'Add Models…'}</button>}
+      ) : <button className="btn btn-primary" onClick={onAddModels}><Icon name={installed ? 'settings' : 'plus'} size={16} />{installed ? 'Open Settings…' : 'Add Models…'}</button>}
     </div>
   )
 }
@@ -92,6 +99,10 @@ export function Playground({
   const [writing, setWriting] = useState(id === 'review') // code is written where its comments appear
   const [pictures, setPictures] = useState<string[]>([]) // one, except for finding objects
   const [sound, setSound] = useState<string>()
+  const [hear, setHear] = useState<HearOptions>({})
+  const [times, setTimes] = useState(true) // beside the sentences
+  const [at, setAt] = useState(0) // where the sound of the results is, in tenths of a second
+  const [jump, setJump] = useState<{ to: number }>() // a sentence that is to be played
   const [certainty, setCertainty] = useState(50) // percent
   const [strength, setStrength] = useState(50) // of the colours, in percent
   const [line, setLine] = useState(50) // between a picture and its depth, in percent
@@ -116,12 +127,12 @@ export function Playground({
 
   const input: RunInput = {
     task: id, text, temperature,
-    ...(id === 'review' && { file, review }), ...(id === 'picture' && { picture: pictures[0] }), ...(task.finds && { pictures }), ...(id === 'draw' && { draw }), ...(id === 'film' && { film }),
+    ...(id === 'review' && { file, review }), ...(id === 'picture' && { picture: pictures[0] }), ...(task.finds && { pictures }), ...(id === 'draw' && { draw }), ...(id === 'film' && { film }), ...(task.hears && { sound, hear }),
   }
   const left = missing(input, names)
   const chosen = names.flatMap(name => models.find(m => m.name === name) ?? [])
   const installed = (name: string) => suited.some(m => m.name === name)
-  const complete = task.finds ? pictures.length > 0
+  const complete = task.finds ? pictures.length > 0 : task.hears ? !!sound
     : !!text.trim() && (id !== 'picture' || pictures.length > 0) && (id !== 'review' || !linesWrong(review, text))
   const ready = complete && names.every(installed) && reachable && !obstacle && !running
   const shown = names.map(name => results.find(r => r.model === name))
@@ -130,6 +141,8 @@ export function Playground({
   const pictured = shown.some(Boolean) ? madeFrom?.picture : input.picture // the one that the answers are about
   const seen = useMemo(() => (inObjects ? results.map(r => seenIn(r.content)) : []), [results])
   const colour = useMemo(() => coloursFor(seen), [seen])
+  const both = task.hears && comparing && shown.every(r => r?.state === 'done') ? shown.map(r => r!.content) : null
+  const unlike = useMemo(() => (both ? unlikeIn(heardIn(both[0]!), heardIn(both[1]!)) : null), [both?.[0], both?.[1]])
   const items = seen.flat().flatMap(s => s.items)
   const certain = !items.length || items.some(item => item.score != null) // or there are only kinds, with their share
 
@@ -143,6 +156,8 @@ export function Playground({
     setReview(inOrder(opened.settings.review))
     if (opened.settings.draw) setDraw(opened.settings.draw)
     if (opened.settings.film) setFilm(opened.settings.film)
+    setSound(opened.input.sound)
+    if (opened.settings.hear) setHear(opened.settings.hear)
     setPicked([...new Set(opened.results.map(r => r.model))].slice(0, 2))
     show({ task: opened.task, ...opened.input, ...opened.settings }, opened)
     onSaved(opened.id)
@@ -186,10 +201,11 @@ export function Playground({
             </div>}
           </>
         )}
-        {id !== 'depth' && !task.hears && <h2>Settings</h2>}
+        {id !== 'depth' && <h2>Settings</h2>}
         {id === 'review' && <ReviewSettings options={review} code={text} onChange={setReview} />}
         {id === 'draw' && <DrawSettings options={draw} usual={usualSteps(chosen)} onChange={setDraw} />}
         {id === 'film' && <FilmSettings options={film} models={chosen} onChange={setFilm} />}
+        {task.hears && <HearSettings options={hear} times={times} onChange={setHear} onTimes={setTimes} />}
         {inObjects && (
           <div className="field">
             <label htmlFor={`pg-certainty-${id}`}>Minimum Certainty</label>
@@ -260,6 +276,11 @@ export function Playground({
         {id === 'film' && comparing && shown.every(r => r?.state === 'done') && (
           <div className="fi-both"><button className="btn btn-ghost" onClick={playBoth}><Icon name="play" size={16} />Play Both</button></div>
         )}
+        {task.hears && madeFrom?.sound && shown.some(Boolean) && (
+          <div className="he-player" role="group" aria-label="Sound of the Results">
+            <SoundPlayer key={madeFrom.sound} sound={madeFrom.sound} jump={jump} onAt={seconds => setAt(Math.floor(seconds * 10))} />
+          </div>
+        )}
         <div className={`pg-results ${comparing ? 'both' : ''} ${pictured ? 'pictured' : ''} ${editing ? 'writing' : ''}`}>
           {pictured && <img className="pg-picture" src={`/api/uploads/${pictured}`} alt="What the question is about" />}
           {names.map((name, i) => {
@@ -288,6 +309,8 @@ export function Playground({
                           ? <DepthView key={name} pictures={madeFrom.pictures ?? []} content={result.content} line={line} onLine={setLine} />
                           : inObjects ? <ObjectsView key={name} pictures={madeFrom.pictures ?? []} content={result.content} atLeast={certainty} strength={strength / 100}
                               colour={colour} hidden={unwanted} onHide={setUnwanted} />
+                          : task.hears ? <HeardView key={name} content={result.content} running={result.state === 'running' || result.state === 'waiting'} at={at / 10} times={times}
+                              unlike={unlike?.[i]} onPlay={to => setJump({ to })} />
                           : <Made key={name} from={madeFrom} result={result} />)
                         : shown.some(Boolean) || i > 0
                           ? <p className="pg-wait">Run the test to see what {name} makes of it.</p>

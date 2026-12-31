@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Message, Source } from './api'
-import { KIND_ICON, attachmentsOf, chatFirst, describeModel, describeSources, fmtBytes } from './util'
+import { KIND_ICON, attachmentsOf, chatFirst, describeModel, describeSources, fmtBytes, shortName } from './util'
 
 const message = (parts: Partial<Message>): Message => ({
   id: 'm', conversation_id: 'c', role: 'user', content: '', images: [], created_at: '', ...parts,
@@ -72,4 +72,9 @@ describe('describeSources', () => {
   ])('%s', (_, sources, shown) => {
     expect(describeSources(sources)).toBe(shown)
   })
+})
+
+test('the button for a model has no room for its publisher', () => {
+  expect(shortName('hf.co/onnx-community/whisper-base:int8')).toBe('whisper-base:int8')
+  expect(['gemma4:12b', 'someone/model:7b', ''].map(shortName)).toEqual(['gemma4:12b', 'someone/model:7b', ''])
 })

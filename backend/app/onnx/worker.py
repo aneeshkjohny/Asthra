@@ -15,12 +15,12 @@ THREADS = 16  # more hardly make one picture faster
 MOST_NAMES = 10_000
 
 
-def _out_of_memory(error: Exception) -> bool:
+def out_of_memory(error: Exception) -> bool:
     says = ("allocate memory", "bad_alloc", "bad allocation")
     return isinstance(error, MemoryError) or any(words in str(error) for words in says)
 
 
-def _load(ort: Any, path: str) -> Any:
+def load(ort: Any, path: str) -> Any:
     with open(path, "rb") as f:
         data = f.read()
     options = ort.SessionOptions()
@@ -32,7 +32,7 @@ def _load(ort: Any, path: str) -> Any:
         # name any file of this computer. The tests make sure that ONNX Runtime refuses them.
         return ort.InferenceSession(data, options, providers=["CPUExecutionProvider"])
     except Exception as e:  # its errors have no class in common
-        if _out_of_memory(e):
+        if out_of_memory(e):
             raise MemoryError from e
         if "xternal data" in str(e):
             why = "keeps its numbers in a second file. Asthra can use only models that are in one file."
@@ -74,7 +74,7 @@ def _run(session: Any, values: Any) -> dict[str, Any]:
     try:
         outputs = session.run(None, {session.get_inputs()[0].name: values})
     except Exception as e:
-        if _out_of_memory(e):
+        if out_of_memory(e):
             raise MemoryError from e
         raise Unusable("cannot be run with a picture.") from e
     if not all(hasattr(output, "dtype") and output.dtype.kind in "fiu" for output in outputs):
@@ -135,7 +135,7 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
     ort.disable_telemetry_events()  # there are some on Windows
     os.chdir(request["folder"])
     try:
-        session = _load(ort, request["model"])
+        session = load(ort, request["model"])
         if request["want"] == "about":
             return _about(session)
         return _see(session, request["want"], request["pictures"], request["known"])

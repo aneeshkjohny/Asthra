@@ -18,7 +18,7 @@ from ..models import run as runs
 from ..models import upload
 from ..providers.base import Provider, Request, TooLong
 from ..schemas import ReviewIn, RunIn
-from . import card, context, detection, drawing, prompt, repetition, review, turns
+from . import card, context, detection, drawing, prompt, repetition, review, transcription, turns
 from .chat import generate
 
 # What the model is told for each kind of test. For reviews see review.py.
@@ -84,6 +84,8 @@ class Test(turns.Written):
                             content += event["text"]
                         elif event["type"] in ("objects", "depth"):
                             content += detection.as_line(event)
+                        elif event["type"] == "heard":
+                            content += transcription.as_line(event)
                         elif event["type"] == "made":
                             made.add(event["file"])
                             content += json.dumps({"file": event["file"]}) + "\n"
@@ -94,7 +96,8 @@ class Test(turns.Written):
             log.error("Could not run a test. %s", where(e))
             last = turns.failure("Something went wrong while running the test", "internal")
         self.writing = False
-        if last.get("type") == "done" and content.strip():
+        # For a sound, no words can be the right result.
+        if last.get("type") == "done" and (content.strip() or self.body.sound):
             last = await self._saved(content, last)
         if made and "run" not in last:
             await run_in_threadpool(upload.remove_unused, made)
@@ -107,6 +110,8 @@ class Test(turns.Written):
     def _work(self) -> AsyncIterator[turns.Event]:
         if self.goes_on:
             return drawing.make(self.body)
+        if self.body.sound:
+            return transcription.write(self.body)
         return detection.find(self.body) if self.body.pictures else _answer(self.server, self.body)
 
     async def _saved(self, content: str, done: turns.Event) -> turns.Event:
@@ -123,8 +128,10 @@ class Test(turns.Written):
     def _save(self, content: str, done: turns.Event) -> str:
         if done["reason"] == "repetition":
             content = repetition.once(content)
-        given = self.body.model_dump(include={"text", "picture", "pictures", "file"}, exclude_none=True)
-        settings = self.body.model_dump(include={"temperature", "review", "draw", "film"}, exclude_none=True)
+        given = self.body.model_dump(include={"text", "picture", "pictures", "sound", "file"},
+                                     exclude_none=True)
+        settings = self.body.model_dump(include={"temperature", "review", "draw", "film", "hear"},
+                                        exclude_none=True)
         run_id = self.run_id or runs.add(self.body.task, _title(self.body, content), given, settings)
         runs.add_result(run_id, self.body.model, content, {**done.get("stats", {}), "reason": done["reason"]})
         return run_id
@@ -170,11 +177,13 @@ async def stop_all() -> None:
 
 
 def _title(body: RunIn, content: str) -> str:
-    """The title of the page that was written, the file or first line of the code, what was found, or
-    the beginning of the question."""
+    """The title of the page that was written, the file or first line of the code, what was found or said,
+    or the beginning of the question."""
     title = body.text
     if body.pictures:
         title = detection.title(content)
+    elif body.sound:
+        title = transcription.title(content)
     elif body.task == "review":
         title = body.file or title.strip().split("\n")[0]
     elif body.task == "make":

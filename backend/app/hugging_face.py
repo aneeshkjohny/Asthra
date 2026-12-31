@@ -1,9 +1,11 @@
 """Finding models on Hugging Face. Asked only when somebody searches.
 
-Ollama downloads the models for text itself. Those for pictures and video are for picture_models.py.
+Ollama downloads the models for text itself. Those for pictures and video are for picture_models.py, and
+those for speech for speech_models.py.
 """
 import asyncio
 import contextlib
+import hashlib
 import re
 from collections.abc import Awaitable
 from typing import TYPE_CHECKING, Any
@@ -31,6 +33,11 @@ _DRAWS = {"flux": "pictures", "lumina2": "pictures", "qwen_image": "pictures", "
 _PART_OF_ONE = re.compile(r"mmproj|imatrix|lora|unet|encoder|-of-\d{5}"
                           r"|(?:^|[-_.])(?:vae|ae|clip|u?mt5|t5)(?:[-_.]|$)", re.I)
 _LARGE = 300_000_000  # bytes: a whole model has more
+
+_LISTENS = "automatic-speech-recognition"
+# The versions of a model for speech that a processor can use, by the end of the names of their files.
+_FOR_PROCESSORS = {"_int8": "int8", "_quantized": "quantized", "_q4": "q4", "": "fp32"}
+_BESIDES = ("config", "generation_config", "tokenizer")  # small files that it needs as well
 
 # Published results that say something about daily use. All are shares of 100, more is better.
 _BENCHMARKS = {
@@ -97,6 +104,28 @@ def _picture_files(model: dict[str, Any]) -> list[str]:
             and "/" not in file and not _PART_OF_ONE.search(file)]
 
 
+def _is_for_speech(model: dict[str, Any]) -> bool:
+    return model.get("pipeline_tag") == _LISTENS and not any(f.endswith(".gguf") for f in _files(model))
+
+
+def _speech_versions(model: dict[str, Any]) -> list[tuple[str, dict[str, str]]]:
+    """The whole versions of a Whisper model, with their files by what they are for."""
+    files, versions = _files(model), []
+    if (model.get("config") or {}).get("model_type") != "whisper":
+        return []
+    for ending, label in _FOR_PROCESSORS.items():
+        for folder in ("onnx/", ""):
+            parts = {"encoder": f"{folder}encoder_model{ending}.onnx",
+                     "decoder": f"{folder}decoder_model_merged{ending}.onnx",
+                     **{name: f"{name}.json" for name in _BESIDES}}
+            # A model with more than 2 GB has its numbers in another file, which Asthra never opens.
+            if all(f in files and f"{f}_data" not in files for f in parts.values()):
+                versions.append((label, parts))
+                break
+    labels = [label for label, _ in versions]
+    return [v for v in versions if v[0] != "quantized" or "int8" not in labels]  # that is the same
+
+
 def _about(model: dict[str, Any]) -> dict[str, Any]:
     """What a model is like. Its abilities are read from the same places as Ollama does later."""
     gguf = model.get("gguf")
@@ -113,6 +142,8 @@ def _about(model: dict[str, Any]) -> dict[str, Any]:
         can.append("thinking")
     if makes := _makes(model):
         can = [makes]
+    if _is_for_speech(model):
+        can = ["transcribe"]
     return {"id": str(model["id"]), "downloads": int(model.get("downloads") or 0),
             "likes": int(model.get("likes") or 0), "restricted": bool(model.get("gated")),
             "capabilities": can,
@@ -151,18 +182,20 @@ async def small_files(name: str) -> list[tuple[str, bytes]]:
 
 
 async def search(words: str) -> list[dict[str, Any]]:
-    """The most downloaded models that Ollama can use, and those that make pictures or video."""
-    fields = ["downloads", "likes", "gated", "gguf", "pipeline_tag", "siblings", "tags"]
+    """The most downloaded models that Ollama can use, and those for pictures, video and speech."""
+    fields = ["downloads", "likes", "gated", "gguf", "pipeline_tag", "siblings", "tags", "config"]
 
     def ask(limit: int, **which: str) -> Awaitable[Any]:
         return _get("/api/models", search=words, sort="downloads", limit=limit, **which,
                     **{"expand[]": fields})
     found = await asyncio.gather(ask(20, apps="ollama"), ask(10, filter="text-to-image"),
-                                 ask(10, filter="text-to-video"))
+                                 ask(10, filter="text-to-video"), ask(10, filter=f"onnx,{_LISTENS}"))
     models = {}
     for model in [model for answer in found if isinstance(answer, list) for model in answer]:
         with contextlib.suppress(KeyError, TypeError, ValueError, AttributeError):
-            if not _makes(model) or _picture_files(model):
+            usable = (_speech_versions(model) if _is_for_speech(model)
+                      else not _makes(model) or _picture_files(model))
+            if usable:
                 about = _about(model)
                 models[about["id"]] = about
     return sorted(models.values(), key=lambda about: -about["downloads"])
@@ -219,6 +252,30 @@ async def picture_model(name: str) -> "tuple[Source, str, str]":
     return source, kind, licence if isinstance(licence, str) else ""
 
 
+async def speech_model(name: str) -> "tuple[dict[str, Source], str]":
+    """The files of this version of a model for speech, by what they are for, and its licence."""
+    repo, _, label = name.removeprefix(model_names.HUB).partition(":")
+    found = await _get(f"/api/models/{repo}", blobs="true")
+    try:
+        files = dict(_speech_versions(found)).get(label.lower())
+        if not files:
+            raise NotPublic("Hugging Face has no such version of a Whisper model.")
+        at = f"/{found['id']}/resolve/{found['sha']}/"
+        about = {str(f["rfilename"]): f for f in found["siblings"]}
+        sources: dict[str, Source] = {
+            role: {"url": f"{ADDRESS}{at}{file}", "size": int(about[file]["size"]),
+                   "sha256": str(about[file]["lfs"]["sha256"])}
+            for role, file in files.items() if role not in _BESIDES}
+        licence = (found.get("cardData") or {}).get("license")
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise Unavailable("Hugging Face answered with something unexpected.") from None
+    for role in _BESIDES:  # it gives no checksum for small files, so they are read to know it
+        content = (await _ask(at + files[role])).content
+        sources[role] = {"url": f"{ADDRESS}{at}{files[role]}", "size": len(content),
+                         "sha256": hashlib.sha256(content).hexdigest()}
+    return sources, licence if isinstance(licence, str) else ""
+
+
 def _balanced(labels: list[str]) -> int | None:
     """Which of these versions is small and hardly worse."""
     kinds = [label.upper().removeprefix("UD-") for label in labels]
@@ -229,6 +286,7 @@ async def versions(name: str) -> dict[str, Any]:
     """What a model is like, and its versions that can be downloaded, smallest first.
 
     `kind`: of a model for pictures or video, or nothing if Asthra does not know it. None if it is for text.
+    `speech`: it is for speech. Then Asthra downloads it itself as well.
     """
     found = await _get(f"/api/models/{name.removeprefix(model_names.HUB).split(':')[0]}", blobs="true")
     try:
@@ -244,11 +302,21 @@ async def versions(name: str) -> dict[str, Any]:
     except (KeyError, TypeError, ValueError, AttributeError):
         raise Unavailable("Hugging Face answered with something unexpected.") from None
 
+    if _is_for_speech(found):
+        sizes = {label: sum(every[file] for file in parts.values())
+                 for label, parts in _speech_versions(found)}
+        return {**about, "licence": licence, "split": 0, "scores": [], "scores_of": "", "kind": None,
+                "speech": True, "versions": [
+                    {"name": f"{model_names.HUB}{repo}:{label}", "label": label, "size": size,
+                     "balanced": label in ("int8", "quantized")}
+                    for label, size in sorted(sizes.items(), key=lambda version: version[1])]}
+
     if _makes(found):
         best = _balanced([offer["label"] for offer, _ in paint])
         asks = paint and not about["restricted"]
         kind = picture_kinds.recognise(await _start_of(paint[best or 0][1]["url"])) if asks else ""
         return {**about, "licence": licence, "split": 0, "scores": [], "scores_of": "", "kind": kind,
+                "speech": False,
                 "versions": [offer | {"balanced": i == best} for i, (offer, _) in enumerate(paint)]}
 
     # Ollama downloads the file for reading pictures as well.
@@ -271,6 +339,6 @@ async def versions(name: str) -> dict[str, Any]:
     offers.sort(key=lambda offer: offer["size"])
     best = _balanced([offer["label"] for offer in offers])
     scores = await _scores(original) if original else []
-    return {**about, "licence": licence, "kind": None,
+    return {**about, "licence": licence, "kind": None, "speech": False,
             "split": len(split - whole.keys()), "scores": scores, "scores_of": original if scores else "",
             "versions": [offer | {"balanced": i == best} for i, offer in enumerate(offers)]}

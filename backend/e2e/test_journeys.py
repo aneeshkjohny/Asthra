@@ -12,6 +12,7 @@ from urllib.parse import unquote
 import drawing_program
 import onnx_files
 import pytest
+import whisper_files
 from conftest import FRONTEND, free_port
 from PIL import Image
 from playwright.sync_api import expect
@@ -1656,6 +1657,108 @@ def test_the_sound_field_fits_into_the_window(open_app, tmp_path, width):
     assert too_wide(page) == []
     field.get_by_role("button", name="Record").click()
     expect(field.get_by_text("Recording…")).to_be_visible()
+    assert too_wide(page) == []
+
+
+def talk(folder, seconds=4, loudness=9_000):
+    """A tone that comes and goes as syllables do, for the stand-ins that "hear" what they were told to."""
+    values = array.array("h", (
+        round(loudness * math.sin(i / 13) * max(0, math.sin(i / 1_200)) ** 2)
+        for i in range(seconds * 16_000)))
+    with wave.open(str(folder / "talk.wav"), "wb") as file:
+        file.setparams((1, 2, 16_000, 0, "NONE", ""))
+        file.writeframes(values.tobytes())
+    return folder / "talk.wav"
+
+
+def listener(open_app, tmp_path, *models, **settings):
+    """The page for transcribing with these models, by their names and what they hear."""
+    pytest.importorskip("onnxruntime")
+    folder = str(tmp_path / "data" / "models" / "speech")
+    for name, says in models:
+        whisper_files.keep(folder, f"hf.co/talker/{name}:int8", says=says)
+    page = open_app(**settings)
+    return page, open_sound_field(page)
+
+
+HELLO = (0.0, "ĠHello", "Ġworld", ".", 2.0, 2.0, "ĠGood", "bye", ".", 4.0)
+OTHER = (0.0, "ĠHello", "Ġyou", ".", 2.0, 2.0, "ĠGood", "bye", ".", 4.0)
+
+
+def test_speech_is_transcribed_played_and_compared(open_app, tmp_path):
+    page, field = listener(open_app, tmp_path, ("One", HELLO), ("Two", OTHER))
+    run = page.locator(".pg:not([hidden])").get_by_role("button", name=re.compile("^Run"))
+    expect(run).to_be_disabled()
+    field.get_by_label("Sound", exact=True).set_input_files(talk(tmp_path))
+    run.click()
+    first = page.get_by_role("article", name="Result of hf.co/talker/One:int8")
+    hello = first.get_by_role("button", name="Hello world.")
+    expect(hello).to_have_text("0:00Hello world.")
+    expect(first.get_by_role("status")).to_contain_text("as fast as speechEnglish")
+    expect(first.locator("[aria-current]")).to_have_count(0)  # nothing is played yet
+    expect(first.locator(".model-btn")).to_have_text("One:int8")
+    assert serious_findings(page) == []
+
+    bye = first.get_by_role("button", name="Goodbye.")
+    bye.click()
+    expect(bye).to_have_attribute("aria-current", "true")
+    expect(hello).not_to_have_attribute("aria-current", "true")
+    player = page.get_by_role("group", name="Sound of the Results")
+    assert player.locator("audio").evaluate("a => a.currentTime") >= 2
+    field.get_by_role("button", name="Play").click()  # the one that was chosen, which is the same here
+    page.wait_for_function("a => a.paused", arg=player.locator("audio").element_handle())
+
+    page.get_by_label("Show Times").uncheck()
+    expect(hello).to_have_text("Hello world.")
+    page.get_by_role("button", name="Compare").click()
+    run.click()
+    second = page.get_by_role("article", name="Result of hf.co/talker/Two:int8")
+    expect(second.locator("mark")).to_have_text("you")
+    expect(first.locator("mark")).to_have_text("world")
+    expect(first.get_by_text("1 word differs from the other model.")).to_be_visible()
+    assert serious_findings(page) == []
+
+    page.reload()
+    open_playground(page, "Transcribe Speech")
+    page.get_by_role("button", name="Earlier Runs").click()
+    page.get_by_role("button", name=re.compile("Hello world. Goodbye.")).first.click()
+    expect(page.locator(".pg:not([hidden]) mark")).to_have_text(["world", "you"])
+
+
+def test_silence_is_a_result_and_another_setting_asks_for_another_run(open_app, tmp_path):
+    page, field = listener(open_app, tmp_path, ("One", HELLO))
+    field.get_by_label("Sound", exact=True).set_input_files(talk(tmp_path, loudness=0))
+    run = page.locator(".pg:not([hidden])").get_by_role("button", name=re.compile("^Run"))
+    run.click()
+    expect(page.get_by_text("The model heard nobody speak.")).to_be_visible()
+    field.get_by_label("Sound", exact=True).set_input_files(talk(tmp_path))
+    page.get_by_label("Language").select_option("French")
+    expect(page.get_by_text("Run again to use what you changed.")).to_be_visible()
+    run.click()
+    expect(page.get_by_role("alert")).to_contain_text("does not know this language")
+
+
+def test_a_model_for_speech_can_be_added_and_removed(open_app, tmp_path):
+    page, _ = listener(open_app, tmp_path)
+    expect(page.get_by_text("None of your models can transcribe speech.")).to_be_visible()
+    whisper_files.keep(str(tmp_path / "data" / "models" / "speech"), "hf.co/talker/One:int8")
+    page.locator(".pg:not([hidden])").get_by_role("button", name="Add Models…").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_text("Transcribes speech · Whisper")).to_be_visible()
+    dialog.get_by_role("button", name="Remove hf.co/talker/One:int8").click()
+    dialog.get_by_role("button", name="Remove", exact=True).click()
+    expect(dialog.get_by_text("Transcribes speech · Whisper")).to_have_count(0)
+    assert list((tmp_path / "data" / "models" / "speech").iterdir()) == []
+
+
+@pytest.mark.parametrize("width", [1440, 900, 390, 320])
+def test_what_was_heard_fits_into_the_window(open_app, tmp_path, width):
+    page, field = listener(open_app, tmp_path, ("One", HELLO), ("A-Model-With-Quite-A-Long-Name", OTHER),
+                           viewport={"width": width, "height": 800})
+    field.get_by_label("Sound", exact=True).set_input_files(talk(tmp_path))
+    page.locator(".pg:not([hidden])").get_by_role("button", name="Compare").click()
+    page.get_by_role("button", name="Run Both").click()
+    expect(page.locator(".pg:not([hidden]) mark")).to_have_count(2)
     assert too_wide(page) == []
 
 

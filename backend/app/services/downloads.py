@@ -10,8 +10,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, BinaryIO
 
-from .. import picture_models, programs
+from .. import programs
 from ..logging_setup import log
+from ..model_files import Note, Shelf
 from ..providers.base import Provider, Report, Unavailable
 
 _SURE_AFTER = 3  # seconds: before that, the speed says little
@@ -83,8 +84,9 @@ def is_running(name: str) -> bool:
     return any(job.name == name and job.state == "running" for job in _jobs.values())
 
 
-def picture_model(note: picture_models.Note) -> dict[str, Any]:
-    return _once(note["name"], lambda report: picture_models.install(note, report))
+def files(shelf: Shelf, note: Note) -> dict[str, Any]:
+    """A model that Asthra keeps itself."""
+    return _once(note["name"], lambda report: shelf.install(note, report))
 
 
 def program(name: str) -> dict[str, Any]:

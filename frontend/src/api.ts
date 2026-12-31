@@ -60,18 +60,29 @@ export interface Program {
   lacking: string // why it cannot be used on this computer, or nothing
 }
 
-/** A model for pictures or video, with all the files that it needs. All numbers are bytes. */
-export interface PictureModel {
+/** A model that Asthra downloads and keeps itself, with all the files that it needs. All numbers are bytes. */
+export interface KeptModel {
   name: string // hf.co/publisher/model:file
-  kind: string // such as "Z-Image"
-  makes: 'pictures' | 'video'
-  steps: number // that are usual
   licence: string
-  memory: number // of the graphics card
   size: number
   missing: number // what would be downloaded: other models can share a file
   removable: number // what would be free without it
   installed: boolean
+}
+
+/** What such a model is for. */
+export type Kept = 'pictures' | 'speech' // the first also for video
+
+export interface PictureModel extends KeptModel {
+  kind: string // such as "Z-Image"
+  makes: 'pictures' | 'video'
+  steps: number // that are usual
+  memory: number // of the graphics card
+}
+
+export interface SpeechModels {
+  models: KeptModel[]
+  lacking: string // why this computer cannot run any of them, or nothing
 }
 
 export interface PictureModels {
@@ -129,6 +140,7 @@ export interface RepoVersions extends HubModel {
   scores_of: string // the original, which this is a smaller version of
   split: number // versions that Ollama cannot download, because they are in several files
   pictures: PictureNeeds | null // of a model that makes pictures or video
+  speech: boolean // it writes down what is said
   versions: ModelVersion[]
 }
 
@@ -257,6 +269,8 @@ export interface Stats {
   picture_s?: number // for finding objects: how long the model took for one picture
   steps?: number // for making pictures and video
   cooling_s?: number // the same: how much of the time the graphics card had to cool down
+  sound_s?: number // for transcribing: how long the sound is
+  language?: string // the same: its code
 }
 
 /** Something that a model found in a picture. */
@@ -283,12 +297,20 @@ export type ReplyEvent =
   | { type: 'objects'; picture: string; items: FoundObject[] }
   /** How far away everything in one of the pictures is: a grey PNG (as base64), in which the nearest point is white. */
   | { type: 'depth'; picture: string; map: string }
+  /** A sentence in a sound, with the seconds between which it is said. */
+  | { type: 'heard'; from: number; to: number; text: string }
   /** The test goes on when this page is closed. This is how to stop it. */
   | { type: 'started'; test: string }
   /** The ID of a picture or video that was made. */
   | { type: 'made'; file: string }
   | { type: 'done'; reason: string; stats?: Stats; run?: string }
   | { type: 'error'; text: string; code: string; status?: number }
+
+/** How a sound is transcribed. */
+export interface HearOptions {
+  /** Its code, such as "en". Without it, the model finds out. */
+  language?: string
+}
 
 /** What a review looks for, and how. */
 export interface ReviewOptions {
@@ -332,12 +354,15 @@ export interface RunInput {
   picture?: string
   /** The IDs of those to find objects in. */
   pictures?: string[]
+  /** The ID of an uploaded one. */
+  sound?: string
   /** The name of the file with the code, if it is from one. */
   file?: string
   temperature: number
   review?: ReviewOptions
   draw?: DrawOptions
   film?: FilmOptions
+  hear?: HearOptions
 }
 
 /** A test in the playground that was run before. */
@@ -359,8 +384,8 @@ export interface GoingTest {
 }
 
 export interface TestRunDetails extends Omit<TestRun, 'models'> {
-  input: Pick<RunInput, 'text' | 'picture' | 'pictures' | 'file'>
-  settings: Pick<RunInput, 'temperature' | 'review' | 'draw' | 'film'>
+  input: Pick<RunInput, 'text' | 'picture' | 'pictures' | 'sound' | 'file'>
+  settings: Pick<RunInput, 'temperature' | 'review' | 'draw' | 'film' | 'hear'>
   results: { id: string; model: string; content: string; stats: Partial<Stats> & { reason: string }; created_at: string }[]
 }
 
@@ -505,12 +530,16 @@ export const api = {
     return fetch(`${BASE}/api/models/pictures`).then(r => json<PictureModels>(r))
   },
 
-  installPictureModel(name: string): Promise<void> {
-    return fetch(`${BASE}/api/models/pictures?name=${encodeURIComponent(name)}`, { method: 'POST' }).then(ok)
+  speechModels(): Promise<SpeechModels> {
+    return fetch(`${BASE}/api/models/speech`).then(r => json<SpeechModels>(r))
   },
 
-  removePictureModel(name: string): Promise<void> {
-    return fetch(`${BASE}/api/models/pictures?name=${encodeURIComponent(name)}`, { method: 'DELETE' }).then(ok)
+  installKept(kept: Kept, name: string): Promise<void> {
+    return fetch(`${BASE}/api/models/${kept}?name=${encodeURIComponent(name)}`, { method: 'POST' }).then(ok)
+  },
+
+  removeKept(kept: Kept, name: string): Promise<void> {
+    return fetch(`${BASE}/api/models/${kept}?name=${encodeURIComponent(name)}`, { method: 'DELETE' }).then(ok)
   },
 
   programs(): Promise<Program[]> {

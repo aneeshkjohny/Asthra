@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import type { Device, ModelVersion, RepoVersions } from '../../api'
+import type { Device, Kept, ModelVersion, RepoVersions } from '../../api'
 import { describeModel, fmtBytes } from '../../util'
-import { bestVersion, describeDevice, fit, fitOfPictures, memoryFor, parameterSize, type Fit } from './models'
+import { bestVersion, describeDevice, fit, fitOfPictures, fitOfSpeech, memoryFor, memoryForSpeech, parameterSize, type Fit } from './models'
 
 const count = new Intl.NumberFormat('en', { notation: 'compact' })
 
@@ -19,13 +19,13 @@ export interface Offer {
   how: Fit | null // it runs here
   first?: boolean
   badge?: string
-  pictures?: boolean // it makes pictures or video, so Asthra downloads it itself
+  kept?: Kept // Asthra downloads it itself
 }
 
 interface Props {
   repo: RepoVersions
   device: Device | null
-  lacking: string // why this computer cannot run models that make pictures, or nothing
+  lacking: string // why this computer cannot run such a model, if Asthra has to do it itself, or nothing
   offer: (offer: Offer) => ReactNode
   onSearch: (words: string) => void
 }
@@ -38,17 +38,24 @@ function whyNoPictures(repo: RepoVersions, lacking: string): string {
   return `Asthra does not know this kind of model yet. For pictures and video it can use ${repo.pictures?.known.join(', ')}, from any publisher.`
 }
 
+/** Why a model for speech cannot be downloaded. */
+function whyNoSpeech(repo: RepoVersions, lacking: string): string {
+  if (lacking) return lacking
+  if (repo.restricted) return 'Its publisher wants to be asked first. Asthra can only download models for speech that are open to everyone.'
+  return 'Asthra cannot use the files of this model. For speech, it can use Whisper models in ONNX files, from any publisher. Search for "whisper onnx".'
+}
+
 /** A model on Hugging Face: what it can do, how it scored, and its versions with how they fit the computer. */
 export function FoundRepo({ repo, device, lacking, offer, onSearch }: Props) {
-  const { pictures } = repo
-  const runs = (size: number) => (pictures ? fitOfPictures(size + pictures.room, device) : fit(size, device))
+  const { pictures, speech } = repo
+  const runs = (size: number) => (speech ? fitOfSpeech(size, device) : pictures ? fitOfPictures(size + pictures.room, device) : fit(size, device))
   const best = bestVersion(repo.versions, runs)
   const others = repo.versions.filter(v => v !== best)
   const version = (v: ModelVersion) => offer({
-    name: v.name, title: v.label, how: runs(v.size), first: v === best, pictures: !!pictures,
+    name: v.name, title: v.label, how: runs(v.size), first: v === best, kept: speech ? 'speech' : pictures ? 'pictures' : undefined,
     about: pictures
       ? `${fmtBytes(v.size)}${pictures.besides ? ` and ${fmtBytes(pictures.besides)} for other files that it needs` : ''} · needs about ${fmtBytes(v.size + pictures.room)} of graphics memory`
-      : `${fmtBytes(v.size)} · needs about ${fmtBytes(memoryFor(v.size))} of memory`,
+      : `${fmtBytes(v.size)} · needs about ${fmtBytes(speech ? memoryForSpeech(v.size) : memoryFor(v.size))} of memory`,
     badge: v.balanced ? 'Good Balance' : v === best && repo.versions.length > 1 ? 'Best Fit Here' : '',
   })
 
@@ -67,8 +74,8 @@ export function FoundRepo({ repo, device, lacking, offer, onSearch }: Props) {
         {device && <><dt>Your Computer</dt><dd>{device.here ? describeDevice(device) : 'The models are on another computer, so Asthra cannot tell which of them fit.'}</dd></>}
       </dl>
 
-      {!pictures && <h4>Scores</h4>}
-      {pictures ? null : repo.scores.length === 0 ? <p className="hint">Nobody has published results on Hugging Face that Asthra knows.</p> : (
+      {!pictures && !speech && <h4>Scores</h4>}
+      {pictures || speech ? null : repo.scores.length === 0 ? <p className="hint">Nobody has published results on Hugging Face that Asthra knows.</p> : (
         <>
           <ul className="model-scores">
             {repo.scores.map(s => (
@@ -84,7 +91,8 @@ export function FoundRepo({ repo, device, lacking, offer, onSearch }: Props) {
       )}
 
       <h4>Versions</h4>
-      {pictures && (repo.restricted || lacking || !pictures.kind || !best) ? <p className="hint">{whyNoPictures(repo, lacking)}</p>
+      {speech && (repo.restricted || lacking || !best) ? <p className="hint">{whyNoSpeech(repo, lacking)}</p>
+        : pictures && (repo.restricted || lacking || !pictures.kind || !best) ? <p className="hint">{whyNoPictures(repo, lacking)}</p>
         : repo.restricted ? <p className="hint">Its publisher wants to be asked first. Do that on its page, then enter its name here with a version, such as <code>hf.co/{repo.id}:Q4_K_M</code>.</p>
         : !best ? (
           <>
@@ -96,7 +104,7 @@ export function FoundRepo({ repo, device, lacking, offer, onSearch }: Props) {
             {version(best)}
             {others.length > 0 && <details className="more"><summary>Other Versions ({others.length})</summary><div className="model-list">{others.map(v => version(v))}</div></details>}
             {runs(best.size) === 'no' && <p className="hint">None of its good versions fits your computer. {pictures ? 'Choose a smaller model.' : 'A smaller model answers better than a version that was made very small.'}</p>}
-            {pictures ? <p className="hint">Asthra downloads these files itself.</p> : device?.here && <p className="hint">A version is slow if it does not fit into the memory of the graphics, because the processor has to help then. These are estimates for chats of usual length.</p>}
+            {speech ? <p className="hint">Asthra downloads these files itself, and runs them on the processor.</p> : pictures ? <p className="hint">Asthra downloads these files itself.</p> : device?.here && <p className="hint">A version is slow if it does not fit into the memory of the graphics, because the processor has to help then. These are estimates for chats of usual length.</p>}
           </>
         )}
     </>

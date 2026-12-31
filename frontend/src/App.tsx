@@ -18,7 +18,7 @@ import { extractArtifact, type Artifact } from './features/chat/artifact'
 import { useChatStream } from './features/chat/useChatStream'
 import { useConversations } from './features/chat/useConversations'
 import { useModels } from './features/settings/useModels'
-import { usable, whyNotReady } from './features/models/models'
+import { usable, usableForSpeech, whyNotReady } from './features/models/models'
 import { useDownloads } from './features/models/useDownloads'
 import { Icon, Logo, type IconName } from './Icon'
 import { useTheme } from './useTheme'
@@ -81,7 +81,7 @@ export default function App() {
   const testRuns = useRuns(setToast)
   const [showRuns, setShowRuns] = useState(false)
   const {
-    models, onnxModels, pictureModels, loadPictureModels, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
+    models, onnxModels, pictureModels, speechModels, loadKeptModels, model, setModel, currentModel, caps, canThink, modelsError, loadModels,
     ollamaWarning, dismissOllamaWarning, dataInfo, elsewhere,
   } = useModels()
   const {
@@ -434,6 +434,7 @@ export default function App() {
         {openTests.map(task => (
           <Playground key={task} task={task} hidden={workspace !== 'playground' || task !== test} preferred={model}
             {...(taskOf(task).draws ? { models: usable(pictureModels.models), reachable: true, elsewhere: '', obstacle: whyNotReady(pictureModels) }
+              : taskOf(task).hears ? { models: usableForSpeech(speechModels), reachable: true, elsewhere: '' }
               : taskOf(task).finds ? { models: onnxModels, reachable: true, elsewhere: '' } : { models, reachable: !modelsError, elsewhere: elsewhere || '' })}
             opened={testRuns.opened?.task === task ? testRuns.opened : null} saved={testRuns.current[task] ?? null}
             onSaved={run => testRuns.show(task, run)} onError={setToast}
@@ -569,7 +570,8 @@ export default function App() {
           models={models}
           onnxModels={onnxModels}
           pictureModels={pictureModels}
-          onPictureModels={loadPictureModels}
+          speechModels={speechModels}
+          onKeptModels={loadKeptModels}
           modelsReachable={!modelsError}
           elsewhere={elsewhere || ''}
           arriving={arriving}
